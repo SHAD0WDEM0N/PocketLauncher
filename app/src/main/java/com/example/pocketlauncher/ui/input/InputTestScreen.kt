@@ -33,6 +33,7 @@ data class ButtonEvent(
     val button: PocketButton,
     val pressed: Boolean,
     val timestamp: Long = System.currentTimeMillis(),
+    val keyCode: Int? = null,
 )
 
 @Composable
@@ -53,7 +54,7 @@ fun InputTestScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 32.dp),
     ) {
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(12.dp))
 
         Text(
             text  = "INPUT TEST",
@@ -68,9 +69,9 @@ fun InputTestScreen(
             color = PocketWhiteDim,
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = PocketBorder, thickness = 1.dp)
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
 
         // ── Live button state grid ────────────────────────────────────────────
         Text(
@@ -82,7 +83,7 @@ fun InputTestScreen(
 
         ButtonGrid(currentlyHeld = currentlyHeld)
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = PocketBorder, thickness = 1.dp)
         Spacer(Modifier.height(16.dp))
 
@@ -109,7 +110,7 @@ fun InputTestScreen(
             style = MaterialTheme.typography.labelSmall,
             color = PocketWhiteMuted,
         )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -177,7 +178,7 @@ private fun EventLogRow(event: ButtonEvent) {
         )
         Spacer(Modifier.width(12.dp))
         Text(
-            text  = event.button.name,
+            text  = event.button.name + (event.keyCode?.let { "  (key " + it + ")" } ?: ""),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.weight(1f),

@@ -52,14 +52,11 @@ class MainActivity : ComponentActivity() {
     // Controller input — all raw KeyEvents flow here before Compose sees them
     // -------------------------------------------------------------------------
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (viewModel.onKeyEvent(event, pressed = true)) return true
-        return super.onKeyDown(keyCode, event)
-    }
-
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (viewModel.onKeyEvent(event, pressed = false)) return true
-        return super.onKeyUp(keyCode, event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
+            if (viewModel.onKeyEvent(event, event.action == KeyEvent.ACTION_DOWN)) return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     // -------------------------------------------------------------------------
@@ -79,6 +76,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemUI()
+        if (hasFocus) hideSystemUI() else viewModel.clearHeld()
     }
 }

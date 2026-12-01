@@ -20,6 +20,8 @@ object PocketInputMapper {
     // -----------------------------------------------------------------------
     private val genericProfile: Map<Int, PocketButton> = mapOf(
         KeyEvent.KEYCODE_BUTTON_A     to PocketButton.A,
+        KeyEvent.KEYCODE_DPAD_CENTER  to PocketButton.A,
+        KeyEvent.KEYCODE_ENTER        to PocketButton.A,
         KeyEvent.KEYCODE_BUTTON_B     to PocketButton.B,
         KeyEvent.KEYCODE_BUTTON_X     to PocketButton.X,
         KeyEvent.KEYCODE_BUTTON_Y     to PocketButton.Y,
