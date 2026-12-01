@@ -19,4 +19,9 @@ class MainScreenTest {
         composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState(screen = Screen.SETTINGS)) } }
         composeTestRule.onNodeWithText("Controller diagnostics").assertExists()
     }
+    @Test fun systemSelectorVisible() {
+        composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState(screen = Screen.SYSTEMS)) } }
+        composeTestRule.onNodeWithText("Choose a system").assertExists()
+        composeTestRule.onNodeWithText("Game Boy Color").assertExists()
+    }
 }

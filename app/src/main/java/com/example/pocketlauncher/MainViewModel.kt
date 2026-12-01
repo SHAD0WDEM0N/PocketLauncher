@@ -11,12 +11,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class Screen { HOME, SETTINGS, INPUT_TEST, DETAILS }
+enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS }
 data class PocketUiState(
     val screen: Screen = Screen.HOME,
     val menuIndex: Int = 0,
     val systemIndex: Int = 0,
     val settingsIndex: Int = 0,
+    val rememberedGames: List<Int> = List(sampleSystems.size) { 0 },
+    val settingsReturn: Screen = Screen.HOME,
     val engineReady: Boolean = false,
     val inputEvents: List<ButtonEvent> = emptyList(),
     val currentlyHeld: Set<PocketButton> = emptySet(),
@@ -42,18 +44,26 @@ class MainViewModel : ViewModel() {
         _uiState.update { s ->
             when (s.screen) {
                 Screen.HOME -> when (button) {
-                    PocketButton.LEFT -> s.copy(menuIndex = Math.floorMod(s.menuIndex - 1, sampleSystems[s.systemIndex].games.size))
-                    PocketButton.RIGHT -> s.copy(menuIndex = (s.menuIndex + 1) % sampleSystems[s.systemIndex].games.size)
-                    PocketButton.L1, PocketButton.UP -> s.copy(systemIndex = Math.floorMod(s.systemIndex - 1, sampleSystems.size), menuIndex = 0)
-                    PocketButton.R1, PocketButton.DOWN -> s.copy(systemIndex = (s.systemIndex + 1) % sampleSystems.size, menuIndex = 0)
+                    PocketButton.LEFT -> moveGame(s, -1)
+                    PocketButton.RIGHT -> moveGame(s, 1)
+                    PocketButton.L1, PocketButton.UP -> moveSystem(s, -1)
+                    PocketButton.R1, PocketButton.DOWN -> moveSystem(s, 1)
                     PocketButton.A, PocketButton.X -> s.copy(screen = Screen.DETAILS)
-                    PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0)
+                    PocketButton.B, PocketButton.SELECT -> s.copy(screen = Screen.SYSTEMS)
+                    PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.HOME)
+                    else -> s
+                }
+                Screen.SYSTEMS -> when (button) {
+                    PocketButton.LEFT, PocketButton.UP, PocketButton.L1 -> moveSystem(s, -1)
+                    PocketButton.RIGHT, PocketButton.DOWN, PocketButton.R1 -> moveSystem(s, 1)
+                    PocketButton.A, PocketButton.B, PocketButton.SELECT -> s.copy(screen = Screen.HOME)
+                    PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.SYSTEMS)
                     else -> s
                 }
                 Screen.SETTINGS -> when (button) {
                     PocketButton.UP, PocketButton.DOWN, PocketButton.LEFT, PocketButton.RIGHT -> s.copy(settingsIndex = 1 - s.settingsIndex)
-                    PocketButton.A -> if (s.settingsIndex == 0) s.copy(screen = Screen.INPUT_TEST, currentlyHeld = emptySet(), inputEvents = emptyList()) else s.copy(screen = Screen.HOME)
-                    PocketButton.B, PocketButton.START -> s.copy(screen = Screen.HOME)
+                    PocketButton.A -> if (s.settingsIndex == 0) s.copy(screen = Screen.INPUT_TEST, currentlyHeld = emptySet(), inputEvents = emptyList()) else s.copy(screen = s.settingsReturn)
+                    PocketButton.B, PocketButton.START -> s.copy(screen = s.settingsReturn)
                     else -> s
                 }
                 Screen.INPUT_TEST -> if (button == PocketButton.B) s.copy(screen = Screen.SETTINGS, currentlyHeld = emptySet()) else s
@@ -63,6 +73,19 @@ class MainViewModel : ViewModel() {
         return true
     }
 
+    private fun moveGame(s: PocketUiState, delta: Int): PocketUiState {
+        val index = Math.floorMod(s.menuIndex + delta, sampleSystems[s.systemIndex].games.size)
+        return s.copy(menuIndex = index, rememberedGames = s.rememberedGames.mapIndexed { i, old -> if (i == s.systemIndex) index else old })
+    }
+    private fun moveSystem(s: PocketUiState, delta: Int): PocketUiState {
+        val index = Math.floorMod(s.systemIndex + delta, sampleSystems.size)
+        return s.copy(systemIndex = index, menuIndex = s.rememberedGames[index])
+    }
+    fun restoreSelection(system: Int, games: List<Int>) {
+        val safeSystem = system.coerceIn(sampleSystems.indices)
+        val safeGames = sampleSystems.mapIndexed { i, entry -> (games.getOrNull(i) ?: 0).coerceIn(entry.games.indices) }
+        _uiState.update { it.copy(systemIndex = safeSystem, menuIndex = safeGames[safeSystem], rememberedGames = safeGames) }
+    }
     fun onEngineReady() { _uiState.update { it.copy(engineReady = true) } }
     fun clearHeld() { _uiState.update { it.copy(currentlyHeld = emptySet()) } }
 }

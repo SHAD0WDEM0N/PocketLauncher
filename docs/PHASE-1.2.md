@@ -1,0 +1,3 @@
+# Phase 1.2 — Collection refinement
+v0.5.0, ARM64, Pocket S 1K landscape. Phase 1.1 verified by user (11/11) and preserved in verified/phase-1.1.
+B or Select from collection opens system selector; A opens collection. L1/R1 still switches systems directly. Left stick uses dominant-axis direction, hysteresis, delayed repeat, and release on focus loss. D-pad unchanged. Last selected game per system is stored locally. New keyed carousel animations slide and scale individual entries with offscreen wrap, and shelf-aligned simulated boxes use approximate GB/GBC portrait and GBA square proportions. Original stylized console drawings, no commercial assets. No actual 3D rendering or ROM execution. Device test required for analog repeat, scaling, animation and persistence.

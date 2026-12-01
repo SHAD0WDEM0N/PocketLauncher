@@ -4,6 +4,7 @@ import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.input.PocketButton
 import com.example.pocketlauncher.ui.home.sampleSystems
 import org.junit.Assert.*
+import com.example.pocketlauncher.input.StickDirection
 import org.junit.Test
 
 class MainScreenViewModelTest {
@@ -40,5 +41,26 @@ class MainScreenViewModelTest {
         assertEquals(Screen.SETTINGS, vm.uiState.value.screen)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.HOME, vm.uiState.value.screen)
+    }
+    @Test fun systemsAndRememberedSelection() {
+        val vm = MainViewModel()
+        vm.onButton(PocketButton.RIGHT)
+        vm.onButton(PocketButton.B)
+        assertEquals(Screen.SYSTEMS, vm.uiState.value.screen)
+        vm.onButton(PocketButton.RIGHT)
+        vm.onButton(PocketButton.A)
+        assertEquals(Screen.HOME, vm.uiState.value.screen)
+        assertEquals(1, vm.uiState.value.systemIndex)
+        vm.onButton(PocketButton.L1)
+        assertEquals(1, vm.uiState.value.menuIndex)
+        vm.restoreSelection(2, listOf(1, 2, 3))
+        assertEquals(3, vm.uiState.value.menuIndex)
+    }
+    @Test fun stickDeadzoneAndHysteresis() {
+        assertNull(StickDirection.resolve(.2f, .1f, null))
+        assertEquals(PocketButton.RIGHT, StickDirection.resolve(.8f, .1f, null))
+        assertEquals(PocketButton.RIGHT, StickDirection.resolve(.4f, .1f, PocketButton.RIGHT))
+        assertNull(StickDirection.resolve(.1f, .1f, PocketButton.RIGHT))
+        assertEquals(PocketButton.UP, StickDirection.resolve(.3f, -.8f, null))
     }
 }
