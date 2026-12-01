@@ -16,6 +16,10 @@ android {
         versionCode   = 3
         versionName   = "0.3.0"
 
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+
         // ── NDK / CMake ───────────────────────────────────────────────────────
         externalNativeBuild {
             cmake {
@@ -57,6 +61,9 @@ android {
     }
 
     packaging {
+        jniLibs {
+            excludes += setOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
