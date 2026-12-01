@@ -7,20 +7,21 @@ plugins {
 android {
     namespace  = "com.example.pocketlauncher"
     compileSdk = 36
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.example.pocketlauncher"
         minSdk        = 26          // Android 8 — covers Retroid G2 and Mangmi Air Y
         targetSdk     = 36
-        versionCode   = 2
-        versionName   = "0.2.0"
+        versionCode   = 3
+        versionName   = "0.3.0"
 
         // ── NDK / CMake ───────────────────────────────────────────────────────
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
                 // ARM64 for modern handhelds (Retroid G2 / Mangmi Air Y), armeabi-v7a for wider compat, x86_64 for emulators.
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                abiFilters += listOf("arm64-v8a")
             }
         }
     }
