@@ -28,4 +28,16 @@ class MuseumMeshTest {
         assertEquals(1f,surfaces.getValue(CaseSide.BACK).normal.rotated(180f,0f).z,.001f)
         assertTrue(model.labels.flatMap{it.corners}.all{val v=it.rotated(180f,35f);v.x.isFinite()&&v.y.isFinite()&&v.z.isFinite()})
     }
+    @Test fun widerCaseAndInsetWithinBevel() {
+        val model=MuseumMeshes.collectorCase()
+        assertEquals(.84f,model.width,.001f)
+        assertEquals(.125f,MuseumMeshes.CASE_DEPTH,.001f)
+        val front=model.labels.first{it.side==CaseSide.FRONT}
+        val x=front.corners.maxOf{it.x}
+        val y=front.corners.maxOf{it.y}
+        assertTrue(x<model.width/2-.013f)
+        assertTrue(y<model.height/2-.013f)
+        assertTrue(x+y<model.width/2+model.height/2-.026f-.023f)
+        assertEquals((2*x)/(2*y),CoverLayout.WIDTH.toFloat()/CoverLayout.HEIGHT,.002f)
+    }
 }

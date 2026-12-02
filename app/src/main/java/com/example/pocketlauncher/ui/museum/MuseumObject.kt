@@ -40,8 +40,8 @@ private fun clipped(p:Paint,text:String,width:Float):String {
 }
 private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap?=null):Bitmap {
     val spine=side==CaseSide.SPINE
-    val width=if(spine) 64 else 384
-    val height=560
+    val width=if(spine) 56 else CoverLayout.WIDTH
+    val height=CoverLayout.HEIGHT
     val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
     val c=AndroidCanvas(bitmap)
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -55,50 +55,54 @@ private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap
         paint.color=accent;c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
         paint.color=paper;c.drawRect(0f,0f,width.toFloat(),65f,paint)
         paint.color=ink;paint.textAlign=Paint.Align.CENTER
-        fit(paint,system,58f,23f);c.drawText(system,32f,40f,paint)
-        c.save();c.translate(32f,82f);c.rotate(90f)
+        fit(paint,system,50f,22f);c.drawText(system,width/2f,40f,paint)
+        c.save();c.translate(width/2f,82f);c.rotate(90f)
         paint.textAlign=Paint.Align.LEFT;paint.color=paper
-        fit(paint,game.title,445f,24f)
+        fit(paint,game.title,445f,22f)
         c.drawText(clipped(paint,game.title,445f),0f,8f,paint)
         c.restore()
         return bitmap
     }
-    paint.color=paper;c.drawRect(0f,0f,width.toFloat(),56f,paint)
+    val center=width/2f
+    val banner=if(side==CaseSide.FRONT) CoverLayout.BANNER.toFloat() else 56f
+    paint.color=paper;c.drawRect(0f,0f,width.toFloat(),banner,paint)
     paint.color=ink;paint.textAlign=Paint.Align.CENTER
     val platform=platformName(system)
-    fit(paint,platform,350f,26f);c.drawText(platform,192f,36f,paint)
-    paint.color=accent;c.drawRect(0f,56f,384f,64f,paint)
+    fit(paint,platform,width-24f,if(side==CaseSide.FRONT) 23f else 26f)
+    c.drawText(platform,center,if(side==CaseSide.FRONT) 28f else 36f,paint)
     if(side==CaseSide.FRONT) {
         if(cover!=null){
-            val ratio=min(368f/cover.width,426f/cover.height)
-            val w=cover.width*ratio;val h=cover.height*ratio
-            c.drawBitmap(cover,null,RectF((384f-w)/2,73f+(426f-h)/2,(384f+w)/2,73f+(426f+h)/2),paint)
+            val placement=CoverLayout.fill(cover.width,cover.height,width.toFloat(),height-banner,banner)
+            c.save()
+            c.clipRect(0f,banner,width.toFloat(),height.toFloat())
+            c.drawBitmap(cover,null,RectF(placement.left,placement.top,placement.right,placement.bottom),paint)
+            c.restore()
         }else{
-            paint.color=accent;c.drawRect(8f,73f,376f,499f,paint)
-            paint.color=0x35FFFFFF;c.drawCircle(222f,230f,96f,paint)
-            paint.color=0x39000000;c.drawCircle(140f,295f,74f,paint)
-            paint.color=paper;fit(paint,"POCKET COLLECTION",340f,22f)
-            c.drawText("POCKET COLLECTION",192f,400f,paint)
-            paint.textSize=15f;c.drawText("ARTWORK UNAVAILABLE",192f,430f,paint)
+            paint.color=accent;c.drawRect(0f,banner,width.toFloat(),height.toFloat(),paint)
+            paint.color=0x35FFFFFF;c.drawCircle(center+42f,230f,96f,paint)
+            paint.color=0x39000000;c.drawCircle(center-48f,295f,74f,paint)
+            paint.color=paper;fit(paint,game.title,width-28f,32f)
+            c.drawText(clipped(paint,game.title,width-28f),center,426f,paint)
+            paint.textSize=17f;c.drawText("ARTWORK UNAVAILABLE",center,470f,paint)
         }
-        paint.color=paper;fit(paint,game.title,354f,24f)
-        c.drawText(clipped(paint,game.title,354f),192f,538f,paint)
     }else{
-        paint.color=paper;fit(paint,game.title,350f,25f)
-        c.drawText(clipped(paint,game.title,350f),192f,105f,paint)
-        paint.color=dim;paint.textSize=15f;c.drawText("COLLECTION PROFILE",192f,135f,paint)
+        paint.color=accent;c.drawRect(0f,56f,width.toFloat(),64f,paint)
+        paint.color=paper;fit(paint,game.title,width-34f,25f)
+        c.drawText(clipped(paint,game.title,width-34f),center,105f,paint)
+        paint.color=dim;paint.textSize=15f;c.drawText("COLLECTION PROFILE",center,135f,paint)
         paint.textAlign=Paint.Align.LEFT
         val rows=listOf("GENRE" to game.subtitle.takeUnless{it=="Local ROM"||it=="ROM identified"}.orEmpty(),
             "RELEASE YEAR" to game.year,"DEVELOPER" to game.developer,"PUBLISHER" to game.publisher,
             "REGION" to game.region,"LANGUAGE" to game.language)
         rows.forEachIndexed { i,(key,value) ->
             val y=160f+i*59f
-            paint.color=accent;c.drawRect(16f,y,368f,y+2f,paint)
+            paint.color=accent;c.drawRect(16f,y,width-16f,y+2f,paint)
             paint.color=dim;paint.textSize=13f;c.drawText(key,17f,y+19f,paint)
             paint.color=paper;val field=value.ifBlank{"Not available"}
-            fit(paint,field,350f,21f);c.drawText(clipped(paint,field,350f),17f,y+43f,paint)
+            fit(paint,field,width-34f,21f);c.drawText(clipped(paint,field,width-34f),17f,y+43f,paint)
         }
-        paint.color=dim;paint.textSize=14f;c.drawText("Metadata • Libretro when matched",17f,544f,paint)
+        paint.color=dim;paint.textSize=14f
+        c.drawText(if(game.tgdbId>0)"Metadata • TheGamesDB" else "Metadata • Libretro when matched",17f,544f,paint)
     }
     return bitmap
 }
@@ -125,7 +129,7 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
     val spine=remember(game,system){caseTexture(game,system,CaseSide.SPINE)}
     Canvas(modifier) {
         if(size.width<=0f || size.height<=0f)return@Canvas
-        val scale=min(size.width/(model.width+.28f),size.height/(model.height+.21f))
+        val scale=min(size.width/(model.width+.20f),size.height/(model.height+.21f))
         val cx=size.width*.5f;val cy=size.height*.48f
         val lightDir=Vec3(-.45f,.7f,1f).normalized()
         fun project(v: Vec3): Offset {

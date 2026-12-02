@@ -25,9 +25,9 @@ data class LabelPlane(val corners: List<Vec3>, val side: CaseSide, val normal: V
 data class MuseumModel(val faces: List<Face>, val labels: List<LabelPlane>, val width: Float, val height: Float)
 
 object MuseumMeshes {
-    const val CASE_WIDTH = .72f
+    const val CASE_WIDTH = .84f
     const val CASE_HEIGHT = 1f
-    const val CASE_DEPTH = .145f
+    const val CASE_DEPTH = .125f
     private fun ring(w: Float,h: Float,c: Float,z: Float): List<Vec3> {
         val x=w/2; val y=h/2
         return listOf(-x+c to -y,x-c to -y,x to -y+c,x to y-c,x-c to y,-x+c to y,-x to y-c,-x to -y+c)
@@ -53,7 +53,7 @@ object MuseumMeshes {
                 faces+=Face(listOf(lower[i],lower[j],upper[j],upper[i]),material)
             }
         }
-        val x=w*.45f;val y=h*.46f;val z=d/2+.001f
+        val x=w*.465f;val y=h*.465f;val z=d/2+.001f
         val front=LabelPlane(listOf(Vec3(-x,y,z),Vec3(x,y,z),Vec3(x,-y,z),Vec3(-x,-y,z)),CaseSide.FRONT,Vec3(0f,0f,1f))
         val back=LabelPlane(listOf(Vec3(x,y,-z),Vec3(-x,y,-z),Vec3(-x,-y,-z),Vec3(x,-y,-z)),CaseSide.BACK,Vec3(0f,0f,-1f))
         val sx=-w/2-.001f;val sz=d/2-.016f
