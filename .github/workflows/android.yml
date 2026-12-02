@@ -23,6 +23,8 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build pinned mGBA core
+        run: bash scripts/build_mgba_android.sh
       - run: chmod +x gradlew
       - name: Test and build
         run: ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
@@ -34,11 +36,13 @@ jobs:
               libs = [p for p in apk.namelist() if p.startswith("lib/") and p.endswith(".so")]
               assert libs and all(p.startswith("lib/arm64-v8a/") for p in libs), libs
               assert "lib/arm64-v8a/libpocket-engine.so" in libs, libs
-              print("ARM64 native library verification PASS")
+              assert "lib/arm64-v8a/libmgba_libretro.so" in libs, libs
+              assert "assets/licenses/mgba-MPL-2.0.txt" in apk.namelist()
+              print("ARM64 host and mGBA core verification PASS")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase1.6.1-ARM64
+          name: PocketLauncher-Phase2.0-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

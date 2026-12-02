@@ -1,66 +1,196 @@
 #include "pocket_engine.h"
+#include "libretro.h"
 #include <android/log.h>
+#include <dlfcn.h>
+#include <algorithm>
+#include <cstdarg>
+#include <cstdint>
+#include <cstring>
+#include <cmath>
+#include <mutex>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
-#define LOG_TAG "PocketEngine"
-#define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  LOG_TAG, __VA_ARGS__)
-#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Phase 0 — proof of concept JNI implementation
-//
-// All this does in Phase 0 is confirm that:
-//   Android → Kotlin → JNI → C++ → logcat
-// works correctly on both target devices.
-//
-// Phase 2 will replace this body with the libretro host initialisation.
-// ─────────────────────────────────────────────────────────────────────────────
-
-static bool g_initialised = false;
-static const char* ENGINE_VERSION = "0.1.0-phase0";
-
-JNIEXPORT jstring JNICALL
-Java_com_example_pocketlauncher_engine_PocketEngine_nativeInit(
-        JNIEnv* env,
-        jobject /* thiz */) {
-
-    if (g_initialised) {
-        LOGI("PocketEngine: already initialised");
-        return env->NewStringUTF(ENGINE_VERSION);
+namespace {
+std::mutex mutex;
+bool ready=false, initialized=false, loaded=false, stopRequested=false;
+void* handle=nullptr;
+std::string directory, error, coreName;
+std::unordered_map<std::string,std::string> variables;
+std::vector<uint8_t> rom;
+std::vector<jint> pixels;
+std::vector<int16_t> audio;
+unsigned width=0,height=0;
+uint16_t pad=0;
+uint64_t runs=0,videoCalls=0,audioFrames=0,inputPolls=0,inputReads=0,activeReads=0;
+retro_pixel_format format=RETRO_PIXEL_FORMAT_0RGB1555;
+retro_system_av_info av{};
+#define API_LIST(X) X(retro_api_version) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) X(retro_init) X(retro_deinit) X(retro_get_system_info) X(retro_get_system_av_info) X(retro_load_game) X(retro_unload_game) X(retro_run)
+#define DECL(name) decltype(&name) fn_##name=nullptr;
+API_LIST(DECL)
+#undef DECL
+void logger(enum retro_log_level level,const char* fmt,...){
+    va_list args;va_start(args,fmt);
+    __android_log_vprint(level>=RETRO_LOG_ERROR?ANDROID_LOG_ERROR:ANDROID_LOG_INFO,"PocketLibretro",fmt,args);
+    va_end(args);
+}
+bool environment(unsigned cmd,void* data){
+    switch(cmd){
+    case RETRO_ENVIRONMENT_GET_CAN_DUPE: if(data)*static_cast<bool*>(data)=true;return data!=nullptr;
+    case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        if(!data)return false;
+        format=*static_cast<retro_pixel_format*>(data);
+        return format==RETRO_PIXEL_FORMAT_RGB565||format==RETRO_PIXEL_FORMAT_XRGB8888||format==RETRO_PIXEL_FORMAT_0RGB1555;
+    case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        if(data)*static_cast<const char**>(data)=directory.c_str();return data!=nullptr;
+    case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+        if(data)static_cast<retro_log_callback*>(data)->log=logger;return data!=nullptr;
+    case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
+        if(data)*static_cast<unsigned*>(data)=0;return data!=nullptr;
+    case RETRO_ENVIRONMENT_SET_VARIABLES:
+        if(!data)return false;
+        for(auto* v=static_cast<const retro_variable*>(data);v->key;++v){
+            std::string val=v->value?v->value:"";auto sep=val.find("; ");
+            if(sep!=std::string::npos){val=val.substr(sep+2);val=val.substr(0,val.find('|'));variables[v->key]=val;}
+        }
+        return true;
+    case RETRO_ENVIRONMENT_GET_VARIABLE:{
+        if(!data)return false;
+        auto* v=static_cast<retro_variable*>(data);
+        auto it=variables.find(v->key?v->key:"");
+        v->value=it==variables.end()?nullptr:it->second.c_str();return it!=variables.end();
     }
-
-    LOGI("PocketEngine: initialising — version %s", ENGINE_VERSION);
-    LOGI("PocketEngine: Phase 0 — JNI bridge verified");
-
-    // TODO (Phase 2): initialise libretro host here
-
-    g_initialised = true;
-    LOGI("PocketEngine: init complete");
-
-    return env->NewStringUTF(ENGINE_VERSION);
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data)*static_cast<bool*>(data)=false;return data!=nullptr;
+    case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:return true;
+    case RETRO_ENVIRONMENT_GET_LANGUAGE:if(data)*static_cast<unsigned*>(data)=RETRO_LANGUAGE_ENGLISH;return data!=nullptr;
+    case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+    case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
+    case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:return true;
+    case RETRO_ENVIRONMENT_SHUTDOWN:stopRequested=true;return true;
+    default:return false;
+    }
 }
-
-JNIEXPORT void JNICALL
-Java_com_example_pocketlauncher_engine_PocketEngine_nativeShutdown(
-        JNIEnv* /* env */,
-        jobject /* thiz */) {
-
-    if (!g_initialised) return;
-
-    LOGI("PocketEngine: shutting down");
-
-    // TODO (Phase 2): unload libretro core here
-
-    g_initialised = false;
-    LOGI("PocketEngine: shutdown complete");
+void video(const void* data,unsigned w,unsigned h,size_t pitch){
+    ++videoCalls;
+    if(!data)return;
+    if(w==0||h==0||w>1024||h>1024)return;
+    const size_t bpp=format==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
+    if(pitch<w*bpp||pitch>65536)return;
+    width=w;height=h;pixels.resize(static_cast<size_t>(w)*h);
+    auto* base=static_cast<const uint8_t*>(data);
+    for(unsigned y=0;y<h;++y)for(unsigned x=0;x<w;++x){
+        const auto* src=base+y*pitch+x*bpp;
+        uint32_t rgb=0;
+        if(bpp==4){std::memcpy(&rgb,src,4);rgb&=0xFFFFFF;}
+        else {
+            uint16_t v;std::memcpy(&v,src,2);
+            unsigned r,g,b=v&31;
+            if(format==RETRO_PIXEL_FORMAT_RGB565){r=(v>>11)&31;g=(v>>5)&63;g=(g<<2)|(g>>4);}
+            else{r=(v>>10)&31;g=(v>>5)&31;g=(g<<3)|(g>>2);}
+            r=(r<<3)|(r>>2);b=(b<<3)|(b>>2);rgb=(r<<16)|(g<<8)|b;
+        }
+        pixels[y*w+x]=static_cast<jint>(0xFF000000u|rgb);
+    }
 }
-
-JNIEXPORT jstring JNICALL
-Java_com_example_pocketlauncher_engine_PocketEngine_nativeGetStatus(
-        JNIEnv* env,
-        jobject /* thiz */) {
-
-    const char* status = g_initialised ? "READY" : "NOT_INIT";
-    LOGI("PocketEngine: status query → %s", status);
-    return env->NewStringUTF(status);
+size_t batch(const int16_t* samples,size_t frames){
+    if(!samples||frames>65536)return 0;
+    audioFrames+=frames;
+    const size_t maxSamples=32768;
+    const size_t count=std::min(frames*2,maxSamples-audio.size());
+    audio.insert(audio.end(),samples,samples+count);
+    return frames;
+}
+void sample(int16_t l,int16_t r){const int16_t samples[]={l,r};batch(samples,1);}
+void poll(){++inputPolls;}
+int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
+    ++inputReads;
+    if(port||index||device!=RETRO_DEVICE_JOYPAD)return 0;
+    int16_t value=id==RETRO_DEVICE_ID_JOYPAD_MASK?static_cast<int16_t>(pad):(id<16?((pad>>id)&1):0);
+    if(value)++activeReads;
+    return value;
+}
+void closeCore(){
+    if(loaded&&fn_retro_unload_game)fn_retro_unload_game();
+    loaded=false;
+    if(initialized&&fn_retro_deinit)fn_retro_deinit();
+    initialized=false;
+    if(handle)dlclose(handle);
+    handle=nullptr;
+#define CLEAR(name) fn_##name=nullptr;
+    API_LIST(CLEAR)
+#undef CLEAR
+    rom.clear();pixels.clear();audio.clear();variables.clear();pad=0;width=height=0;
+}
+bool openCore(const std::string& dir){
+    closeCore();directory=dir;error.clear();stopRequested=false;
+    runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
+    format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
+    handle=dlopen("libmgba_libretro.so",RTLD_NOW|RTLD_LOCAL);
+    if(!handle){const char* why=dlerror();error=why?why:"dlopen failed";return false;}
+#define LOAD(name) fn_##name=reinterpret_cast<decltype(fn_##name)>(dlsym(handle,#name));if(!fn_##name){error="Missing symbol " #name;closeCore();return false;}
+    API_LIST(LOAD)
+#undef LOAD
+    if(fn_retro_api_version()!=RETRO_API_VERSION){error="Unsupported Libretro API version";closeCore();return false;}
+    retro_system_info info{};fn_retro_get_system_info(&info);
+    coreName=std::string(info.library_name?info.library_name:"Unknown")+" "+(info.library_version?info.library_version:"");
+    if(info.need_fullpath){error="Core requires a filesystem path";closeCore();return false;}
+    fn_retro_set_environment(environment);
+    fn_retro_set_video_refresh(video);fn_retro_set_audio_sample(sample);fn_retro_set_audio_sample_batch(batch);
+    fn_retro_set_input_poll(poll);fn_retro_set_input_state(input);
+    fn_retro_init();initialized=true;
+    return true;
+}
+std::string str(JNIEnv* env,jstring value){
+    if(!value)return {};
+    const char* p=env->GetStringUTFChars(value,nullptr);if(!p)return {};
+    std::string s(p);env->ReleaseStringUTFChars(value,p);return s;
+}
+}
+#define JNI_METHOD(name) Java_com_example_pocketlauncher_engine_PocketEngine_##name
+extern "C" {
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.10.0-libretro");}
+JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeGetStatus)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(ready?"READY":"NOT_INIT");}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir,jbyteArray bytes){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!ready)return env->NewStringUTF("Engine not initialized");
+    if(!bytes)return env->NewStringUTF("Missing ROM");
+    jsize n=env->GetArrayLength(bytes);if(n<=0||n>64*1024*1024)return env->NewStringUTF("ROM size invalid");
+    if(!openCore(str(env,dir)))return env->NewStringUTF(error.c_str());
+    rom.resize(n);env->GetByteArrayRegion(bytes,0,n,reinterpret_cast<jbyte*>(rom.data()));
+    if(env->ExceptionCheck()){closeCore();return nullptr;}
+    retro_game_info info{};info.data=rom.data();info.size=rom.size();
+    if(!fn_retro_load_game(&info)){closeCore();return env->NewStringUTF("Core rejected ROM");}
+    loaded=true;fn_retro_get_system_av_info(&av);
+    if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
+       !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
+        closeCore();return env->NewStringUTF("Invalid core timing");
+    }
+    __android_log_print(ANDROID_LOG_INFO,"PocketLibretro","Loaded %s at %.3f fps / %.0f Hz",coreName.c_str(),av.timing.fps,av.timing.sample_rate);
+    return env->NewStringUTF("");
+}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeCoreName)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(coreName.c_str());}
+JNIEXPORT jdoubleArray JNICALL JNI_METHOD(nativeTiming)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(mutex);jdouble v[]={av.timing.fps,av.timing.sample_rate};
+    auto result=env->NewDoubleArray(2);if(result)env->SetDoubleArrayRegion(result,0,2,v);return result;
+}
+JNIEXPORT jintArray JNICALL JNI_METHOD(nativeStep)(JNIEnv* env,jobject,jint mask){
+    std::lock_guard<std::mutex> l(mutex);if(!loaded||stopRequested)return nullptr;
+    pad=static_cast<uint16_t>(mask);audio.clear();fn_retro_run();++runs;
+    if(pixels.empty())return env->NewIntArray(0);
+    auto arr=env->NewIntArray(static_cast<jsize>(pixels.size()+2));if(!arr)return nullptr;
+    jint dims[]={static_cast<jint>(width),static_cast<jint>(height)};
+    env->SetIntArrayRegion(arr,0,2,dims);env->SetIntArrayRegion(arr,2,static_cast<jsize>(pixels.size()),pixels.data());return arr;
+}
+JNIEXPORT jshortArray JNICALL JNI_METHOD(nativeAudio)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(mutex);auto result=env->NewShortArray(static_cast<jsize>(audio.size()));
+    if(result&&!audio.empty())env->SetShortArrayRegion(result,0,static_cast<jsize>(audio.size()),audio.data());audio.clear();return result;
+}
+JNIEXPORT jlongArray JNICALL JNI_METHOD(nativeStats)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(mutex);jlong v[]={static_cast<jlong>(runs),static_cast<jlong>(videoCalls),static_cast<jlong>(audioFrames),static_cast<jlong>(inputPolls),static_cast<jlong>(inputReads),static_cast<jlong>(activeReads)};
+    auto result=env->NewLongArray(6);if(result)env->SetLongArrayRegion(result,0,6,v);return result;
+}
+JNIEXPORT void JNICALL JNI_METHOD(nativeClose)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();}
 }

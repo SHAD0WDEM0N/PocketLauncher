@@ -143,7 +143,13 @@ class MainActivity : ComponentActivity() {
             launch {
                 viewModel.actions.collect { action ->
                     if(!viewModel.uiState.value.scanning && !pickingFolder) {
-                        if(action==LibraryAction.SCRAPER){scraper.menu()}
+                        if(action==LibraryAction.CORE_DIAGNOSTIC){
+                            val state=viewModel.uiState.value
+                            state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
+                                startActivity(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title))
+                            }
+                        }
+                        else if(action==LibraryAction.SCRAPER){scraper.menu()}
                         else if(action==LibraryAction.MANUAL){scraper.manual()}
                         else if(action==LibraryAction.PICK || libraryRoot==null) {
                             pickingFolder=true

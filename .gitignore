@@ -16,3 +16,7 @@ local.properties
 *.apk
 app/build/
 build/
+
+/third_party/mgba/
+/app/src/main/jniLibs/arm64-v8a/libmgba_libretro.so
+/app/src/main/assets/licenses/mgba-*.txt

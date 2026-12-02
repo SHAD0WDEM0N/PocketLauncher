@@ -138,7 +138,7 @@ fun CollectionScreen(state: PocketUiState) {
                                 color = if (selected) Mint else Paper, fontSize = (15 * unit).sp)
                         }
                         Spacer(Modifier.height((10 * unit).dp))
-                        Text(if (state.engineReady) "JNI ENGINE READY • Emulation not implemented" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
+                        Text(if (state.engineReady) "LIBRETRO HOST READY • Select a game to test" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
                     }
                 }
                 Screen.DETAILS -> if(game != null) {
@@ -162,7 +162,7 @@ fun CollectionScreen(state: PocketUiState) {
                             Spacer(Modifier.height((8 * unit).dp))
                             Text(listOf(game.region,game.year,game.developer,game.publisher).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{game.headerTitle.ifBlank{"Local ROM"}},color=Muted,fontSize=(10*unit).sp,maxLines=3,overflow=TextOverflow.Ellipsis)
                             Text(if(game.artPath.isNotEmpty()) (if(game.tgdbId>0) "Cached cover art" else "Libretro cover art") else "Artwork unavailable • generated cover",color=Muted,fontSize=(10*unit).sp)
-                            Text("Gameplay not enabled yet",color=Muted,fontSize=(10*unit).sp)
+                            Text("A: 10-second core diagnostic (no saves)",color=Muted,fontSize=(10*unit).sp)
                         }
                     }
                 } else Spacer(Modifier.weight(1f))
@@ -175,7 +175,7 @@ fun CollectionScreen(state: PocketUiState) {
                     Screen.HOME -> listOf("↔" to "Browse", "A" to (if(game==null) "Import" else "Inspect"), "B" to "Systems", "L1/R1" to "Switch")
                     Screen.SYSTEMS -> listOf("↔" to "Browse", "A" to "Open", "B" to "Back")
                     Screen.SETTINGS -> listOf("↕" to "Navigate", "A" to "Select", "B" to "Back")
-                    Screen.DETAILS -> listOf("↔↕" to "Rotate", "X" to "Match", "Y" to "Reset", "B" to "Back")
+                    Screen.DETAILS -> listOf("A" to "Core test", "↔↕" to "Rotate", "X" to "Match", "Y" to "Reset", "B" to "Back")
                     else -> listOf("B" to "Back")
                 }
                 hints.forEach { (button, action) ->
@@ -184,7 +184,7 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v0.9.1", color = Mint, fontSize = (10 * unit).sp)
+                else Text("v0.10.0", color = Mint, fontSize = (10 * unit).sp)
             }
         }
     }
