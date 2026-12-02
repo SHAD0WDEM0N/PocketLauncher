@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LibraryAction { PICK, RESCAN }
+enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL }
 enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS }
 data class PocketUiState(
     val screen: Screen = Screen.HOME,
@@ -27,6 +27,7 @@ data class PocketUiState(
     val systems: List<SampleSystem> = emptySystems,
     val libraryStatus: String = "Choose your ROM folder to get started",
     val scanning: Boolean = false,
+    val rawInput: String = "",
     val rememberedGames: List<Int> = List(emptySystems.size) { 0 },
     val settingsReturn: Screen = Screen.HOME,
     val engineReady: Boolean = false,
@@ -61,6 +62,8 @@ class MainViewModel : ViewModel() {
         if (current.screen == Screen.SETTINGS && button == PocketButton.A && current.settingsIndex in 0..1) {
             actionsChannel.trySend(if(current.settingsIndex==0) LibraryAction.PICK else LibraryAction.RESCAN);return true
         }
+        if(current.screen==Screen.SETTINGS && current.settingsIndex==3 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.SCRAPER);return true}
+        if(current.screen==Screen.DETAILS && button==PocketButton.X){actionsChannel.trySend(LibraryAction.MANUAL);return true}
         _uiState.update { s ->
             when (s.screen) {
                 Screen.HOME -> when (button) {
@@ -131,6 +134,8 @@ class MainViewModel : ViewModel() {
         }
     }
     fun libraryProgress(status:String,busy:Boolean=true){_uiState.update{it.copy(libraryStatus=status,scanning=busy)}}
+    fun rawInput(value:String){if(_uiState.value.screen==Screen.INPUT_TEST)_uiState.update{it.copy(rawInput=value)}}
+    fun updateScrapedSystems(systems:List<SampleSystem>,status:String){_uiState.update{it.copy(systems=systems,libraryStatus=status,scanning=false)}}
     fun onEngineReady() { _uiState.update { it.copy(engineReady = true) } }
     fun clearHeld() { _uiState.update { it.copy(currentlyHeld = emptySet()) } }
 }

@@ -1,0 +1,18 @@
+package com.example.pocketlauncher.library
+
+import java.text.Normalizer
+import java.util.Locale
+
+object ScraperMatching {
+    fun clean(name:String):String {
+        var text=name.replace(Regex("""(?i)\.(gb|gbc|gba)$"""),"")
+            .replace(Regex("""\s*\([^()]*\)|\s*\[[^\[\]]*\]""")," ").replace('_',' ').trim()
+        val article=Regex("""(?i)^(.+), (The|A|An)$""").matchEntire(text)
+        if(article!=null)text=article.groupValues[2]+" "+article.groupValues[1]
+        return text.replace(Regex("""\s+""")," ").trim()
+    }
+    fun normalized(name:String)=Normalizer.normalize(clean(name),Normalizer.Form.NFKD)
+        .replace(Regex("""\p{M}"""),"").lowercase(Locale.ROOT).replace("&","and")
+        .replace(Regex("""[^\p{L}\p{N}]"""),"")
+    fun platform(system:String)=when(system){"GB"->4;"GBC"->41;"GBA"->5;else->0}
+}

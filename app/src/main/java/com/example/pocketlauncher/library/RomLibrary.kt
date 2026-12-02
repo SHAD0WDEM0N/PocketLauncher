@@ -41,21 +41,22 @@ class RomLibrary(private val context:Context) {
             val j=games.getJSONObject(i)
             val system=j.getString("system")
             val sha=j.getString("sha1")
-            val art=File(artwork,sha+".png").takeIf{it.isFile}?.absolutePath.orEmpty()
+            val art=File(artwork,j.optString("artFile",sha+".png").substringAfterLast('/')).takeIf{it.isFile}?.absolutePath.orEmpty()
             groups[system]?.add(SampleGame(j.getString("title"),j.optString("subtitle"),j.getLong("color"),
                 j.getString("uri"),j.getString("fileName"),sha,j.getString("crc"),j.optString("headerTitle"),
                 j.optString("region"),j.optString("year"),j.optString("developer"),j.optString("publisher"),art,
-                j.optBoolean("matched"),j.optString("canonicalName"),j.optString("language")))
+                j.optBoolean("matched"),j.optString("canonicalName"),j.optString("language"),j.optInt("tgdbId"),j.optString("overview")))
         }
         return LibrarySnapshot(json.getString("root"),emptySystems.map{it.copy(games=groups[it.shortName].orEmpty())})
     }
-    private fun save(snapshot:LibrarySnapshot) {
+    fun save(snapshot:LibrarySnapshot) {
         val array=JSONArray()
         snapshot.systems.forEach { system -> system.games.forEach { g ->
             array.put(JSONObject().put("system",system.shortName).put("title",g.title).put("subtitle",g.subtitle)
                 .put("color",g.color).put("uri",g.uri).put("fileName",g.fileName).put("sha1",g.sha1).put("crc",g.crc)
                 .put("headerTitle",g.headerTitle).put("region",g.region).put("year",g.year).put("developer",g.developer)
-                .put("publisher",g.publisher).put("matched",g.matched).put("canonicalName",g.canonicalName).put("language",g.language))
+                .put("publisher",g.publisher).put("matched",g.matched).put("canonicalName",g.canonicalName).put("language",g.language).put("tgdbId",g.tgdbId).put("overview",g.overview)
+                .put("artFile",File(g.artPath).name.ifBlank{g.sha1+".png"}))
         }}
         atomicWrite(database,JSONObject().put("root",snapshot.root).put("games",array).toString().toByteArray())
     }
@@ -140,8 +141,27 @@ class RomLibrary(private val context:Context) {
         atomicWrite(AtomicFile(file),bytes)
         return file.absolutePath
     }
+    suspend fun applyTgdb(game:SampleGame,match:TgdbGame,client:TgdbClient,report:(String)->Unit):SampleGame {
+        var path=game.artPath.takeIf{game.tgdbId==match.id || game.tgdbId==0}.orEmpty()
+        if(match.cover.isNotBlank()){
+            try{
+                val bytes=client.image(match.cover)
+                val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+                if(bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096)throw ScraperException("Invalid artwork image")
+                val file=File(artwork,game.sha1+"_tgdb_"+match.id+".img")
+                atomicWrite(AtomicFile(file),bytes);path=file.absolutePath
+            }catch(e:IOException){report("Cover: "+(e.message?:"download failed"))}
+        }else report("No front cover returned")
+        suspend fun names(category:String,ids:List<Int>,fallback:String):String = try{client.names(category,ids).ifBlank{fallback}}catch(e:IOException){report(category+": "+(e.message?:"unavailable"));fallback}
+        return game.copy(title=match.title,subtitle=names("Genres",match.genres,game.subtitle),
+            developer=names("Developers",match.developers,game.developer),publisher=names("Publishers",match.publishers,game.publisher),
+            year=match.release.take(4).takeIf{it.length==4&&it.all(Char::isDigit)}?:game.year,
+            artPath=path,matched=true,tgdbId=match.id,overview=match.overview)
+    }
     suspend fun scan(root:Uri,onProgress:suspend(String)->Unit):ScanResult{
         onProgress("Finding ROMs…")
+        val previous=try{load().systems.flatMap{it.games}.associateBy{it.sha1}}catch(e:Exception){emptyMap()}
         val candidates=walk(root)
         val grouped=emptySystems.associate{it.shortName to mutableListOf<SampleGame>()}
         var duplicates=0;var skipped=0;var covers=0;var identified=0
@@ -162,20 +182,29 @@ class RomLibrary(private val context:Context) {
             val games=grouped.getValue(system.shortName)
             if(games.isEmpty()){systems.add(system);continue}
             onProgress("Matching "+system.name+" metadata…")
-            val records=dat(system.shortName,"no-intro").filter{it.sha1.isNotEmpty()}.associateBy{it.sha1}
-            val fields=if(games.any{records.containsKey(it.sha1)}) listOf("genre","releaseyear","developer","publisher").associateWith{field->
+            val catalog=dat(system.shortName,"no-intro").filter{it.sha1.isNotEmpty()}
+            val records=catalog.associateBy{it.sha1}
+            val byName=catalog.groupBy{ScraperMatching.normalized(it.name)}
+            val fields=if(catalog.isNotEmpty()) listOf("genre","releaseyear","developer","publisher").associateWith{field->
                 dat(system.shortName,field).filter{it.crc.isNotEmpty()}.associate{it.crc to it.extra}
             }else emptyMap()
             val enriched=mutableListOf<SampleGame>()
             for((i,g) in games.withIndex()){
                 coroutineContext.ensureActive()
-                val match=records[g.sha1]
+                val old=previous[g.sha1]
+                if(old!=null && old.tgdbId>0){
+                    identified++;if(old.artPath.isNotEmpty())covers++
+                    enriched.add(old.copy(uri=g.uri,fileName=g.fileName));continue
+                }
+                val exact=records[g.sha1]
+                val named=byName[ScraperMatching.normalized(g.fileName)].orEmpty()
+                val match=exact ?: named.firstOrNull{it.name.equals(g.fileName.substringBeforeLast('.'),true)} ?: named.singleOrNull()
                 val m=if(match!=null){
                     identified++
-                    g.copy(title=RomIdentity.displayName(match.name+".rom"),subtitle=fields["genre"]?.get(g.crc).orEmpty().ifBlank{"ROM identified"},
+                    g.copy(title=RomIdentity.displayName(match.name+".rom"),subtitle=fields["genre"]?.get(match.crc).orEmpty().ifBlank{"ROM identified"},
                         canonicalName=match.name,matched=true,region=match.region,language=match.language,
-                        year=fields["releaseyear"]?.get(g.crc).orEmpty(),developer=fields["developer"]?.get(g.crc).orEmpty(),
-                        publisher=fields["publisher"]?.get(g.crc).orEmpty())
+                        year=fields["releaseyear"]?.get(match.crc).orEmpty(),developer=fields["developer"]?.get(match.crc).orEmpty(),
+                        publisher=fields["publisher"]?.get(match.crc).orEmpty())
                 }else g
                 onProgress("Artwork "+system.shortName+" "+(i+1)+"/"+games.size)
                 val art=cover(system.shortName,m)

@@ -70,6 +70,12 @@ class MainActivity : ComponentActivity() {
     private val stickHandler = Handler(Looper.getMainLooper())
     private var stickButton: PocketButton? = null
     private var stickDevice = -1
+    private var analogButton: PocketButton? = null
+    private var hatButton: PocketButton? = null
+    private val directionKeys=linkedSetOf<PocketButton>()
+    private fun updateDirection(){setStick(directionKeys.lastOrNull()?:hatButton?:analogButton)}
+    private fun clearDirection(){directionKeys.clear();hatButton=null;analogButton=null;setStick(null)}
+    private val scraper by lazy { ScraperDialogs(this,viewModel,library,{libraryRoot}) }
     private val repeatStick = object : Runnable {
         override fun run() {
             val button = stickButton ?: return
@@ -91,19 +97,24 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK) && event.action == MotionEvent.ACTION_MOVE) {
+        if ((event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.isFromSource(InputDevice.SOURCE_GAMEPAD) || event.isFromSource(InputDevice.SOURCE_DPAD)) && event.action == MotionEvent.ACTION_MOVE) {
             val device = event.device
-            if (stickDevice != event.deviceId) { setStick(null); stickDevice = event.deviceId }
+            if (stickDevice != event.deviceId) { analogButton=null;hatButton=null;stickDevice = event.deviceId }
             val deadzone = maxOf(.55f, (device?.getMotionRange(MotionEvent.AXIS_X, event.source)?.flat ?: 0f) + .1f,
                 (device?.getMotionRange(MotionEvent.AXIS_Y, event.source)?.flat ?: 0f) + .1f)
-            setStick(StickDirection.resolve(event.getAxisValue(MotionEvent.AXIS_X), event.getAxisValue(MotionEvent.AXIS_Y), stickButton, deadzone))
+            val x=event.getAxisValue(MotionEvent.AXIS_X);val y=event.getAxisValue(MotionEvent.AXIS_Y)
+            val hx=event.getAxisValue(MotionEvent.AXIS_HAT_X);val hy=event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            analogButton=StickDirection.resolve(x,y,analogButton,deadzone)
+            hatButton=StickDirection.resolve(hx,hy,hatButton,.55f)
+            viewModel.rawInput("X="+x+" Y="+y+" HAT_X="+hx+" HAT_Y="+hy+" device="+event.deviceId)
+            updateDirection()
             return true
         }
         return super.dispatchGenericMotionEvent(event)
     }
 
     override fun onPause() {
-        setStick(null)
+        clearDirection()
         viewModel.clearHeld()
         super.onPause()
     }
@@ -132,7 +143,9 @@ class MainActivity : ComponentActivity() {
             launch {
                 viewModel.actions.collect { action ->
                     if(!viewModel.uiState.value.scanning && !pickingFolder) {
-                        if(action==LibraryAction.PICK || libraryRoot==null) {
+                        if(action==LibraryAction.SCRAPER){scraper.menu()}
+                        else if(action==LibraryAction.MANUAL){scraper.manual()}
+                        else if(action==LibraryAction.PICK || libraryRoot==null) {
                             pickingFolder=true
                             folderPicker.launch(libraryRoot)
                         } else libraryRoot?.let{scanLibrary(it)}
@@ -173,6 +186,12 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN || event.action == KeyEvent.ACTION_UP) {
+            val direction=when(event.keyCode){KeyEvent.KEYCODE_DPAD_LEFT->PocketButton.LEFT;KeyEvent.KEYCODE_DPAD_RIGHT->PocketButton.RIGHT;KeyEvent.KEYCODE_DPAD_UP->PocketButton.UP;KeyEvent.KEYCODE_DPAD_DOWN->PocketButton.DOWN;else->null}
+            viewModel.rawInput("Key "+event.keyCode+" scan "+event.scanCode+" action "+event.action)
+            if(direction!=null){
+                if(event.action==KeyEvent.ACTION_DOWN)directionKeys.add(direction) else directionKeys.remove(direction)
+                updateDirection();return true
+            }
             if (viewModel.onKeyEvent(event, event.action == KeyEvent.ACTION_DOWN)) return true
         }
         return super.dispatchKeyEvent(event)
@@ -195,6 +214,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemUI() else { setStick(null); viewModel.clearHeld() }
+        if (hasFocus) hideSystemUI() else { clearDirection(); viewModel.clearHeld() }
     }
 }

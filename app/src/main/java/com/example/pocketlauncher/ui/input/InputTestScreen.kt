@@ -40,6 +40,7 @@ data class ButtonEvent(
 fun InputTestScreen(
     events: List<ButtonEvent>,
     currentlyHeld: Set<PocketButton>,
+    rawInput: String = "",
 ) {
     val listState = rememberLazyListState()
 
@@ -64,7 +65,7 @@ fun InputTestScreen(
 
         Spacer(Modifier.height(4.dp))
         Text(
-            text  = "Press any button on the controller",
+            text  = rawInput.ifBlank { "Press any button on the controller" },
             style = MaterialTheme.typography.bodySmall,
             color = PocketWhiteDim,
         )

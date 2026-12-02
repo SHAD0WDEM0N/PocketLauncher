@@ -5,7 +5,8 @@ data class SampleGame(
     val uri: String = "", val fileName: String = "", val sha1: String = "", val crc: String = "",
     val headerTitle: String = "", val region: String = "", val year: String = "",
     val developer: String = "", val publisher: String = "", val artPath: String = "",
-    val matched: Boolean = false, val canonicalName: String = "", val language: String = ""
+    val matched: Boolean = false, val canonicalName: String = "", val language: String = "",
+    val tgdbId: Int = 0, val overview: String = ""
 )
 data class SampleSystem(val name: String, val shortName: String, val games: List<SampleGame>)
 val emptySystems = listOf(
@@ -13,4 +14,4 @@ val emptySystems = listOf(
     SampleSystem("Game Boy Color", "GBC", emptyList()),
     SampleSystem("Game Boy Advance", "GBA", emptyList())
 )
-val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Return")
+val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Return")

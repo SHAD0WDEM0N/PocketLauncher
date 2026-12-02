@@ -1,0 +1,178 @@
+package com.example.pocketlauncher
+
+import android.app.AlertDialog
+import android.net.Uri
+import android.text.InputType
+import android.widget.EditText
+import android.widget.Toast
+import android.view.WindowManager
+import androidx.lifecycle.lifecycleScope
+import com.example.pocketlauncher.library.*
+import com.example.pocketlauncher.ui.home.SampleGame
+import com.example.pocketlauncher.ui.home.SampleSystem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/** Native settings dialogs keep credential entry and manual matching separate from game navigation. */
+class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewModel,
+    private val library:RomLibrary,private val root:()->Uri?) {
+    private val keys=ScraperKey(activity)
+    private val prefs=activity.getSharedPreferences("scraper_report",0)
+    private fun message(title:String,text:String){
+        if(activity.isFinishing || activity.isDestroyed)return
+        AlertDialog.Builder(activity).setTitle(title).setMessage(text).setPositiveButton("OK",null).show()
+    }
+    private fun input(title:String,hint:String,initial:String,secret:Boolean,submit:(String)->Unit){
+        val edit=EditText(activity).apply{
+            inputType=InputType.TYPE_CLASS_TEXT or if(secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true);this.hint=hint;setText(initial);selectAll()
+        }
+        val dialog=AlertDialog.Builder(activity).setTitle(title).setView(edit)
+            .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->submit(edit.text.toString().trim())}.create()
+        if(secret)dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+        if(secret)dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+    fun menu(){
+        val configured=keys.get().isNotBlank()
+        val actions=arrayOf("Enter / replace TheGamesDB API key", "Test API connection",
+            "Scrape library (missing covers / matches)", "Manually match selected game", "View last scraper report", "Remove saved API key")
+        AlertDialog.Builder(activity).setTitle(if(configured)"Scraper • TheGamesDB configured" else "Scraper • API key needed")
+            .setItems(actions){_,i->when(i){
+                0->input("TheGamesDB API key","Paste key from api.thegamesdb.net", "",true){key->
+                    if(key.isNotBlank())try{keys.set(key);message("API key","Saved encrypted on this device. Test connection next.")}
+                    catch(e:Exception){message("API key","Could not securely store key.")}
+                }
+                1->test()
+                2->scrape()
+                3->manual()
+                4->message("Scraper report",prefs.getString("report","No scrape attempted yet.")!!)
+                5->AlertDialog.Builder(activity).setTitle("Remove API key?").setMessage("Your library and cached covers will remain.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->keys.set("");message("API key","Removed.")}.show()
+            }}.setNegativeButton("Back",null).show()
+    }
+    private fun configured():String? {
+        val key=keys.get()
+        if(key.isBlank()){message("TheGamesDB","Enter your API key in Scraper settings first.");return null}
+        return key
+    }
+    private fun report(text:String){prefs.edit().putString("report",text.take(20000)).apply()}
+    private fun safeError(e:Exception)=if(e is ScraperException)e.message.orEmpty() else "Operation failed; check connection and library access"
+    private fun test(){
+        val key=configured()?:return
+        if(vm.uiState.value.scanning)return
+        vm.libraryProgress("Testing TheGamesDB…")
+        activity.lifecycleScope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){TgdbClient(key).test()}
+                vm.libraryProgress(result,false);message("Connection test",result)
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                val error=safeError(e);vm.libraryProgress(error,false);message("Connection failed",error)
+            }
+        }
+    }
+    fun scrape(showResult:Boolean=true){
+        if(vm.uiState.value.scanning)return
+        val key=if(showResult)configured()?:return else keys.get().ifBlank{return}
+        val uri=root()?:run{if(showResult)message("Scraper","Import a ROM folder first.");return}
+        val original=vm.uiState.value.systems
+        val count=original.sumOf{it.games.size}
+        if(count==0){if(showResult)message("Scraper","No games imported.");return}
+        vm.libraryProgress("Scraping library…")
+        activity.lifecycleScope.launch {
+            val logs=mutableListOf<String>()
+            try{
+                val systems=withContext(Dispatchers.IO){
+                    val client=TgdbClient(key)
+                    var done=0
+                    var blocked=false
+                    original.map{system->
+                        system.copy(games=system.games.map{game->
+                            done++;vm.libraryProgress("Scraping "+done+"/"+count+" • "+game.title)
+                            if(game.tgdbId>0&&game.artPath.isNotBlank()){logs.add(game.title+": cached");return@map game}
+                            if(blocked){logs.add(game.title+": skipped after API error");return@map game}
+                            try{
+                                val query=ScraperMatching.clean(if(game.tgdbId>0)game.title else game.fileName.ifBlank{game.title})
+                                val result=client.search(system.shortName,query)
+                                val exact=result.games.filter{ScraperMatching.normalized(it.title)==ScraperMatching.normalized(query)}
+                                val match=if(game.tgdbId>0)result.games.firstOrNull{it.id==game.tgdbId} else exact.singleOrNull()
+                                if(match==null){
+                                    logs.add(game.title+": "+if(result.games.isEmpty())"no results" else "manual match needed ("+result.games.size+" results)")
+                                    game
+                                }else{
+                                    val warnings=mutableListOf<String>()
+                                    val updated=library.applyTgdb(game,match,client){warnings.add(it)}
+                                    logs.add(game.title+": matched "+match.title+" (#"+match.id+") • "+if(warnings.isEmpty())"OK" else warnings.joinToString("; "))
+                                    updated
+                                }
+                            }catch(e:IOException){
+                                val error=safeError(e);logs.add(game.title+": "+error)
+                                if(error.contains("HTTP 403")||error.contains("HTTP 401")||error.contains("HTTP 429")||error.contains("Network"))blocked=true
+                                game
+                            }
+                        })
+                    }.also{library.save(LibrarySnapshot(uri.toString(),it))}
+                }
+                val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
+                val matched=systems.sumOf{it.games.count{g->g.matched}}
+                val summary="$matched/$count matched • $covers/$count covers"
+                val full=summary+"\n\n"+logs.joinToString("\n")
+                report(full);vm.updateScrapedSystems(systems,summary)
+                if(showResult)message("Scraper report",full)
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                val error=safeError(e);report(error+"\n"+logs.joinToString("\n"));vm.libraryProgress(error,false)
+                if(showResult)message("Scraper failed",error)
+            }
+        }
+    }
+    fun manual(){
+        if(vm.uiState.value.scanning)return
+        val key=configured()?:return
+        val state=vm.uiState.value
+        val system=state.systems.getOrNull(state.systemIndex)?:return
+        val game=system.games.getOrNull(state.menuIndex)?:run{message("Manual match","Select a game first.");return}
+        input("Search TheGamesDB • "+system.name,"Game title",ScraperMatching.clean(game.title),false){query->
+            if(query.isNotBlank())searchManual(system,game,key,query)
+        }
+    }
+    private fun searchManual(system:SampleSystem,game:SampleGame,key:String,query:String){
+        vm.libraryProgress("Searching TheGamesDB…")
+        activity.lifecycleScope.launch{
+            try{
+                val result=withContext(Dispatchers.IO){TgdbClient(key).search(system.shortName,query)}
+                vm.libraryProgress(result.games.size.toString()+" search results",false)
+                val games=result.games.take(50)
+                if(games.isEmpty()){message("No matches","Try a different title using X in case inspection.");return@launch}
+                AlertDialog.Builder(activity).setTitle("Choose exact game • "+system.name)
+                    .setItems(games.map{it.title+" • "+it.release.take(4)+" • #"+it.id}.toTypedArray()){_,i->
+                        applyManual(game,games[i],key)
+                    }.setNegativeButton("Cancel",null).show()
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                val error=safeError(e);report(error);vm.libraryProgress(error,false);message("Search failed",error)
+            }
+        }
+    }
+    private fun applyManual(game:SampleGame,match:TgdbGame,key:String){
+        val uri=root()?:return
+        val original=vm.uiState.value.systems
+        vm.libraryProgress("Applying match…")
+        activity.lifecycleScope.launch{
+            try{
+                val warnings=mutableListOf<String>()
+                val systems=withContext(Dispatchers.IO){
+                    val updated=library.applyTgdb(game,match,TgdbClient(key)){warnings.add(it)}
+                    original.map{sys->sys.copy(games=sys.games.map{if(it.sha1==game.sha1)updated else it})}
+                        .also{library.save(LibrarySnapshot(uri.toString(),it))}
+                }
+                val summary="Matched "+match.title+if(warnings.isEmpty())"" else " • "+warnings.joinToString("; ")
+                report(summary);vm.updateScrapedSystems(systems,summary);message("Manual match",summary)
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                val error=safeError(e);report(error);vm.libraryProgress(error,false);message("Match failed",error)
+            }
+        }
+    }
+}

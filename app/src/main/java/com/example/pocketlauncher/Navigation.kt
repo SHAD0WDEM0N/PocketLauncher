@@ -7,7 +7,7 @@ import com.example.pocketlauncher.ui.input.InputTestScreen
 @Composable
 fun MainNavigation(uiState: PocketUiState, viewModel: MainViewModel) {
     if (uiState.screen == Screen.INPUT_TEST) {
-        InputTestScreen(events = uiState.inputEvents, currentlyHeld = uiState.currentlyHeld)
+        InputTestScreen(events = uiState.inputEvents, currentlyHeld = uiState.currentlyHeld, rawInput = uiState.rawInput)
     } else {
         CollectionScreen(uiState)
     }
