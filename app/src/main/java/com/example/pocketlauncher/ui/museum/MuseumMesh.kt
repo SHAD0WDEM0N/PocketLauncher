@@ -6,7 +6,7 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
     operator fun minus(v: Vec3) = Vec3(x-v.x,y-v.y,z-v.z)
     fun cross(v: Vec3) = Vec3(y*v.z-z*v.y,z*v.x-x*v.z,x*v.y-y*v.x)
     fun dot(v: Vec3) = x*v.x+y*v.y+z*v.z
-    fun normalized(): Vec3 { val l = sqrt(dot(this)).coerceAtLeast(.0001f); return Vec3(x/l,y/l,z/l) }
+    fun normalized(): Vec3 { val l = sqrt(dot(this)).coerceAtLeast(1e-12f); return Vec3(x/l,y/l,z/l) }
     fun rotated(yaw: Float, pitch: Float): Vec3 {
         val a = yaw * PI.toFloat()/180f
         val b = pitch * PI.toFloat()/180f
