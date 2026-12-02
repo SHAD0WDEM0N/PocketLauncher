@@ -14,6 +14,7 @@ test "$(git -C "$SRC" rev-parse HEAD)" = "$PIN"
 NDK="${ANDROID_HOME:?Set ANDROID_HOME}/ndk/27.0.12077973"
 CMAKE="$ANDROID_HOME/cmake/3.22.1/bin/cmake"
 "$CMAKE" -S "$SRC" -B "$PWD/build/mgba-arm64" -G Ninja \
+  -DCMAKE_POLICY_DEFAULT_CMP0057=NEW \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
   -DCMAKE_MAKE_PROGRAM="$ANDROID_HOME/cmake/3.22.1/bin/ninja" \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
