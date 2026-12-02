@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pocketlauncher.PocketUiState
 import com.example.pocketlauncher.Screen
+import com.example.pocketlauncher.ui.museum.MuseumObject
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -130,15 +131,25 @@ fun CollectionScreen(state: PocketUiState) {
                     }
                 }
                 Screen.DETAILS -> {
+                    val yaw by animateFloatAsState(state.inspectYaw, tween(135), label = "inspectYaw")
+                    val pitch by animateFloatAsState(state.inspectPitch, tween(135), label = "inspectPitch")
                     Row(Modifier.weight(1f).fillMaxWidth().padding((10 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(.9f), contentAlignment = Alignment.Center) { GameBox(game, system.shortName, true, unit) }
-                        Column(Modifier.weight(1.2f).padding(start = (20 * unit).dp)) {
+                        Box(Modifier.weight(1.15f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                drawRect(Brush.radialGradient(listOf(Mint.copy(alpha=.13f),Color.Transparent), center=center, radius=size.minDimension*.65f))
+                            }
+                            MuseumObject(game, system.shortName, state.inspectCartridge, yaw, pitch,
+                                Modifier.fillMaxSize().padding((5 * unit).dp))
+                        }
+                        Column(Modifier.weight(.85f).padding(start = (12 * unit).dp)) {
                             Text(system.name.uppercase(), color = Mint, fontSize = (11 * unit).sp)
-                            Text(game.title, color = Paper, fontSize = (24 * unit).sp, fontWeight = FontWeight.Bold)
-                            Text(game.subtitle, color = Muted, fontSize = (13 * unit).sp)
+                            Text(game.title, color = Paper, fontSize = (23 * unit).sp, fontWeight = FontWeight.Bold, maxLines=2)
+                            Text(game.subtitle, color = Muted, fontSize = (12 * unit).sp)
                             Spacer(Modifier.height((12 * unit).dp))
-                            Text("Sample collection entry", color = Paper, fontSize = (14 * unit).sp)
-                            Text("ROM importing and gameplay will arrive in later phases.", color = Muted, fontSize = (12 * unit).sp)
+                            Text(if(state.inspectCartridge) "CARTRIDGE" else "GAME BOX", color=Paper, fontSize=(13*unit).sp, fontWeight=FontWeight.SemiBold)
+                            Text("Rotate with the D-pad or left stick. A / X changes object.", color=Muted, fontSize=(11*unit).sp)
+                            Spacer(Modifier.height((8 * unit).dp))
+                            Text("Sample artwork • No ROM loaded", color=Muted,fontSize=(10*unit).sp)
                         }
                     }
                 }
@@ -150,6 +161,7 @@ fun CollectionScreen(state: PocketUiState) {
                     Screen.HOME -> listOf("↔" to "Browse", "A" to "Details", "B" to "Systems", "L1/R1" to "Switch")
                     Screen.SYSTEMS -> listOf("↔" to "Browse", "A" to "Open", "B" to "Back")
                     Screen.SETTINGS -> listOf("↕" to "Navigate", "A" to "Select", "B" to "Back")
+                    Screen.DETAILS -> listOf("↔↕" to "Rotate", "A/X" to "Box / Cart", "Y" to "Reset", "B" to "Back")
                     else -> listOf("B" to "Back")
                 }
                 hints.forEach { (button, action) ->
@@ -158,7 +170,7 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v0.5.0", color = Mint, fontSize = (10 * unit).sp)
+                else Text("v0.6.0", color = Mint, fontSize = (10 * unit).sp)
             }
         }
     }
@@ -209,11 +221,10 @@ private fun ShelfCarousel(system: SampleSystem, selected: Int, unit: Float) {
                         .graphicsLayer {
                             translationX = position.value * stepPx
                             scaleX = scale; scaleY = scale
-                            rotationY = angle; cameraDistance = 18f * localDensity.density
                             transformOrigin = TransformOrigin(.5f, 1f)
                             alpha = opacity
                         }) {
-                        GameBox(entry, system.shortName, offset == 0, unit)
+                        MuseumObject(entry, system.shortName, false, angle - 8f, 4f, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -250,31 +261,3 @@ private fun ConsoleArt(system: String, modifier: Modifier) {
     }
 }
 
-@Composable
-private fun GameBox(game: SampleGame, system: String, focused: Boolean, unit: Float) {
-    val color = Color(game.color)
-    Box(Modifier.fillMaxWidth().widthIn(max = (160 * unit).dp).aspectRatio(boxRatio(system))) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawOval(Color.Black.copy(alpha = .35f), topLeft = Offset(size.width * .06f, size.height * .96f), size = Size(size.width*.94f,size.height*.075f))
-        }
-        Box(Modifier.fillMaxSize().offset(x = (4 * unit).dp, y = (3 * unit).dp)
-            .background(Color(0xFF0B1011), RoundedCornerShape(3.dp)))
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color, color.copy(alpha = .85f))), RoundedCornerShape(3.dp))
-            .border(if (focused) 2.dp else 1.dp, if (focused) Mint else Color.White.copy(alpha = .25f), RoundedCornerShape(3.dp))
-            .padding((5 * unit).dp)) {
-            Text(when (system) { "GB" -> "GAME BOY"; "GBC" -> "GAME BOY COLOR"; else -> "GAME BOY ADVANCE" },
-                color = Ink, fontSize = (7.5f * unit).sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Clip,
-                modifier = Modifier.fillMaxWidth().background(Paper).padding((3 * unit).dp))
-            Canvas(Modifier.weight(1f).fillMaxWidth()) {
-                val radius = size.minDimension * .30f
-                drawCircle(Color.White.copy(alpha = .22f), radius, Offset(size.width * .55f, size.height * .44f))
-                drawCircle(Color.Black.copy(alpha = .17f), radius * .67f, Offset(size.width * .37f, size.height * .57f))
-                for (i in 0..3) drawLine(Paper.copy(alpha = .28f),
-                    Offset(size.width * .12f, size.height * (.72f + i * .05f)),
-                    Offset(size.width * .87f, size.height * (.38f + i * .08f)), strokeWidth = 2f * density)
-            }
-            Text(game.title, color = Paper, fontSize = (12 * unit).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        }
-    }
-}
