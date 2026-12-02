@@ -4,19 +4,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MuseumMeshTest {
-    @Test fun geometryHasDepthAndFiniteNormals() {
-        for(system in listOf("GB","GBC","GBA")) for(model in listOf(MuseumMeshes.box(system),MuseumMeshes.cartridge(system))) {
-            val points=model.faces.flatMap{it.vertices}
-            assertTrue(points.maxOf{it.z}-points.minOf{it.z}>.1f)
-            assertTrue(model.faces.all{it.normal.dot(it.normal)>.99f})
-            assertEquals(2,model.labels.size)
-            assertTrue(points.all{val p=it.rotated(180f,35f); p.x.isFinite() && p.y.isFinite() && p.z.isFinite()})
-        }
+    @Test fun caseGeometryAndNormals() {
+        val model=MuseumMeshes.collectorCase()
+        val points=model.faces.flatMap{it.vertices}
+        assertEquals(MuseumMeshes.CASE_DEPTH,points.maxOf{it.z}-points.minOf{it.z},.001f)
+        assertTrue(model.faces.all{it.normal.dot(it.normal)>.99f})
+        assertTrue(model.faces.all{face->
+            val v=face.vertices
+            val center=Vec3(v.map{it.x}.average().toFloat(),v.map{it.y}.average().toFloat(),v.map{it.z}.average().toFloat())
+            face.normal.dot(center)>0f
+        })
+        assertEquals(3,model.labels.size)
+        assertEquals(CaseSide.values().toSet(),model.labels.map{it.side}.toSet())
+        assertTrue(model.faces.any{it.material==Material.BEVEL})
+        assertTrue(model.faces.any{it.material==Material.SEAM})
     }
-    @Test fun modelProportionsAndRotation() {
-        assertTrue(MuseumMeshes.cartridge("GBA").width > MuseumMeshes.cartridge("GBA").height)
-        assertTrue(MuseumMeshes.cartridge("GB").height > MuseumMeshes.cartridge("GB").width)
-        assertEquals(-1f,Vec3(0f,0f,1f).rotated(180f,0f).z,.001f)
-        assertTrue(MuseumMeshes.cartridge("GBC").faces.size > MuseumMeshes.cartridge("GB").faces.size)
+    @Test fun rotationExposesAllPrintedSurfaces() {
+        val model=MuseumMeshes.collectorCase()
+        assertTrue(model.height>model.width)
+        val surfaces=model.labels.associateBy{it.side}
+        assertEquals(1f,surfaces.getValue(CaseSide.FRONT).normal.rotated(0f,0f).z,.001f)
+        assertEquals(1f,surfaces.getValue(CaseSide.SPINE).normal.rotated(90f,0f).z,.001f)
+        assertEquals(1f,surfaces.getValue(CaseSide.BACK).normal.rotated(180f,0f).z,.001f)
+        assertTrue(model.labels.flatMap{it.corners}.all{val v=it.rotated(180f,35f);v.x.isFinite()&&v.y.isFinite()&&v.z.isFinite()})
     }
 }

@@ -67,18 +67,19 @@ class MainScreenViewModelTest {
         assertNull(StickDirection.resolve(.1f, .1f, PocketButton.RIGHT))
         assertEquals(PocketButton.UP, StickDirection.resolve(.3f, -.8f, null))
     }
-    @Test fun inspectRotationAndObjectToggle() {
+    @Test fun inspectCaseRotationAndReset() {
         val vm=model()
         vm.onButton(PocketButton.A)
         assertEquals(Screen.DETAILS,vm.uiState.value.screen)
         vm.onButton(PocketButton.RIGHT)
-        assertEquals(-7f,vm.uiState.value.inspectYaw, .01f)
+        assertEquals(37f,vm.uiState.value.inspectYaw, .01f)
         vm.onButton(PocketButton.X)
-        assertTrue(vm.uiState.value.inspectCartridge)
+        assertEquals(Screen.DETAILS,vm.uiState.value.screen)
+        assertEquals(37f,vm.uiState.value.inspectYaw,.01f)
         repeat(20){vm.onButton(PocketButton.UP)}
         assertEquals(65f,vm.uiState.value.inspectPitch,.01f)
         vm.onButton(PocketButton.Y)
-        assertEquals(-22f,vm.uiState.value.inspectYaw,.01f)
+        assertEquals(22f,vm.uiState.value.inspectYaw,.01f)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.HOME,vm.uiState.value.screen)
     }

@@ -25,41 +25,80 @@ import androidx.compose.ui.graphics.nativeCanvas
 import com.example.pocketlauncher.ui.home.SampleGame
 import kotlin.math.*
 
-private fun label(game: SampleGame, system: String, back: Boolean, cartridge: Boolean, cover: Bitmap? = null): Bitmap {
-    val width=384; val height=if(cartridge) 220 else 480
+private fun platformName(system:String)=when(system) {
+    "GB"->"GAME BOY";"GBC"->"GAME BOY COLOR";else->"GAME BOY ADVANCE"
+}
+private fun fit(p:Paint,text:String,maxWidth:Float,size:Float) {
+    p.textSize=size
+    while(p.measureText(text)>maxWidth && p.textSize>12f)p.textSize-=1f
+}
+private fun clipped(p:Paint,text:String,width:Float):String {
+    if(p.measureText(text)<=width)return text
+    var n=p.breakText(text,true,(width-p.measureText("…")).coerceAtLeast(0f),null)
+    if(n>0 && Character.isHighSurrogate(text[n-1]))n--
+    return text.take(n)+"…"
+}
+private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap?=null):Bitmap {
+    val spine=side==CaseSide.SPINE
+    val width=if(spine) 64 else 384
+    val height=560
     val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
     val c=AndroidCanvas(bitmap)
-    val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    val base=game.color.toInt()
-    c.drawColor(base)
-    if(!back && cover!=null){
-        val ratio=min(width.toFloat()/cover.width,height.toFloat()/cover.height)
-        val w=cover.width*ratio;val h=cover.height*ratio
-        c.drawBitmap(cover,null,RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    val accent=game.color.toInt()
+    val ink=0xFF1C2523.toInt()
+    val paper=0xFFF2F2E9.toInt()
+    val dim=0xFFB9C8C2.toInt()
+    c.drawColor(ink)
+    paint.typeface=Typeface.create("sans-serif",Typeface.BOLD)
+    if(spine) {
+        paint.color=accent;c.drawRect(0f,0f,width.toFloat(),height.toFloat(),paint)
+        paint.color=paper;c.drawRect(0f,0f,width.toFloat(),65f,paint)
+        paint.color=ink;paint.textAlign=Paint.Align.CENTER
+        fit(paint,system,58f,23f);c.drawText(system,32f,40f,paint)
+        c.save();c.translate(32f,82f);c.rotate(90f)
+        paint.textAlign=Paint.Align.LEFT;paint.color=paper
+        fit(paint,game.title,445f,24f)
+        c.drawText(clipped(paint,game.title,445f),0f,8f,paint)
+        c.restore()
         return bitmap
     }
-    paint.color=0xFFF0F0E7.toInt()
-    c.drawRect(0f,0f,width.toFloat(),height*.18f,paint)
-    paint.color=0xFF192220.toInt();paint.typeface=Typeface.create("sans-serif",Typeface.BOLD);paint.textSize=if(cartridge) 23f else 27f
-    c.drawText(when(system){"GB"->"GAME BOY";"GBC"->"GAME BOY COLOR";else->"GAME BOY ADVANCE"},12f,height*.125f,paint)
-    if(back) {
-        paint.color=0xDDF0F0E7.toInt();paint.textSize=if(cartridge) 18f else 24f
-        c.drawText(if(cartridge) "CARTRIDGE" else "POCKET COLLECTION",14f,height*.36f,paint)
-        paint.color=0xAAFFFFFF.toInt()
-        repeat(5) { i -> c.drawRect(15f,height*(.44f+i*.06f),width*(.9f-i*.05f),height*(.46f+i*.06f),paint) }
-        if(!cartridge) {
-            paint.color=AndroidColor.WHITE;c.drawRect(width*.55f,height*.79f,width*.95f,height*.94f,paint)
-            paint.color=AndroidColor.BLACK
-            repeat(26) { i -> val x=width*.57f+i*5f; c.drawRect(x,height*.81f,x+if(i%3==0) 3f else 1.5f,height*.91f,paint) }
+    paint.color=paper;c.drawRect(0f,0f,width.toFloat(),56f,paint)
+    paint.color=ink;paint.textAlign=Paint.Align.CENTER
+    val platform=platformName(system)
+    fit(paint,platform,350f,26f);c.drawText(platform,192f,36f,paint)
+    paint.color=accent;c.drawRect(0f,56f,384f,64f,paint)
+    if(side==CaseSide.FRONT) {
+        if(cover!=null){
+            val ratio=min(368f/cover.width,426f/cover.height)
+            val w=cover.width*ratio;val h=cover.height*ratio
+            c.drawBitmap(cover,null,RectF((384f-w)/2,73f+(426f-h)/2,(384f+w)/2,73f+(426f+h)/2),paint)
+        }else{
+            paint.color=accent;c.drawRect(8f,73f,376f,499f,paint)
+            paint.color=0x35FFFFFF;c.drawCircle(222f,230f,96f,paint)
+            paint.color=0x39000000;c.drawCircle(140f,295f,74f,paint)
+            paint.color=paper;fit(paint,"POCKET COLLECTION",340f,22f)
+            c.drawText("POCKET COLLECTION",192f,400f,paint)
+            paint.textSize=15f;c.drawText("ARTWORK UNAVAILABLE",192f,430f,paint)
         }
-    } else {
-        paint.color=0x35FFFFFF;c.drawCircle(width*.60f,height*.48f,min(width,height)*.28f,paint)
-        paint.color=0x39000000;c.drawCircle(width*.36f,height*.58f,min(width,height)*.20f,paint)
-        paint.color=0x55FFFFFF;paint.strokeWidth=3f
-        repeat(4) { i -> c.drawLine(width*.1f,height*(.72f+i*.04f),width*.92f,height*(.38f+i*.06f),paint) }
-        paint.color=0xFFF8F8EF.toInt();paint.textSize=if(cartridge) 30f else 36f;paint.textAlign=Paint.Align.CENTER
-        while(paint.measureText(game.title)>width*.91f && paint.textSize>13f) paint.textSize-=1f
-        c.drawText(game.title,width*.5f,height*.90f,paint)
+        paint.color=paper;fit(paint,game.title,354f,24f)
+        c.drawText(clipped(paint,game.title,354f),192f,538f,paint)
+    }else{
+        paint.color=paper;fit(paint,game.title,350f,25f)
+        c.drawText(clipped(paint,game.title,350f),192f,105f,paint)
+        paint.color=dim;paint.textSize=15f;c.drawText("COLLECTION PROFILE",192f,135f,paint)
+        paint.textAlign=Paint.Align.LEFT
+        val rows=listOf("GENRE" to game.subtitle.takeUnless{it=="Local ROM"||it=="ROM identified"}.orEmpty(),
+            "RELEASE YEAR" to game.year,"DEVELOPER" to game.developer,"PUBLISHER" to game.publisher,
+            "REGION" to game.region,"LANGUAGE" to game.language)
+        rows.forEachIndexed { i,(key,value) ->
+            val y=160f+i*59f
+            paint.color=accent;c.drawRect(16f,y,368f,y+2f,paint)
+            paint.color=dim;paint.textSize=13f;c.drawText(key,17f,y+19f,paint)
+            paint.color=paper;val field=value.ifBlank{"Not available"}
+            fit(paint,field,350f,21f);c.drawText(clipped(paint,field,350f),17f,y+43f,paint)
+        }
+        paint.color=dim;paint.textSize=14f;c.drawText("Metadata • Libretro when matched",17f,544f,paint)
     }
     return bitmap
 }
@@ -68,8 +107,8 @@ private data class Surface(val points: List<Vec3>,val depth: Float,val color: Co
 
 /** Projects real XYZ polygon meshes onto the Compose canvas. No extra rendering dependency. */
 @Composable
-fun MuseumObject(game: SampleGame, system: String, cartridge: Boolean, yaw: Float, pitch: Float, modifier: Modifier=Modifier) {
-    val model=remember(system,cartridge){ if(cartridge) MuseumMeshes.cartridge(system) else MuseumMeshes.box(system) }
+fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier) {
+    val model=remember{ MuseumMeshes.collectorCase() }
     val cover=produceState<Bitmap?>(null,game.artPath) {
         value=withContext(Dispatchers.IO) {
             if(game.artPath.isBlank())null else {
@@ -81,9 +120,11 @@ fun MuseumObject(game: SampleGame, system: String, cartridge: Boolean, yaw: Floa
             }
         }
     }.value
-    val front=remember(game,system,cartridge,cover){label(game,system,false,cartridge,cover)}
-    val back=remember(game,system,cartridge){label(game,system,true,cartridge)}
+    val front=remember(game,system,cover){caseTexture(game,system,CaseSide.FRONT,cover)}
+    val back=remember(game,system){caseTexture(game,system,CaseSide.BACK)}
+    val spine=remember(game,system){caseTexture(game,system,CaseSide.SPINE)}
     Canvas(modifier) {
+        if(size.width<=0f || size.height<=0f)return@Canvas
         val scale=min(size.width/(model.width+.28f),size.height/(model.height+.21f))
         val cx=size.width*.5f;val cy=size.height*.48f
         val lightDir=Vec3(-.45f,.7f,1f).normalized()
@@ -98,28 +139,28 @@ fun MuseumObject(game: SampleGame, system: String, cartridge: Boolean, yaw: Floa
                 val vertices=face.vertices.map{it.rotated(yaw,pitch)}
                 val strength=(.39f+.61f*max(0f,n.dot(lightDir))).coerceIn(0f,1f)
                 val base=when(face.material){
-                    Material.CARDBOARD->Color(game.color)
-                    Material.PLASTIC->when(system){"GB"->Color(0xFFAAA9A0);"GBC"->Color(0xFF777D92);else->Color(0xFF555C65)}
-                    Material.RECESS->Color(0xFF252A2B)
-                    Material.CONTACT->Color(0xFFD1A747)
-                    else->Color(0xFF555B57)
+                    Material.PLASTIC->Color(0xFF4B5551)
+                    Material.BEVEL->Color(0xFF77827C)
+                    Material.SEAM->Color(0xFF272E2B)
                 }
-                surfaces.add(Surface(vertices,vertices.map{it.z}.average().toFloat(),Color(base.red*strength,base.green*strength,base.blue*strength)))
+                val highlight=max(0f,n.dot(Vec3(-.24f,.42f,1f).normalized())).pow(12f)*.10f
+                surfaces.add(Surface(vertices,vertices.map{it.z}.average().toFloat(),
+                    Color((base.red*strength+highlight).coerceAtMost(1f),(base.green*strength+highlight).coerceAtMost(1f),(base.blue*strength+highlight).coerceAtMost(1f))))
             }
         }
         model.labels.forEach { plane ->
-            val normal=Vec3(0f,0f,if(plane.back) -1f else 1f).rotated(yaw,pitch)
+            val normal=plane.normal.rotated(yaw,pitch)
             if(normal.z>0.015f) {
                 val points=plane.corners.map{it.rotated(yaw,pitch)}
                 val strength=(.45f+.55f*max(0f,normal.dot(lightDir))).coerceIn(0f,1f)
-                surfaces.add(Surface(points,points.map{it.z}.average().toFloat(),null,if(plane.back) back else front,strength))
+                surfaces.add(Surface(points,points.map{it.z}.average().toFloat(),null,when(plane.side){CaseSide.FRONT->front;CaseSide.BACK->back;CaseSide.SPINE->spine},strength))
             }
         }
         val shadowCenter=Offset(cx, size.height*.92f)
         val shadowRadius=scale*model.width*.57f
         drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha=.56f),Color.Transparent),center=shadowCenter,radius=shadowRadius.coerceAtLeast(1f)),
             topLeft=Offset(cx-shadowRadius,shadowCenter.y-scale*.055f),size=Size(shadowRadius*2,scale*.11f))
-        surfaces.sortedBy{it.depth}.forEach { surface ->
+        surfaces.sortedWith(compareBy<Surface>{it.texture!=null}.thenBy{it.depth}).forEach { surface ->
             val points=surface.points.map{project(it)}
             val path=Path().apply { moveTo(points[0].x,points[0].y);points.drop(1).forEach{lineTo(it.x,it.y)};close() }
             val texture=surface.texture

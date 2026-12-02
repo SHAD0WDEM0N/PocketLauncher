@@ -16,59 +16,48 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
     }
 }
 
-enum class Material { CARDBOARD, PLASTIC, LABEL, RECESS, CONTACT, SEAM }
+enum class Material { PLASTIC, BEVEL, SEAM }
+enum class CaseSide { FRONT, BACK, SPINE }
 data class Face(val vertices: List<Vec3>, val material: Material) {
     val normal: Vec3 get() = (vertices[1]-vertices[0]).cross(vertices[2]-vertices[0]).normalized()
 }
-data class LabelPlane(val corners: List<Vec3>, val back: Boolean = false)
+data class LabelPlane(val corners: List<Vec3>, val side: CaseSide, val normal: Vec3)
 data class MuseumModel(val faces: List<Face>, val labels: List<LabelPlane>, val width: Float, val height: Float)
 
-/** Original procedural convex meshes; coordinates in model units, +Z faces the viewer. */
 object MuseumMeshes {
-    private fun prism(outline: List<Pair<Float,Float>>, z0: Float, z1: Float, material: Material): List<Face> {
-        val front = outline.map { Vec3(it.first,it.second,z1) }
-        val back = outline.map { Vec3(it.first,it.second,z0) }
-        return listOf(Face(front,material),Face(back.reversed(),material)) + outline.indices.map { i ->
-            val j = (i+1)%outline.size
-            Face(listOf(back[i],back[j],front[j],front[i]),material)
-        }
-    }
-    private fun outline(w: Float,h: Float,c: Float,cx: Float=0f,cy: Float=0f): List<Pair<Float,Float>> {
+    const val CASE_WIDTH = .72f
+    const val CASE_HEIGHT = 1f
+    const val CASE_DEPTH = .145f
+    private fun ring(w: Float,h: Float,c: Float,z: Float): List<Vec3> {
         val x=w/2; val y=h/2
         return listOf(-x+c to -y,x-c to -y,x to -y+c,x to y-c,x-c to y,-x+c to y,-x to y-c,-x to -y+c)
-            .map { (a,b) -> a+cx to b+cy }
+            .map { (a,b) -> Vec3(a,b,z) }
     }
-    private fun rect(w: Float,h: Float,cx: Float,cy: Float,z: Float,back: Boolean=false): LabelPlane {
-        val a=Vec3(cx-w/2,cy+h/2,z);val b=Vec3(cx+w/2,cy+h/2,z)
-        val c=Vec3(cx+w/2,cy-h/2,z);val d=Vec3(cx-w/2,cy-h/2,z)
-        return LabelPlane(if(back) listOf(b,a,d,c) else listOf(a,b,c,d),back)
-    }
-    fun box(system: String): MuseumModel {
-        val w = if(system=="GBA") 1f else .80f
-        val h=1f; val d=if(system=="GBA") .15f else .17f
-        val faces=prism(outline(w,h,.014f),-d/2,d/2,Material.CARDBOARD)
-        return MuseumModel(faces,listOf(rect(w*.94f,h*.94f,0f,0f,d/2+.001f),
-            rect(w*.94f,h*.94f,0f,0f,-d/2-.001f,true)),w,h)
-    }
-    fun cartridge(system: String): MuseumModel {
-        val gba=system=="GBA";val gbc=system=="GBC"
-        val w=if(gba) 1f else .80f;val h=if(gba) .60f else .90f;val d=if(gba) .14f else .12f
-        val faces=mutableListOf<Face>()
-        // Shell, chamfered edge, front inset, moulded bottom connector recess and gold pads.
-        faces += prism(outline(w,h,if(gba) .055f else .032f),-d/2,d/2,Material.PLASTIC)
-        val labelW=w*.80f;val labelH=h*if(gba) .45f else .48f;val labelY=h*if(gba) .10f else .04f
-        faces += prism(outline(labelW+.025f,labelH+.025f,.018f,0f,labelY),d/2,d/2+.006f,Material.RECESS)
-        val lipY=h*.37f
-        faces += prism(outline(w*.85f,h*.10f,.018f,0f,lipY),d/2,d/2+.016f,Material.PLASTIC)
-        if(gbc) faces += prism(outline(w*.88f,h*.10f,.025f,0f,h*.40f),-d/2-.013f,-d/2,Material.PLASTIC)
-        faces += prism(outline(w*.76f,h*.16f,.012f,0f,-h*.36f),-d/2-.009f,-d/2,Material.RECESS)
-        repeat(if(gba) 16 else 12) { i ->
-            val n=if(gba) 16 else 12
-            val x=(i-(n-1)/2f)*w*.67f/n
-            faces += prism(outline(w*.38f/n,h*.08f,.001f,x,-h*.36f),-d/2-.011f,-d/2-.009f,Material.CONTACT)
+    fun collectorCase(): MuseumModel {
+        val w=CASE_WIDTH;val h=CASE_HEIGHT;val d=CASE_DEPTH
+        val rings=listOf(
+            ring(w-.026f,h-.026f,.023f,-d/2),
+            ring(w,h,.030f,-d/2+.013f),
+            ring(w,h,.030f,-.009f),
+            ring(w-.007f,h-.007f,.029f,-.003f),
+            ring(w,h,.030f,.003f),
+            ring(w,h,.030f,d/2-.013f),
+            ring(w-.026f,h-.026f,.023f,d/2)
+        )
+        val faces=mutableListOf(Face(rings.first().reversed(),Material.PLASTIC),Face(rings.last(),Material.PLASTIC))
+        for(k in 0 until rings.lastIndex) {
+            val lower=rings[k];val upper=rings[k+1]
+            val material=when(k){0,5->Material.BEVEL;2,3->Material.SEAM;else->Material.PLASTIC}
+            for(i in lower.indices){
+                val j=(i+1)%lower.size
+                faces+=Face(listOf(lower[i],lower[j],upper[j],upper[i]),material)
+            }
         }
-        val labels=listOf(rect(labelW,labelH,0f,labelY,d/2+.008f),
-            rect(w*.62f,h*.23f,0f,h*.04f,-d/2-.002f,true))
-        return MuseumModel(faces,labels,w,h)
+        val x=w*.45f;val y=h*.46f;val z=d/2+.001f
+        val front=LabelPlane(listOf(Vec3(-x,y,z),Vec3(x,y,z),Vec3(x,-y,z),Vec3(-x,-y,z)),CaseSide.FRONT,Vec3(0f,0f,1f))
+        val back=LabelPlane(listOf(Vec3(x,y,-z),Vec3(-x,y,-z),Vec3(-x,-y,-z),Vec3(x,-y,-z)),CaseSide.BACK,Vec3(0f,0f,-1f))
+        val sx=-w/2-.001f;val sz=d/2-.016f
+        val spine=LabelPlane(listOf(Vec3(sx,y,-sz),Vec3(sx,y,sz),Vec3(sx,-y,sz),Vec3(sx,-y,-sz)),CaseSide.SPINE,Vec3(-1f,0f,0f))
+        return MuseumModel(faces,listOf(front,back,spine),w,h)
     }
 }

@@ -22,8 +22,7 @@ data class PocketUiState(
     val menuIndex: Int = 0,
     val systemIndex: Int = 0,
     val settingsIndex: Int = 0,
-    val inspectCartridge: Boolean = false,
-    val inspectYaw: Float = -22f,
+    val inspectYaw: Float = 22f,
     val inspectPitch: Float = 8f,
     val systems: List<SampleSystem> = emptySystems,
     val libraryStatus: String = "Choose your ROM folder to get started",
@@ -69,7 +68,7 @@ class MainViewModel : ViewModel() {
                     PocketButton.RIGHT -> moveGame(s, 1)
                     PocketButton.L1, PocketButton.UP -> moveSystem(s, -1)
                     PocketButton.R1, PocketButton.DOWN -> moveSystem(s, 1)
-                    PocketButton.A, PocketButton.X -> s.copy(screen = Screen.DETAILS, inspectCartridge = false, inspectYaw = -22f, inspectPitch = 8f)
+                    PocketButton.A, PocketButton.X -> s.copy(screen = Screen.DETAILS, inspectYaw = 22f, inspectPitch = 8f)
                     PocketButton.B, PocketButton.SELECT -> s.copy(screen = Screen.SYSTEMS)
                     PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.HOME)
                     else -> s
@@ -91,12 +90,11 @@ class MainViewModel : ViewModel() {
                 Screen.INPUT_TEST -> if (button == PocketButton.B) s.copy(screen = Screen.SETTINGS, currentlyHeld = emptySet()) else s
                 Screen.DETAILS -> when (button) {
                     PocketButton.B -> s.copy(screen = Screen.HOME)
-                    PocketButton.A, PocketButton.X -> s.copy(inspectCartridge = !s.inspectCartridge)
                     PocketButton.LEFT -> s.copy(inspectYaw = s.inspectYaw - 15f)
                     PocketButton.RIGHT -> s.copy(inspectYaw = s.inspectYaw + 15f)
                     PocketButton.UP -> s.copy(inspectPitch = (s.inspectPitch + 10f).coerceAtMost(65f))
                     PocketButton.DOWN -> s.copy(inspectPitch = (s.inspectPitch - 10f).coerceAtLeast(-65f))
-                    PocketButton.Y -> s.copy(inspectYaw = -22f, inspectPitch = 8f)
+                    PocketButton.Y -> s.copy(inspectYaw = 22f, inspectPitch = 8f)
                     else -> s
                 }
             }
