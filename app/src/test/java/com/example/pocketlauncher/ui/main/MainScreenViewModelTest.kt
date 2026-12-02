@@ -2,23 +2,26 @@ package com.example.pocketlauncher.ui.main
 import com.example.pocketlauncher.MainViewModel
 import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.input.PocketButton
-import com.example.pocketlauncher.ui.home.sampleSystems
+import com.example.pocketlauncher.ui.home.emptySystems
+import com.example.pocketlauncher.ui.home.SampleGame
 import org.junit.Assert.*
 import com.example.pocketlauncher.input.StickDirection
 import org.junit.Test
 
 class MainScreenViewModelTest {
+    private val fixtures=emptySystems.map{sys->sys.copy(games=List(5){i->SampleGame("Test $i","Test",0xFF687C51,sha1=sys.shortName+i)})}
+    private fun model()=MainViewModel().apply{replaceLibrary(fixtures,"test")}
     @Test fun initialStateAndEngine() {
-        val vm = MainViewModel()
+        val vm = model()
         assertEquals(Screen.HOME, vm.uiState.value.screen)
         assertFalse(vm.uiState.value.engineReady)
         vm.onEngineReady()
         assertTrue(vm.uiState.value.engineReady)
     }
     @Test fun collectionNavigationAndWrap() {
-        val vm = MainViewModel()
+        val vm = model()
         vm.onButton(PocketButton.LEFT)
-        assertEquals(sampleSystems[0].games.lastIndex, vm.uiState.value.menuIndex)
+        assertEquals(fixtures[0].games.lastIndex, vm.uiState.value.menuIndex)
         vm.onButton(PocketButton.R1)
         assertEquals(1, vm.uiState.value.systemIndex)
         assertEquals(0, vm.uiState.value.menuIndex)
@@ -28,9 +31,10 @@ class MainScreenViewModelTest {
         assertEquals(Screen.HOME, vm.uiState.value.screen)
     }
     @Test fun settingsConfirmAndBack() {
-        val vm = MainViewModel()
+        val vm = model()
         vm.onButton(PocketButton.START)
         assertEquals(Screen.SETTINGS, vm.uiState.value.screen)
+        repeat(2){vm.onButton(PocketButton.DOWN)}
         vm.onButton(PocketButton.A)
         assertEquals(Screen.INPUT_TEST, vm.uiState.value.screen)
         vm.onButton(PocketButton.A, keyCode = 96)
@@ -43,7 +47,7 @@ class MainScreenViewModelTest {
         assertEquals(Screen.HOME, vm.uiState.value.screen)
     }
     @Test fun systemsAndRememberedSelection() {
-        val vm = MainViewModel()
+        val vm = model()
         vm.onButton(PocketButton.RIGHT)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.SYSTEMS, vm.uiState.value.screen)
@@ -64,7 +68,7 @@ class MainScreenViewModelTest {
         assertEquals(PocketButton.UP, StickDirection.resolve(.3f, -.8f, null))
     }
     @Test fun inspectRotationAndObjectToggle() {
-        val vm=MainViewModel()
+        val vm=model()
         vm.onButton(PocketButton.A)
         assertEquals(Screen.DETAILS,vm.uiState.value.screen)
         vm.onButton(PocketButton.RIGHT)
@@ -77,5 +81,14 @@ class MainScreenViewModelTest {
         assertEquals(-22f,vm.uiState.value.inspectYaw,.01f)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.HOME,vm.uiState.value.screen)
+    }
+    @Test fun emptyLibrarySafe() {
+        val vm=MainViewModel()
+        vm.onButton(PocketButton.LEFT)
+        vm.onButton(PocketButton.RIGHT)
+        vm.onButton(PocketButton.A)
+        assertEquals(Screen.HOME,vm.uiState.value.screen)
+        assertEquals(0,vm.uiState.value.menuIndex)
+        assertTrue(vm.uiState.value.systems.all{it.games.isEmpty()})
     }
 }

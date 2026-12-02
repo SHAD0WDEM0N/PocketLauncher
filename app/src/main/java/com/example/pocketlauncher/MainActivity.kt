@@ -8,7 +8,14 @@ import android.os.Handler
 import android.os.Looper
 import com.example.pocketlauncher.input.PocketButton
 import com.example.pocketlauncher.input.StickDirection
-import com.example.pocketlauncher.ui.home.sampleSystems
+import com.example.pocketlauncher.ui.home.emptySystems
+import com.example.pocketlauncher.library.RomLibrary
+import androidx.activity.result.contract.ActivityResultContracts
+import android.net.Uri
+import android.content.Intent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
@@ -35,6 +42,30 @@ import com.example.pocketlauncher.theme.PocketLauncherTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val library by lazy { RomLibrary(applicationContext) }
+    private var libraryRoot: Uri? = null
+    private var pickingFolder=false
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        pickingFolder=false
+        if(uri!=null){
+            try {
+                contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                scanLibrary(uri)
+            }catch(e:SecurityException){viewModel.libraryProgress("Folder access denied; choose it again",false)}
+        }
+    }
+    private fun scanLibrary(uri:Uri){
+        if(viewModel.uiState.value.scanning)return
+        viewModel.libraryProgress("Starting library scan…")
+        lifecycleScope.launch {
+            try {
+                val result=withContext(Dispatchers.IO){library.scan(uri){message->viewModel.libraryProgress(message)}}
+                libraryRoot=uri
+                val count=result.snapshot.systems.sumOf{it.games.size}
+                viewModel.replaceLibrary(result.snapshot.systems,"$count games • ${result.identified} matched • ${result.covers} covers • ${result.duplicates} duplicates • ${result.skipped} skipped")
+            }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Scan failed: "+(e.message?:"folder inaccessible"),false)}
+        }
+    }
 
     private val stickHandler = Handler(Looper.getMainLooper())
     private var stickButton: PocketButton? = null
@@ -89,8 +120,25 @@ class MainActivity : ComponentActivity() {
         if (com.example.pocketlauncher.engine.PocketEngine.getStatus() == "READY") viewModel.onEngineReady()
 
         val preferences = getSharedPreferences("collection_selection", MODE_PRIVATE)
-        viewModel.restoreSelection(preferences.getInt("system", 0), sampleSystems.indices.map { preferences.getInt("game_" + it, 0) })
+        viewModel.libraryProgress("Loading saved library…")
         lifecycleScope.launch {
+            try {
+                val saved=withContext(Dispatchers.IO){library.load()}
+                libraryRoot=saved.root.takeIf{it.isNotBlank()}?.let{Uri.parse(it)}
+                val count=saved.systems.sumOf{it.games.size}
+                viewModel.replaceLibrary(saved.systems,if(count==0)"Choose your ROM folder to get started" else "$count games • Saved library")
+                viewModel.restoreSelection(preferences.getInt("system",0),emptySystems.indices.map{preferences.getInt("game_"+it,0)})
+            }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
+            launch {
+                viewModel.actions.collect { action ->
+                    if(!viewModel.uiState.value.scanning && !pickingFolder) {
+                        if(action==LibraryAction.PICK || libraryRoot==null) {
+                            pickingFolder=true
+                            folderPicker.launch(libraryRoot)
+                        } else libraryRoot?.let{scanLibrary(it)}
+                    }
+                }
+            }
             var previous: Pair<Int, List<Int>>? = null
             viewModel.uiState.collect { state ->
                 val current = state.systemIndex to state.rememberedGames

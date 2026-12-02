@@ -1,6 +1,11 @@
 package com.example.pocketlauncher.ui.museum
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.RectF
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
@@ -20,20 +25,26 @@ import androidx.compose.ui.graphics.nativeCanvas
 import com.example.pocketlauncher.ui.home.SampleGame
 import kotlin.math.*
 
-private fun label(game: SampleGame, system: String, back: Boolean, cartridge: Boolean): Bitmap {
+private fun label(game: SampleGame, system: String, back: Boolean, cartridge: Boolean, cover: Bitmap? = null): Bitmap {
     val width=384; val height=if(cartridge) 220 else 480
     val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
     val c=AndroidCanvas(bitmap)
     val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     val base=game.color.toInt()
     c.drawColor(base)
+    if(!back && cover!=null){
+        val ratio=min(width.toFloat()/cover.width,height.toFloat()/cover.height)
+        val w=cover.width*ratio;val h=cover.height*ratio
+        c.drawBitmap(cover,null,RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return bitmap
+    }
     paint.color=0xFFF0F0E7.toInt()
     c.drawRect(0f,0f,width.toFloat(),height*.18f,paint)
     paint.color=0xFF192220.toInt();paint.typeface=Typeface.create("sans-serif",Typeface.BOLD);paint.textSize=if(cartridge) 23f else 27f
     c.drawText(when(system){"GB"->"GAME BOY";"GBC"->"GAME BOY COLOR";else->"GAME BOY ADVANCE"},12f,height*.125f,paint)
     if(back) {
         paint.color=0xDDF0F0E7.toInt();paint.textSize=if(cartridge) 18f else 24f
-        c.drawText(if(cartridge) "SAMPLE CARTRIDGE" else "POCKET COLLECTION",14f,height*.36f,paint)
+        c.drawText(if(cartridge) "CARTRIDGE" else "POCKET COLLECTION",14f,height*.36f,paint)
         paint.color=0xAAFFFFFF.toInt()
         repeat(5) { i -> c.drawRect(15f,height*(.44f+i*.06f),width*(.9f-i*.05f),height*(.46f+i*.06f),paint) }
         if(!cartridge) {
@@ -59,7 +70,18 @@ private data class Surface(val points: List<Vec3>,val depth: Float,val color: Co
 @Composable
 fun MuseumObject(game: SampleGame, system: String, cartridge: Boolean, yaw: Float, pitch: Float, modifier: Modifier=Modifier) {
     val model=remember(system,cartridge){ if(cartridge) MuseumMeshes.cartridge(system) else MuseumMeshes.box(system) }
-    val front=remember(game,system,cartridge){label(game,system,false,cartridge)}
+    val cover=produceState<Bitmap?>(null,game.artPath) {
+        value=withContext(Dispatchers.IO) {
+            if(game.artPath.isBlank())null else {
+                val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+                BitmapFactory.decodeFile(game.artPath,bounds)
+                var sample=1
+                while(max(bounds.outWidth,bounds.outHeight)/sample>768)sample*=2
+                BitmapFactory.decodeFile(game.artPath,BitmapFactory.Options().apply{inSampleSize=sample})
+            }
+        }
+    }.value
+    val front=remember(game,system,cartridge,cover){label(game,system,false,cartridge,cover)}
     val back=remember(game,system,cartridge){label(game,system,true,cartridge)}
     Canvas(modifier) {
         val scale=min(size.width/(model.width+.28f),size.height/(model.height+.21f))

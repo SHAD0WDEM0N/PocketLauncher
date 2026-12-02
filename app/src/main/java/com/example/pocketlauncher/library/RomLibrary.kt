@@ -1,0 +1,192 @@
+package com.example.pocketlauncher.library
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract as Docs
+import android.util.AtomicFile
+import android.graphics.BitmapFactory
+import com.example.pocketlauncher.ui.home.*
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.zip.CRC32
+
+data class LibrarySnapshot(val root:String="",val systems:List<SampleSystem> = emptySystems)
+data class ScanResult(val snapshot:LibrarySnapshot,val duplicates:Int,val skipped:Int,val covers:Int,val identified:Int)
+
+class RomLibrary(private val context:Context) {
+    private val resolver=context.contentResolver
+    private val base=File(context.filesDir,"rom_library").apply{mkdirs()}
+    private val database=AtomicFile(File(base,"library.json"))
+    private val catalogs=File(base,"catalogs").apply{mkdirs()}
+    private val artwork=File(base,"artwork").apply{mkdirs()}
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D)
+    private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
+        val stream=file.startWrite()
+        try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
+    }
+    fun load(): LibrarySnapshot {
+        if(!database.baseFile.exists())return LibrarySnapshot()
+        val json=JSONObject(database.readFully().toString(Charsets.UTF_8))
+        val games=json.getJSONArray("games")
+        val groups=emptySystems.associate{it.shortName to mutableListOf<SampleGame>()}
+        for(i in 0 until games.length()){
+            val j=games.getJSONObject(i)
+            val system=j.getString("system")
+            val sha=j.getString("sha1")
+            val art=File(artwork,sha+".png").takeIf{it.isFile}?.absolutePath.orEmpty()
+            groups[system]?.add(SampleGame(j.getString("title"),j.optString("subtitle"),j.getLong("color"),
+                j.getString("uri"),j.getString("fileName"),sha,j.getString("crc"),j.optString("headerTitle"),
+                j.optString("region"),j.optString("year"),j.optString("developer"),j.optString("publisher"),art,
+                j.optBoolean("matched"),j.optString("canonicalName"),j.optString("language")))
+        }
+        return LibrarySnapshot(json.getString("root"),emptySystems.map{it.copy(games=groups[it.shortName].orEmpty())})
+    }
+    private fun save(snapshot:LibrarySnapshot) {
+        val array=JSONArray()
+        snapshot.systems.forEach { system -> system.games.forEach { g ->
+            array.put(JSONObject().put("system",system.shortName).put("title",g.title).put("subtitle",g.subtitle)
+                .put("color",g.color).put("uri",g.uri).put("fileName",g.fileName).put("sha1",g.sha1).put("crc",g.crc)
+                .put("headerTitle",g.headerTitle).put("region",g.region).put("year",g.year).put("developer",g.developer)
+                .put("publisher",g.publisher).put("matched",g.matched).put("canonicalName",g.canonicalName).put("language",g.language))
+        }}
+        atomicWrite(database,JSONObject().put("root",snapshot.root).put("games",array).toString().toByteArray())
+    }
+    private data class Candidate(val uri:Uri,val name:String)
+    private suspend fun walk(root:Uri): List<Candidate> {
+        val results=mutableListOf<Candidate>()
+        val pending=ArrayDeque<String>()
+        val seen=mutableSetOf<String>()
+        pending.add(Docs.getTreeDocumentId(root))
+        val columns=arrayOf(Docs.Document.COLUMN_DOCUMENT_ID,Docs.Document.COLUMN_DISPLAY_NAME,Docs.Document.COLUMN_MIME_TYPE)
+        while(pending.isNotEmpty()){
+            coroutineContext.ensureActive()
+            val id=pending.removeFirst()
+            if(!seen.add(id))continue
+            val children=Docs.buildChildDocumentsUriUsingTree(root,id)
+            val cursor=resolver.query(children,columns,null,null,null)?:throw IOException("Cannot read selected folder")
+            cursor.use {
+                while(it.moveToNext()){
+                    val child=it.getString(0);val name=it.getString(1);val mime=it.getString(2)
+                    if(mime==Docs.Document.MIME_TYPE_DIR)pending.add(child)
+                    else if(name.substringAfterLast('.',"").lowercase(Locale.ROOT) in setOf("gb","gbc","gba"))
+                        results.add(Candidate(Docs.buildDocumentUriUsingTree(root,child),name))
+                }
+            }
+        }
+        return results.sortedBy{it.name.lowercase(Locale.ROOT)}
+    }
+    private suspend fun fingerprint(candidate:Candidate): Pair<RomHeader,Pair<String,String>>? {
+        val sha=MessageDigest.getInstance("SHA-1");val crc=CRC32()
+        val stream=resolver.openInputStream(candidate.uri)?:throw IOException("Cannot read "+candidate.name)
+        stream.use {
+            val header=ByteArray(0x150);var n=0
+            while(n<header.size){val count=it.read(header,n,header.size-n);if(count<0)break;if(count==0)continue;n+=count}
+            val info=RomIdentity.read(candidate.name,header.copyOf(n))?:return null
+            sha.update(header,0,n);crc.update(header,0,n)
+            val buffer=ByteArray(65536);var total=n.toLong()
+            while(true){
+                coroutineContext.ensureActive()
+                val count=it.read(buffer);if(count<0)break
+                total+=count;if(total>64L*1024*1024)return null
+                sha.update(buffer,0,count);crc.update(buffer,0,count)
+            }
+            return info to (sha.digest().joinToString(""){b->"%02X".format(Locale.ROOT,b.toInt() and 255)} to "%08X".format(Locale.ROOT,crc.value))
+        }
+    }
+    private fun segment(text:String)=Uri.encode(text)
+    private suspend fun download(url:String,limit:Int): ByteArray? {
+        val connection=URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout=7000;connection.readTimeout=10000
+        connection.setRequestProperty("User-Agent","PocketLauncher/0.7.0")
+        try {
+            if(connection.responseCode!=200)return null
+            if(connection.contentLengthLong>limit)return null
+            return connection.inputStream.use { stream ->
+                val out=java.io.ByteArrayOutputStream();val buf=ByteArray(16384)
+                while(true){coroutineContext.ensureActive();val count=stream.read(buf);if(count<0)break
+                    if(out.size()+count>limit)return null;out.write(buf,0,count)}
+                out.toByteArray()
+            }
+        }catch(e:IOException){return null}finally{connection.disconnect()}
+    }
+    private suspend fun dat(system:String,category:String):List<DatRecord>{
+        val file=File(catalogs,system+"_"+category+".dat")
+        val name="Nintendo - "+emptySystems.first{it.shortName==system}.name
+        if(!file.isFile || System.currentTimeMillis()-file.lastModified()>7L*24*60*60*1000){
+            val data=download("https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/"+category+"/"+segment(name+".dat"),12*1024*1024)
+            if(data!=null && data.toString(Charsets.UTF_8).startsWith("clrmamepro"))
+                atomicWrite(AtomicFile(file),data)
+        }
+        return if(file.isFile)LibretroDat.parse(file.readText(),if(category=="no-intro") "" else category) else emptyList()
+    }
+    private suspend fun cover(system:String,game:SampleGame):String {
+        val file=File(artwork,game.sha1+".png")
+        if(file.isFile)return file.absolutePath
+        if(!game.matched || game.canonicalName.isBlank())return ""
+        val playlist="Nintendo - "+emptySystems.first{it.shortName==system}.name
+        val name=game.canonicalName.map{if(it.code in listOf(38,42,47,58,96,60,62,63,92,124)) '_' else it}.joinToString("")
+        val bytes=download("https://thumbnails.libretro.com/"+segment(playlist)+"/Named_Boxarts/"+segment(name+".png"),6*1024*1024)?:return ""
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        if(bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096)return ""
+        atomicWrite(AtomicFile(file),bytes)
+        return file.absolutePath
+    }
+    suspend fun scan(root:Uri,onProgress:suspend(String)->Unit):ScanResult{
+        onProgress("Finding ROMs…")
+        val candidates=walk(root)
+        val grouped=emptySystems.associate{it.shortName to mutableListOf<SampleGame>()}
+        var duplicates=0;var skipped=0;var covers=0;var identified=0
+        val seen=mutableSetOf<String>()
+        candidates.forEachIndexed { index,candidate ->
+            coroutineContext.ensureActive()
+            onProgress("Reading "+(index+1)+"/"+candidates.size+": "+candidate.name)
+            val info=try{fingerprint(candidate)}catch(e:IOException){null}
+            if(info==null){skipped++;return@forEachIndexed}
+            val (header,hashes)=info
+            if(!seen.add(hashes.first)){duplicates++;return@forEachIndexed}
+            val system=header.system
+            grouped.getValue(system).add(SampleGame(RomIdentity.displayName(candidate.name),"Local ROM",colors[emptySystems.indexOfFirst{it.shortName==system}],
+                candidate.uri.toString(),candidate.name,hashes.first,hashes.second,header.title))
+        }
+        val systems=mutableListOf<SampleSystem>()
+        for(system in emptySystems){
+            val games=grouped.getValue(system.shortName)
+            if(games.isEmpty()){systems.add(system);continue}
+            onProgress("Matching "+system.name+" metadata…")
+            val records=dat(system.shortName,"no-intro").filter{it.sha1.isNotEmpty()}.associateBy{it.sha1}
+            val fields=if(games.any{records.containsKey(it.sha1)}) listOf("genre","releaseyear","developer","publisher").associateWith{field->
+                dat(system.shortName,field).filter{it.crc.isNotEmpty()}.associate{it.crc to it.extra}
+            }else emptyMap()
+            val enriched=mutableListOf<SampleGame>()
+            for((i,g) in games.withIndex()){
+                coroutineContext.ensureActive()
+                val match=records[g.sha1]
+                val m=if(match!=null){
+                    identified++
+                    g.copy(title=RomIdentity.displayName(match.name+".rom"),subtitle=fields["genre"]?.get(g.crc).orEmpty().ifBlank{"ROM identified"},
+                        canonicalName=match.name,matched=true,region=match.region,language=match.language,
+                        year=fields["releaseyear"]?.get(g.crc).orEmpty(),developer=fields["developer"]?.get(g.crc).orEmpty(),
+                        publisher=fields["publisher"]?.get(g.crc).orEmpty())
+                }else g
+                onProgress("Artwork "+system.shortName+" "+(i+1)+"/"+games.size)
+                val art=cover(system.shortName,m)
+                if(art.isNotEmpty())covers++
+                enriched.add(m.copy(artPath=art))
+            }
+            systems.add(system.copy(games=enriched.sortedBy{it.title.lowercase(Locale.ROOT)}))
+        }
+        val snapshot=LibrarySnapshot(root.toString(),systems)
+        coroutineContext.ensureActive()
+        save(snapshot)
+        return ScanResult(snapshot,duplicates,skipped,covers,identified)
+    }
+}
