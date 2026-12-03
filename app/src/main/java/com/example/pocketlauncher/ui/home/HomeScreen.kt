@@ -6,6 +6,10 @@ import android.os.BatteryManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,7 +91,7 @@ fun CollectionScreen(state: PocketUiState) {
                     }
                     if (game != null) {
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        ShelfCarousel(system, state.menuIndex, unit)
+                        ShelfCarousel(system, state.carouselPosition, unit)
                     }
                     Column(Modifier.fillMaxWidth().padding(vertical = (5 * unit).dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(game.title, color = Paper, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -97,7 +101,7 @@ fun CollectionScreen(state: PocketUiState) {
                         Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             Text("No games imported",color=Paper,fontSize=(22*unit).sp,fontWeight=FontWeight.SemiBold)
                             Spacer(Modifier.height((9*unit).dp))
-                            Text("Press A to choose your ROM folder",color=Mint,fontSize=(14*unit).sp)
+                            Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=Mint,fontSize=(14*unit).sp)
                             Text("GB / GBC / GBA • Subfolders scanned automatically",color=Muted,fontSize=(10*unit).sp)
                             Text("Public metadata and artwork downloaded automatically",color=Muted,fontSize=(10*unit).sp)
                         }
@@ -130,6 +134,7 @@ fun CollectionScreen(state: PocketUiState) {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Settings", color = Paper, fontSize = (23 * unit).sp)
                         Spacer(Modifier.height((5 * unit).dp))
+                        Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
                         settingsItems.forEachIndexed { i, label ->
                             val selected = state.settingsIndex == i
                             Text(label, modifier = Modifier.fillMaxWidth(.65f).padding(vertical = 2.dp)
@@ -137,7 +142,8 @@ fun CollectionScreen(state: PocketUiState) {
                                 .border(1.dp, if (selected) Mint else Color.Transparent, RoundedCornerShape(8.dp)).padding((4 * unit).dp),
                                 color = if (selected) Mint else Paper, fontSize = (14 * unit).sp)
                         }
-                        Spacer(Modifier.height((10 * unit).dp))
+                        }
+                        Spacer(Modifier.height((5 * unit).dp))
                         Text(if (state.engineReady) "LIBRETRO HOST READY • mGBA" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
                     }
                 }
@@ -173,7 +179,7 @@ fun CollectionScreen(state: PocketUiState) {
             Row(Modifier.fillMaxWidth().padding(top = (7 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                 val hints = when (state.screen) {
                     Screen.HOME -> listOf("↔" to "Browse", "A" to (if(game==null) "Import" else "Inspect"), "B" to "Systems", "L1/R1" to "Switch")
-                    Screen.SYSTEMS -> listOf("↔" to "Browse", "A" to "Open", "B" to "Back")
+                    Screen.SYSTEMS -> listOf("↔" to "Browse", "A" to "Open")
                     Screen.SETTINGS -> listOf("↕" to "Navigate", "A" to "Select", "B" to "Back")
                     Screen.DETAILS -> listOf("A" to "Play", "↔↕" to "Rotate", "X" to "Match", "Y" to "Reset", "B" to "Back")
                     else -> listOf("B" to "Back")
@@ -184,7 +190,23 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v0.12.3", color = Mint, fontSize = (10 * unit).sp)
+                else Text("v0.12.4", color = Mint, fontSize = (10 * unit).sp)
+            }
+        }
+        if(state.scanning && state.screen!=Screen.INPUT_TEST){
+            Column(Modifier.align(Alignment.Center).fillMaxWidth(.55f)
+                .background(Color.Black.copy(alpha=.76f),RoundedCornerShape(14.dp))
+                .border(1.dp,Mint.copy(alpha=.22f),RoundedCornerShape(14.dp))
+                .padding((15*unit).dp),horizontalAlignment=Alignment.CenterHorizontally){
+                Text(if(state.scanTotal>0)"SCRAPING ARTWORK & METADATA" else "LIBRARY ACTIVITY",color=Mint,fontSize=(12*unit).sp,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height((7*unit).dp))
+                Text(state.scanTitle.ifBlank{state.libraryStatus},color=Paper,fontSize=(14*unit).sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
+                Spacer(Modifier.height((9*unit).dp))
+                if(state.scanTotal>0){
+                    LinearProgressIndicator(progress={((state.scanDone-1).coerceAtLeast(0).toFloat()/state.scanTotal).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=Mint,trackColor=Color(0xFF35443E))
+                    Text("Game "+state.scanDone+" of "+state.scanTotal,color=Muted,fontSize=(10*unit).sp)
+                }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Mint,trackColor=Color(0xFF35443E))
+                Text("You can continue browsing",color=Muted,fontSize=(10*unit).sp,modifier=Modifier.padding(top=(6*unit).dp))
             }
         }
     }
@@ -202,7 +224,7 @@ private fun Hint(button: String, action: String, unit: Float) {
 private const val caseRatio = 1.22f
 
 @Composable
-private fun ShelfCarousel(system: SampleSystem, selected: Int, unit: Float) {
+private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val localDensity = LocalDensity.current
         val cardHeight = minOf(maxHeight * .79f, maxWidth * .25f / caseRatio)
@@ -219,30 +241,32 @@ private fun ShelfCarousel(system: SampleSystem, selected: Int, unit: Float) {
         }
         key(system.shortName) {
             val count=system.games.size
-            val left=minOf(2,(count-1)/2)
-            val right=minOf(2,count-1-left)
-            val visible=(-left..right).map{offset->Math.floorMod(selected+offset,count) to offset}
-            visible.forEach { (index, offset) ->
-                val entry=system.games[index]
-                key(entry.sha1.ifBlank{entry.title}) {
-                    val position = remember { Animatable(offset.toFloat()) }
-                    LaunchedEffect(offset) {
-                        // Wrap offscreen instead of sliding a distant card through the centre.
-                        if (abs(position.value - offset) > 2.5f) position.snapTo(if (offset < 0) -3f else 3f)
-                        position.animateTo(offset.toFloat(), tween(210))
-                    }
-                    val scale by animateFloatAsState(if (offset == 0) 1f else if (abs(offset) == 1) .81f else .72f, tween(210), label = "scale")
-                    val angle by animateFloatAsState((offset * -12f).coerceIn(-24f, 24f), tween(210), label = "angle")
-                    val opacity by animateFloatAsState(if (offset == 0) 1f else .78f, tween(210), label = "opacity")
-                    Box(Modifier.align(Alignment.BottomCenter).padding(bottom = shelfBottom)
-                        .size(cardWidth, cardHeight).zIndex(if (offset == 0) 2f else 1f)
-                        .graphicsLayer {
-                            translationX = position.value * stepPx
-                            scaleX = scale; scaleY = scale
-                            transformOrigin = TransformOrigin(.5f, 1f)
-                            alpha = opacity
-                        }) {
-                        MuseumObject(entry, system.shortName, angle + 12f, 4f, Modifier.fillMaxSize())
+            if(count>0){
+                // One shared continuous position: all visible cases move in lockstep.
+                val origin=remember{selected}
+                val position=remember{Animatable(0f)}
+                LaunchedEffect(selected){position.animateTo((selected-origin).toFloat(),tween(240,easing=FastOutSlowInEasing))}
+                val center=position.value
+                val base=kotlin.math.floor(center).toInt()
+                // Buffered off-screen slots prevent the incoming rightmost case popping into view.
+                val left=if(count>8)4 else (count-1)/2
+                val right=if(count>8)4 else count-1-left
+                val visible=(base-left..base+right).map{absolute->absolute to Math.floorMod(origin+absolute,count.toLong()).toInt()}
+                visible.forEach{(absolute,index)->
+                    val entry=system.games[index]
+                    key(absolute,entry.sha1.ifBlank{entry.title}){
+                        val offset=absolute-center
+                        val distance=abs(offset)
+                        val scale=when{distance<=1f->1f-.19f*distance;else->(.81f-.09f*(distance-1f)).coerceAtLeast(.65f)}
+                        val opacity=when{distance<=1f->1f-.22f*distance;distance<=2f->.78f;else->(.78f*(3.5f-distance)/1.5f).coerceIn(0f,.78f)}
+                        Box(Modifier.align(Alignment.BottomCenter).padding(bottom=shelfBottom)
+                            .size(cardWidth,cardHeight).zIndex(10f-distance)
+                            .graphicsLayer{
+                                translationX=offset*stepPx
+                                scaleX=scale;scaleY=scale;transformOrigin=TransformOrigin(.5f,1f);alpha=opacity
+                            }){
+                            MuseumObject(entry,system.shortName,(offset*-12f).coerceIn(-24f,24f)+12f,4f,Modifier.fillMaxSize())
+                        }
                     }
                 }
             }

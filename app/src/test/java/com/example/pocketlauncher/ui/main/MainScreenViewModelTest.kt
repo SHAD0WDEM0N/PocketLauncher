@@ -13,13 +13,14 @@ class MainScreenViewModelTest {
     private fun model()=MainViewModel().apply{replaceLibrary(fixtures,"test")}
     @Test fun initialStateAndEngine() {
         val vm = model()
-        assertEquals(Screen.HOME, vm.uiState.value.screen)
+        assertEquals(Screen.SYSTEMS, vm.uiState.value.screen)
         assertFalse(vm.uiState.value.engineReady)
         vm.onEngineReady()
         assertTrue(vm.uiState.value.engineReady)
     }
     @Test fun collectionNavigationAndWrap() {
         val vm = model()
+        vm.onButton(PocketButton.A)
         vm.onButton(PocketButton.LEFT)
         assertEquals(fixtures[0].games.lastIndex, vm.uiState.value.menuIndex)
         vm.onButton(PocketButton.R1)
@@ -44,10 +45,11 @@ class MainScreenViewModelTest {
         vm.onButton(PocketButton.B)
         assertEquals(Screen.SETTINGS, vm.uiState.value.screen)
         vm.onButton(PocketButton.B)
-        assertEquals(Screen.HOME, vm.uiState.value.screen)
+        assertEquals(Screen.SYSTEMS, vm.uiState.value.screen)
     }
     @Test fun systemsAndRememberedSelection() {
         val vm = model()
+        vm.onButton(PocketButton.A)
         vm.onButton(PocketButton.RIGHT)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.SYSTEMS, vm.uiState.value.screen)
@@ -70,6 +72,7 @@ class MainScreenViewModelTest {
     @Test fun inspectCaseRotationAndReset() {
         val vm=model()
         vm.onButton(PocketButton.A)
+        vm.onButton(PocketButton.A)
         assertEquals(Screen.DETAILS,vm.uiState.value.screen)
         vm.onButton(PocketButton.RIGHT)
         assertEquals(37f,vm.uiState.value.inspectYaw, .01f)
@@ -82,6 +85,17 @@ class MainScreenViewModelTest {
         assertEquals(22f,vm.uiState.value.inspectYaw,.01f)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.HOME,vm.uiState.value.screen)
+    }
+    @Test fun browseDuringScrapeAndHome(){
+        val vm=model()
+        vm.scrapeProgress("Libretro",1,5,"Test 1")
+        vm.onButton(PocketButton.A);vm.onButton(PocketButton.RIGHT)
+        assertEquals(Screen.HOME,vm.uiState.value.screen)
+        assertEquals(1,vm.uiState.value.menuIndex)
+        assertTrue(vm.uiState.value.scanning)
+        vm.goHome()
+        assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
+        assertTrue(vm.uiState.value.scanning)
     }
     @Test fun emptyLibrarySafe() {
         val vm=MainViewModel()

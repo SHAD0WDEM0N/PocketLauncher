@@ -82,7 +82,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
         val count=original.sumOf{it.games.size}
         if(count==0){message("Libretro","No games imported.");return}
         val provider=if(twilight)"TwilightBoxart" else "Libretro"
-        vm.libraryProgress("Looking up "+provider+" artwork…")
+        vm.scrapeProgress(provider,0,count,"Preparing artwork search…")
         activity.lifecycleScope.launch{
             val logs=mutableListOf<String>()
             try{
@@ -90,7 +90,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                     var done=0
                     val twilightClient=TwilightClient()
                     original.map{sys->sys.copy(games=sys.games.map{game->
-                        done++;vm.libraryProgress(provider+" "+done+"/"+count+" • "+game.title)
+                        done++;vm.scrapeProgress(provider,done,count,game.title)
                         try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(game.title+": "+it)}}
                         catch(e:IOException){logs.add(game.title+": "+safeError(e));game}
                     })}.also{library.save(LibrarySnapshot(uri.toString(),it))}
@@ -98,9 +98,9 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                 val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
                 val summary="$covers/$count covers • $provider"
                 val full=summary+"\n\n"+logs.joinToString("\n")
-                report(full);vm.updateScrapedSystems(systems,summary);message(provider+" artwork",full)
+                report(full);vm.updateScrapedSystems(systems,summary)
             }catch(e:CancellationException){throw e}catch(e:Exception){
-                val error=safeError(e);report(error);vm.libraryProgress(error,false);message(provider+" failed",error)
+                val error=safeError(e);report(error);vm.libraryProgress(error,false)
             }
         }
     }
@@ -131,7 +131,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
         val original=vm.uiState.value.systems
         val count=original.sumOf{it.games.size}
         if(count==0){if(showResult)message("Scraper","No games imported.");return}
-        vm.libraryProgress("Scraping library…")
+        vm.scrapeProgress("TheGamesDB",0,count,"Preparing metadata search…")
         activity.lifecycleScope.launch {
             val logs=mutableListOf<String>()
             try{
@@ -141,7 +141,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                     var blocked=false
                     original.map{system->
                         system.copy(games=system.games.map{game->
-                            done++;vm.libraryProgress("Scraping "+done+"/"+count+" • "+game.title)
+                            done++;vm.scrapeProgress("TheGamesDB",done,count,game.title)
                             if(game.tgdbId>0&&game.artPath.isNotBlank()){logs.add(game.title+": cached");return@map game}
                             if(blocked){logs.add(game.title+": skipped after API error");return@map game}
                             try{
@@ -171,10 +171,10 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                 val summary="$matched/$count matched • $covers/$count covers"
                 val full=summary+"\n\n"+logs.joinToString("\n")
                 report(full);vm.updateScrapedSystems(systems,summary)
-                if(showResult)message("Scraper report",full)
+                // Report remains available in settings; do not interrupt browsing.
             }catch(e:CancellationException){throw e}catch(e:Exception){
                 val error=safeError(e);report(error+"\n"+logs.joinToString("\n"));vm.libraryProgress(error,false)
-                if(showResult)message("Scraper failed",error)
+                // Background errors remain in the report/status.
             }
         }
     }

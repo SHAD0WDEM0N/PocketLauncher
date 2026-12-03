@@ -45,6 +45,10 @@ class MainActivity : ComponentActivity() {
     private val library by lazy { RomLibrary(applicationContext) }
     private var libraryRoot: Uri? = null
     private var pickingFolder=false
+    private var resetOnResume=false
+    private var gameRunning=false
+    private val updater by lazy{com.example.pocketlauncher.update.UpdateManager(this)}
+    private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){gameRunning=false;resetOnResume=false}
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         pickingFolder=false
         if(uri!=null){
@@ -116,8 +120,10 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         clearDirection()
         viewModel.clearHeld()
+        if(!gameRunning&&!pickingFolder)resetOnResume=true
         super.onPause()
     }
+    override fun onResume(){super.onResume();if(resetOnResume&&!gameRunning&&!pickingFolder){viewModel.goHome();resetOnResume=false}}
 
     override fun onDestroy() {
         stickHandler.removeCallbacksAndMessages(null)
@@ -142,13 +148,15 @@ class MainActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
             launch {
                 viewModel.actions.collect { action ->
-                    if(!viewModel.uiState.value.scanning && !pickingFolder) {
+                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE))) {
                         if(action==LibraryAction.CORE_DIAGNOSTIC){
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
-                                startActivity(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
+                                gameRunning=true
+                                gameLauncher.launch(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
                             }
                         }
+                        else if(action==LibraryAction.UPDATE){updater.show()}
                         else if(action==LibraryAction.HOTKEYS){com.example.pocketlauncher.engine.HotkeyDialogs(this@MainActivity).show()}
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}
                         else if(action==LibraryAction.MANUAL){scraper.manual()}
