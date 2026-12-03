@@ -184,7 +184,7 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v0.12.2", color = Mint, fontSize = (10 * unit).sp)
+                else Text("v0.12.3", color = Mint, fontSize = (10 * unit).sp)
             }
         }
     }

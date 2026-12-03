@@ -3,48 +3,45 @@ package com.example.pocketlauncher.engine
 import android.app.Activity
 import android.app.AlertDialog
 import android.widget.Toast
+import com.example.pocketlauncher.R
 
 class HotkeyDialogs(private val activity:Activity){
     private val systems=arrayOf("GB","GBC","GBA")
+    private fun builder()=AlertDialog.Builder(activity,R.style.PocketMenuDialog)
     fun show(){
-        AlertDialog.Builder(activity).setTitle("Hotkeys • Choose platform")
+        builder().setTitle("Quick menu shortcut")
             .setItems(arrayOf("Game Boy","Game Boy Color","Game Boy Advance")){_,i->platform(systems[i])}
             .setNegativeButton("Back",null).show()
     }
     private fun notice(text:String){Toast.makeText(activity,text,Toast.LENGTH_LONG).show()}
     private fun platform(system:String){
         val prefs=HotkeyPreferences(activity,system)
-        val actions=HotkeyAction.entries
-        val rows=actions.map{it.label+": "+Hotkeys.label(prefs.mask(it))}+listOf(
-            "Hold time: "+prefs.delay()+" ms",
-            "L1 + R1 + Start fallback: "+if(prefs.fallback())"On" else "Off",
-            "Reset "+system+" hotkeys")
-        AlertDialog.Builder(activity).setTitle("Hotkeys • "+system)
-            .setItems(rows.toTypedArray()){_,i->
-                when(i){
-                    in actions.indices->edit(system,prefs,actions[i])
-                    actions.size->AlertDialog.Builder(activity).setTitle("Activation delay")
-                        .setSingleChoiceItems(Hotkeys.delays.map{"$it ms"}.toTypedArray(),Hotkeys.delays.indexOf(prefs.delay())){dialog,j->
-                            prefs.setDelay(Hotkeys.delays[j]);dialog.dismiss();platform(system)
-                        }.setNegativeButton("Cancel"){_,_->platform(system)}.show()
-                    actions.size+1->{prefs.toggleFallback()?.let{notice(it)};platform(system)}
-                    else->AlertDialog.Builder(activity).setTitle("Reset hotkeys for "+system+"?")
-                        .setMessage("Left + B, 750 ms. Other hotkeys unassigned.")
-                        .setNegativeButton("Cancel"){_,_->platform(system)}
-                        .setPositiveButton("Reset"){_,_->prefs.reset();platform(system)}.show()
-                }
-            }.setNegativeButton("Back"){_,_->show()}.show()
+        val rows=arrayOf("Open quick menu  •  "+Hotkeys.label(prefs.mask()),
+            "Hold time  •  "+prefs.delay()+" ms",
+            "Restore default shortcut")
+        builder().setTitle("Quick menu • "+system)
+            .setItems(rows){_,i->when(i){
+                0->edit(system,prefs)
+                1->builder().setTitle("Hold time • "+system)
+                    .setSingleChoiceItems(Hotkeys.delays.map{"$it ms"}.toTypedArray(),Hotkeys.delays.indexOf(prefs.delay())){dialog,j->
+                        prefs.setDelay(Hotkeys.delays[j]);dialog.dismiss();platform(system)
+                    }.setNegativeButton("Cancel"){_,_->platform(system)}.show()
+                else->builder().setTitle("Restore default shortcut?")
+                    .setMessage("D-pad Left + B, held for 750 ms.")
+                    .setNegativeButton("Cancel"){_,_->platform(system)}
+                    .setPositiveButton("Reset"){_,_->prefs.reset();platform(system)}.show()
+            }}.setNegativeButton("Back"){_,_->show()}.show()
     }
-    private fun edit(system:String,prefs:HotkeyPreferences,action:HotkeyAction){
-        val chosen=BooleanArray(Hotkeys.buttons.size){prefs.mask(action) and (1 shl it)!=0}
-        val dialog=AlertDialog.Builder(activity).setTitle(action.label+" • "+system)
+    private fun edit(system:String,prefs:HotkeyPreferences){
+        val chosen=BooleanArray(Hotkeys.buttons.size){prefs.mask() and (1 shl it)!=0}
+        val dialog=builder().setTitle("Open quick menu • "+system)
             .setMultiChoiceItems(Hotkeys.buttons.toTypedArray(),chosen){_,i,checked->chosen[i]=checked}
             .setPositiveButton("Save",null)
-            .setNeutralButton("Unassign",null)
+            .setNeutralButton("Disable",null)
             .setNegativeButton("Cancel"){_,_->platform(system)}.create()
         dialog.show()
         fun save(mask:Int){
-            val error=prefs.set(action,mask)
+            val error=prefs.set(mask)
             if(error!=null)notice(error) else{dialog.dismiss();platform(system)}
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{

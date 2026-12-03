@@ -92,20 +92,7 @@ class CoreDiagnosticActivity:Activity(){
         hotkeyHandler.removeCallbacks(hotkeyTick);hotkeys.clear();suppressMask=0
     }
     private fun fireHotkey(action:HotkeyAction){
-        when(action){
-            HotkeyAction.MENU->openMenu()
-            HotkeyAction.SAVE->enqueue("save")
-            HotkeyAction.LOAD->enqueue("load")
-            HotkeyAction.FAST->{
-                fastForward.set(!fastForward.get())
-                Toast.makeText(this,if(fastForward.get())"Fast forward 2× (muted)" else "Normal speed",Toast.LENGTH_SHORT).show()
-            }
-            HotkeyAction.EXIT->{
-                // Confirm exit using the existing pause menu instead of losing progress accidentally.
-                openMenu();go("exit")
-            }
-            HotkeyAction.FPS->{showStats=!showStats;statsView.visibility=if(showStats)View.VISIBLE else View.GONE}
-        }
+        when(action){HotkeyAction.MENU->openMenu()}
     }
     private var showStats=false
     private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
@@ -210,7 +197,8 @@ class CoreDiagnosticActivity:Activity(){
                 "Back" to {go("main")})
             else->listOf("Resume game" to {closeMenu()},"Save states" to {go("states")},
                 "Display & graphics" to {go("display")},"Audio" to {go("audio")},
-                "Exit to collection" to {stopped.set(true);if(!running)finish()})
+                ("Fast forward: "+if(fastForward.get())"2× (muted)" else "Off") to {fastForward.set(!fastForward.get());rebuildMenu()},
+                "Exit to collection" to {go("exit")})
         }
         menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"audio"->"AUDIO";"delete"->"DELETE STATE";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)

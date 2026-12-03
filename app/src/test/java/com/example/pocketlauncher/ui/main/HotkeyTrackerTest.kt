@@ -40,7 +40,7 @@ class HotkeyTrackerTest {
     }
     @Test fun validCombinations(){
         assertTrue(Hotkeys.valid(Hotkeys.DEFAULT_MENU))
-        assertEquals(0,Hotkeys.default(HotkeyAction.SAVE))
+        assertEquals(listOf(HotkeyAction.MENU),HotkeyAction.entries.toList())
         assertFalse(Hotkeys.valid(0xC0))
         assertFalse(Hotkeys.valid(15))
         assertEquals("D-pad Left + B",Hotkeys.label(65))

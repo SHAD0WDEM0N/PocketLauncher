@@ -23,14 +23,14 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
     private val prefs=activity.getSharedPreferences("scraper_report",0)
     private fun message(title:String,text:String){
         if(activity.isFinishing || activity.isDestroyed)return
-        AlertDialog.Builder(activity).setTitle(title).setMessage(text).setPositiveButton("OK",null).show()
+        AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle(title).setMessage(text).setPositiveButton("OK",null).show()
     }
     private fun input(title:String,hint:String,initial:String,secret:Boolean,submit:(String)->Unit){
         val edit=EditText(activity).apply{
             inputType=InputType.TYPE_CLASS_TEXT or if(secret) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             setSingleLine(true);this.hint=hint;setText(initial);selectAll()
         }
-        val dialog=AlertDialog.Builder(activity).setTitle(title).setView(edit)
+        val dialog=AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle(title).setView(edit)
             .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->submit(edit.text.toString().trim())}.create()
         if(secret)dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         dialog.show()
@@ -39,28 +39,41 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
     }
     fun menu(){
         val configured=keys.get().isNotBlank()
-        val actions=arrayOf("Enter / replace TheGamesDB API key", "Test API connection",
-            "Scrape library (missing covers / matches)", "Manually match selected game", "View last scraper report", "Remove saved API key", "Libretro: fill missing covers (free)", "Libretro: replace covers (free)", "TwilightBoxart: fill missing covers (free)")
-        AlertDialog.Builder(activity).setTitle(if(configured)"Scraper • TheGamesDB configured" else "Scraper • API key needed")
-            .setItems(actions){_,i->when(i){
-                0->input("TheGamesDB API key","Paste key from api.thegamesdb.net", "",true){key->
+        AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle("Artwork & metadata")
+            .setItems(arrayOf("Libretro  •  Free artwork","TwilightBoxart  •  Free artwork",
+                "TheGamesDB  •  "+if(configured)"Key saved" else "Optional API key",
+                "Last scraper report")){_,i->when(i){
+                    0->libretroMenu()
+                    1->AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle("TwilightBoxart")
+                        .setMessage("Find missing covers using game filenames and existing CRC32/SHA1 fingerprints. No ROM data or local paths are uploaded. Existing artwork and metadata are kept.")
+                        .setNegativeButton("Back"){_,_->menu()}.setPositiveButton("Scan"){_,_->libretro(false,true)}.show()
+                    2->gamesDbMenu()
+                    3->message("Scraper report",prefs.getString("report","No scrape attempted yet.")!!)
+                }}.setNegativeButton("Back",null).show()
+    }
+    private fun libretroMenu(){
+        AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle("Libretro • Free artwork")
+            .setItems(arrayOf("Fill missing covers","Replace existing covers")){_,i->
+                if(i==0)libretro(false) else AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle("Replace covers with Libretro?")
+                    .setMessage("Only successful replacements change the existing cover. Metadata is retained.")
+                    .setNegativeButton("Cancel"){_,_->libretroMenu()}.setPositiveButton("Replace"){_,_->libretro(true)}.show()
+            }.setNegativeButton("Back"){_,_->menu()}.show()
+    }
+    private fun gamesDbMenu(){
+        val configured=keys.get().isNotBlank()
+        AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle(if(configured)"TheGamesDB • Key saved" else "TheGamesDB • API key needed")
+            .setItems(arrayOf("Enter / replace API key","Test API connection","Scrape missing covers / matches","Manually match selected game","Remove saved API key")){_,i->when(i){
+                0->input("TheGamesDB API key","Paste key from api.thegamesdb.net","",true){key->
                     if(key.isNotBlank())try{keys.set(key);message("API key","Saved encrypted on this device. Test connection next.")}
                     catch(e:Exception){message("API key","Could not securely store key.")}
                 }
                 1->test()
                 2->scrape()
                 3->manual()
-                4->message("Scraper report",prefs.getString("report","No scrape attempted yet.")!!)
-                8->AlertDialog.Builder(activity).setTitle("TwilightBoxart")
-                    .setMessage("Find missing covers using game filenames and existing CRC32/SHA1 fingerprints. No ROM data or local paths are uploaded. Existing artwork and metadata are kept.")
-                    .setNegativeButton("Cancel",null).setPositiveButton("Scan"){_,_->libretro(false,true)}.show()
-                6->libretro(false)
-                7->AlertDialog.Builder(activity).setTitle("Replace covers with Libretro?")
-                    .setMessage("Only successful replacements change the existing cover. Metadata is retained.")
-                    .setNegativeButton("Cancel",null).setPositiveButton("Replace"){_,_->libretro(true)}.show()
-                5->AlertDialog.Builder(activity).setTitle("Remove API key?").setMessage("Your library and cached covers will remain.")
-                    .setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->keys.set("");message("API key","Removed.")}.show()
-            }}.setNegativeButton("Back",null).show()
+                4->AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle("Remove API key?")
+                    .setMessage("Your library and cached covers will remain.")
+                    .setNegativeButton("Cancel"){_,_->gamesDbMenu()}.setPositiveButton("Remove"){_,_->keys.set("");message("API key","Removed.")}.show()
+            }}.setNegativeButton("Back"){_,_->menu()}.show()
     }
     fun libretro(replace:Boolean,twilight:Boolean=false){
         if(vm.uiState.value.scanning)return
@@ -183,7 +196,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                 vm.libraryProgress(result.games.size.toString()+" search results",false)
                 val games=result.games.take(50)
                 if(games.isEmpty()){message("No matches","Try a different title using X in case inspection.");return@launch}
-                AlertDialog.Builder(activity).setTitle("Choose exact game • "+system.name)
+                AlertDialog.Builder(activity,R.style.PocketMenuDialog).setTitle("Choose exact game • "+system.name)
                     .setItems(games.map{it.title+" • "+it.release.take(4)+" • #"+it.id}.toTypedArray()){_,i->
                         applyManual(game,games[i],key)
                     }.setNegativeButton("Cancel",null).show()

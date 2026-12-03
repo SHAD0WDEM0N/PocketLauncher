@@ -2,11 +2,10 @@ package com.example.pocketlauncher.engine
 
 /** Libretro pad bits, using physical D-pad only for hotkey directions. */
 enum class HotkeyAction(val label:String){
-    MENU("Quick menu"),SAVE("Quick save"),LOAD("Quick load"),FAST("Toggle fast forward"),EXIT("Exit game"),FPS("Toggle FPS / diagnostics")
+    MENU("Quick access menu")
 }
 object Hotkeys {
     const val DEFAULT_MENU=65 // D-pad Left (64) + B (1)
-    const val FALLBACK=3080 // L1 + R1 + Start
     const val DEFAULT_DELAY=750L
     val buttons=listOf("B","Y","Select","Start","D-pad Up","D-pad Down","D-pad Left","D-pad Right","A","X","L1","R1","L2","R2","L3","R3")
     val delays=listOf(250L,500L,750L,1000L,1500L,2000L)
