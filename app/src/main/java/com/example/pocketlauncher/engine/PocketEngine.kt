@@ -87,5 +87,7 @@ object PocketEngine {
     external fun nativeStep(mask:Int):IntArray?
     external fun nativeAudio():ShortArray
     external fun nativeStats():LongArray
+    external fun nativeReadMemory(id:Int):ByteArray?
+    external fun nativeRestoreMemory(id:Int,bytes:ByteArray):Boolean
     external fun nativeClose()
 }

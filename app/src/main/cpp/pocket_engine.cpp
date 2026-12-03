@@ -26,7 +26,7 @@ uint16_t pad=0;
 uint64_t runs=0,videoCalls=0,audioFrames=0,inputPolls=0,inputReads=0,activeReads=0;
 retro_pixel_format format=RETRO_PIXEL_FORMAT_0RGB1555;
 retro_system_av_info av{};
-#define API_LIST(X) X(retro_api_version) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) X(retro_init) X(retro_deinit) X(retro_get_system_info) X(retro_get_system_av_info) X(retro_load_game) X(retro_unload_game) X(retro_run)
+#define API_LIST(X) X(retro_api_version) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) X(retro_init) X(retro_deinit) X(retro_get_system_info) X(retro_get_system_av_info) X(retro_load_game) X(retro_unload_game) X(retro_run) X(retro_get_memory_data) X(retro_get_memory_size)
 #define DECL(name) decltype(&name) fn_##name=nullptr;
 API_LIST(DECL)
 #undef DECL
@@ -63,7 +63,7 @@ bool environment(unsigned cmd,void* data){
         v->value=it==variables.end()?nullptr:it->second.c_str();return it!=variables.end();
     }
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data)*static_cast<bool*>(data)=false;return data!=nullptr;
-    case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:return true;
+    case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:return false; // Poll each joypad button independently.
     case RETRO_ENVIRONMENT_GET_LANGUAGE:if(data)*static_cast<unsigned*>(data)=RETRO_LANGUAGE_ENGLISH;return data!=nullptr;
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
     case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
@@ -150,7 +150,7 @@ std::string str(JNIEnv* env,jstring value){
 }
 #define JNI_METHOD(name) Java_com_example_pocketlauncher_engine_PocketEngine_##name
 extern "C" {
-JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.10.0-libretro");}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.11.0-libretro");}
 JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGetStatus)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(ready?"READY":"NOT_INIT");}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir,jbyteArray bytes){
@@ -191,6 +191,24 @@ JNIEXPORT jshortArray JNICALL JNI_METHOD(nativeAudio)(JNIEnv* env,jobject){
 JNIEXPORT jlongArray JNICALL JNI_METHOD(nativeStats)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);jlong v[]={static_cast<jlong>(runs),static_cast<jlong>(videoCalls),static_cast<jlong>(audioFrames),static_cast<jlong>(inputPolls),static_cast<jlong>(inputReads),static_cast<jlong>(activeReads)};
     auto result=env->NewLongArray(6);if(result)env->SetLongArrayRegion(result,0,6,v);return result;
+}
+JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeReadMemory)(JNIEnv* env,jobject,jint id){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!loaded || (id!=RETRO_MEMORY_SAVE_RAM && id!=RETRO_MEMORY_RTC))return nullptr;
+    size_t size=fn_retro_get_memory_size(id);void* data=fn_retro_get_memory_data(id);
+    if(!data||size==0||size>1024*1024)return nullptr;
+    auto result=env->NewByteArray(static_cast<jsize>(size));
+    if(result)env->SetByteArrayRegion(result,0,static_cast<jsize>(size),static_cast<const jbyte*>(data));
+    return result;
+}
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativeRestoreMemory)(JNIEnv* env,jobject,jint id,jbyteArray bytes){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!loaded||runs!=0||!bytes||(id!=RETRO_MEMORY_SAVE_RAM&&id!=RETRO_MEMORY_RTC))return JNI_FALSE;
+    size_t size=fn_retro_get_memory_size(id);void* data=fn_retro_get_memory_data(id);
+    size_t count=static_cast<size_t>(env->GetArrayLength(bytes));
+    if(!data||count==0||count>size||size>1024*1024||(id==RETRO_MEMORY_RTC&&count!=size))return JNI_FALSE;
+    env->GetByteArrayRegion(bytes,0,static_cast<jsize>(count),static_cast<jbyte*>(data));
+    return env->ExceptionCheck()?JNI_FALSE:JNI_TRUE;
 }
 JNIEXPORT void JNICALL JNI_METHOD(nativeClose)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();}
 }

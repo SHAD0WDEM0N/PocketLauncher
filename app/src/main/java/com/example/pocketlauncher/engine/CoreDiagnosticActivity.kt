@@ -1,6 +1,7 @@
 package com.example.pocketlauncher.engine
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.content.Context
 import android.graphics.Bitmap
@@ -9,7 +10,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.net.Uri
 import android.view.InputDevice
@@ -17,57 +20,87 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
+import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.example.pocketlauncher.input.PocketInputMapper
 import com.example.pocketlauncher.input.PocketButton
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 import java.io.File
+import android.util.Log
 
-/** Deliberately bounded diagnostic, not the final player. No battery saves are written. */
+/** Fullscreen player; one core owner thread, no UI chrome during gameplay. */
 class CoreDiagnosticActivity:Activity(){
     companion object {
         private val session=AtomicBoolean(false)
-        const val MAX_FRAMES=600
         const val MAX_ROM=64*1024*1024
     }
     private val stopped=AtomicBoolean(false)
-    private val keys=AtomicInteger(0)
-    private val axes=AtomicInteger(0)
-    private lateinit var status:TextView
+    private val paused=AtomicBoolean(false)
+    private val input=GameplayInput()
+    private val focusGranted=AtomicBoolean(true)
     private lateinit var video:FrameView
-    private lateinit var stop:Button
+    private lateinit var overlay:TextView
+    private var menu:AlertDialog?=null
+    private var running=false
+    private var backgrounded=false
+    private var shortcut=false
+    private var showStats=false
+    private val prefs by lazy{getSharedPreferences("gameplay_display",MODE_PRIVATE)}
+    private fun immersive(){
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility=5894
+    }
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility=5894
-        val title=TextView(this).apply{
-            text="LIBRETRO DIAGNOSTIC • "+(intent.getStringExtra("title")?:"Selected ROM")
-            setTextColor(Color.WHITE);textSize=18f
+        volumeControlStream=AudioManager.STREAM_MUSIC
+        immersive()
+        video=FrameView(this).apply{
+            scaleMode=prefs.getInt("scale",0).coerceIn(0,2)
+            isFocusable=true;isFocusableInTouchMode=true
+            setOnLongClickListener{openMenu();true}
         }
-        status=TextView(this).apply{setTextColor(Color.WHITE);textSize=14f;text="Opening ROM…"}
-        video=FrameView(this)
-        stop=Button(this).apply{text="Stop / Return";setOnClickListener{stopped.set(true);finish()}}
-        val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL
-            addView(status,LinearLayout.LayoutParams(0,-2,1f));addView(stop)}
-        val layout=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.rgb(16,22,20));setPadding(24,8,24,8)
-            addView(title);addView(video,LinearLayout.LayoutParams(-1,0,1f));addView(controls)
+        overlay=TextView(this).apply{
+            setTextColor(Color.WHITE);setBackgroundColor(0x88000000.toInt());textSize=12f
+            visibility=View.GONE
         }
-        setContentView(layout)
+        val layout=FrameLayout(this).apply{
+            setBackgroundColor(Color.BLACK)
+            addView(video,FrameLayout.LayoutParams(-1,-1))
+            addView(overlay,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP or android.view.Gravity.START))
+        }
+        setContentView(layout);video.requestFocus()
         val uri=intent.getStringExtra("uri")
-        if(uri.isNullOrBlank()){status.text="FAIL • Missing ROM URI";return}
-        if(!session.compareAndSet(false,true)){status.text="Previous diagnostic still closing; return and retry.";return}
-        Thread({runProbe(Uri.parse(uri))},"PocketLibretro").start()
+        if(uri.isNullOrBlank()){error("Missing ROM URI");return}
+        if(!session.compareAndSet(false,true)){error("Previous game still closing. Try again.");return}
+        running=true
+        Thread({runGame(Uri.parse(uri))},"PocketLibretro").start()
     }
-    private fun postStatus(text:String){runOnUiThread{if(!isFinishing&&!isDestroyed)status.text=text}}
+    private fun error(text:String){runOnUiThread{
+        if(!isFinishing&&!isDestroyed)AlertDialog.Builder(this).setTitle("PocketLauncher").setMessage(text)
+            .setPositiveButton("Return"){_,_->finish()}.setOnCancelListener{finish()}.show()
+    }}
+    private fun openMenu(){
+        if(stopped.get()||menu?.isShowing==true)return
+        paused.set(true);input.clear()
+        val scale=listOf("Stretch to screen","Original aspect ratio","Crop to fill")[video.scaleMode]
+        menu=AlertDialog.Builder(this).setTitle("Game paused")
+            .setItems(arrayOf("Resume","Display: "+scale,if(showStats)"Hide diagnostics" else "Show diagnostics","Exit to collection")){_,i->
+                when(i){
+                    1->{video.scaleMode=(video.scaleMode+1)%3;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate()}
+                    2->{showStats=!showStats;overlay.visibility=if(showStats)View.VISIBLE else View.GONE}
+                    3->{stopped.set(true);if(!running)finish()}
+                }
+            }.setOnDismissListener{
+                menu=null;input.clear();if(!stopped.get())paused.set(false);immersive();video.requestFocus()
+            }.create()
+        menu?.show()
+    }
     private fun loadRom(uri:Uri):ByteArray{
         if(uri.scheme!="content")throw IOException("Expected a selected library content URI")
         val stream=contentResolver.openInputStream(uri)?:throw IOException("Cannot open ROM")
@@ -82,98 +115,154 @@ class CoreDiagnosticActivity:Activity(){
             output.toByteArray()
         }
     }
-    private fun runProbe(uri:Uri){
+
+    private fun runGame(uri:Uri){
         var track:AudioTrack?=null
         var nativeStarted=false
-        var written=0L
-        var dropped=0L
-        var audioProblem=""
+        var save:BatteryStore?=null
+        var frames=0L;var written=0L;var dropped=0L
+        var peak=0;var audioError=""
+        val manager=getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+        val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes)
+            .setOnAudioFocusChangeListener{change->focusGranted.set(change>0)}.build()
+        var failure:String?=null
         try{
             val rom=loadRom(uri)
             if(stopped.get())return
             val directory=File(filesDir,"libretro/system").apply{mkdirs()}
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
             nativeStarted=true
-            val error=PocketEngine.nativeOpen(directory.absolutePath,rom)
-            if(error.isNotBlank())throw IOException(error)
+            val err=PocketEngine.nativeOpen(directory.absolutePath,rom)
+            if(err.isNotBlank())throw IOException(err)
+            save=BatteryStore(File(filesDir,"libretro/saves"),rom).also{it.restore()}
             val core=PocketEngine.nativeCoreName()
             val timing=PocketEngine.nativeTiming()
-            val fps=timing[0];val rate=timing[1].toInt()
+            val fps=timing[0];val inputRate=timing[1].toInt()
+            val rate=manager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.takeIf{it in 8000..192000}?:48000
+            val resampler=StereoResampler(inputRate,rate)
+            focusGranted.set(manager.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
             try{
-                val min=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT)
-                if(min<=0)throw IOException("Unsupported audio rate")
-                val t=AudioTrack.Builder()
-                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                val minimum=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_STEREO,AudioFormat.ENCODING_PCM_16BIT)
+                if(minimum<=0)throw IOException("Unsupported output rate")
+                val t=AudioTrack.Builder().setAudioAttributes(attributes)
                     .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
-                    .setBufferSizeInBytes(maxOf(min,rate*4/5)).setTransferMode(AudioTrack.MODE_STREAM).build()
+                    .setBufferSizeInBytes(maxOf(minimum,rate*4/10)).setTransferMode(AudioTrack.MODE_STREAM).build()
                 track=t
                 if(t.state!=AudioTrack.STATE_INITIALIZED)throw IOException("AudioTrack initialization failed")
-                t.play()
-            }catch(e:Exception){audioProblem=e.message?:"AudioTrack unavailable";track?.release();track=null}
+                t.setVolume(1f)
+                Log.i("PocketLibretro","Audio source=$inputRate output=$rate focus=${focusGranted.get()} buffer=${t.bufferSizeInFrames}")
+            }catch(e:Exception){audioError=e.message?:"AudioTrack unavailable";track?.release();track=null}
             val period=(1_000_000_000.0/fps).toLong()
             var deadline=System.nanoTime()
-            for(i in 0 until MAX_FRAMES){
-                if(stopped.get())break
-                val frame=PocketEngine.nativeStep(keys.get() or axes.get())?:break
+            var pending=ShortArray(0);var pendingOffset=0;var primed=0
+            var audioPlaying=false
+            var lastSave=System.nanoTime()
+            var lastReport=lastSave
+            var reportFrames=0L
+            while(!stopped.get()){
+                if(paused.get()||!focusGranted.get()){
+                    if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
+                    pending=ShortArray(0);pendingOffset=0;primed=0
+                    deadline=System.nanoTime()
+                    LockSupport.parkNanos(15_000_000);continue
+                }
+                val mask=input.mask()
+                val frame=PocketEngine.nativeStep(mask)?:break
+                frames++
                 if(frame.size>2)video.offer(frame)
                 val samples=PocketEngine.nativeAudio()
-                if(samples.isNotEmpty()&&track!=null){
-                    val n=track.write(samples,0,samples.size,AudioTrack.WRITE_NON_BLOCKING)
-                    if(n<0){audioProblem="AudioTrack write error "+n;dropped+=samples.size/2}
-                    else{written+=n/2;dropped+=(samples.size-n)/2}
+                if(samples.isNotEmpty()){
+                    for(s in samples)peak=maxOf(peak,kotlin.math.abs(s.toInt()))
+                    if(track!=null){
+                        val fresh=resampler.process(samples)
+                        val retained=pending.size-pendingOffset
+                        if(retained+fresh.size>rate/2){dropped+=retained/2;pending=fresh}
+                        else{pending=pending.copyOfRange(pendingOffset,pending.size)+fresh}
+                        pendingOffset=0
+                    }
                 }
-                if(i%30==0){
+                track?.let{t->
+                    if(pendingOffset<pending.size){
+                        val n=t.write(pending,pendingOffset,pending.size-pendingOffset,AudioTrack.WRITE_NON_BLOCKING)
+                        if(n>0){pendingOffset+=n;written+=n/2;primed+=n/2}
+                        else if(n<0){audioError="write error $n";dropped+=(pending.size-pendingOffset)/2;pendingOffset=pending.size}
+                    }
+                    if(!audioPlaying&&primed>=minOf(rate/25,t.bufferSizeInFrames/2)&&primed>0){t.play();audioPlaying=true}
+                }
+                val now=System.nanoTime()
+                if(now-lastSave>=10_000_000_000L){
+                    try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Save failed",e)}
+                    lastSave=now
+                }
+                if(now-lastReport>=1_000_000_000L){
+                    val measured=(frames-reportFrames)*1e9/(now-lastReport)
                     val s=PocketEngine.nativeStats()
-                    postStatus("$core • frame ${s[0]}/$MAX_FRAMES • ${fps.toInt()} fps target • PCM ${s[2]} • active input reads ${s[5]}")
+                    val report="$core | %.1f FPS".format(measured)+" | PCM ${s[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${s[5]} | "+(audioError.ifBlank{"audio OK"})
+                    Log.i("PocketLibretro",report)
+                    runOnUiThread{if(!isDestroyed)overlay.text=report}
+                    peak=0;reportFrames=frames;lastReport=now
                 }
                 deadline+=period
-                val now=System.nanoTime()
-                if(deadline>now)LockSupport.parkNanos(deadline-now)
-                else if(now-deadline>period*3)deadline=now
+                val remaining=deadline-System.nanoTime()
+                if(remaining>0)LockSupport.parkNanos(remaining)
+                else if(remaining < -period*3)deadline=System.nanoTime()
             }
-            val s=PocketEngine.nativeStats()
-            val callbackPass=s[0]>=MAX_FRAMES&&s[1]>0&&s[2]>0&&s[3]>0&&s[4]>0
-            val report=(if(callbackPass)"CALLBACK PASS" else if(stopped.get())"STOPPED" else "INCOMPLETE")+
-                " • "+core+" • Frames "+s[0]+" • Video "+s[1]+" • PCM "+s[2]+" • Audio written "+written+" • Dropped "+dropped+
-                " • Input polls "+s[3]+" • Reads "+s[4]+" • Active "+s[5]+
-                (if(audioProblem.isBlank())"" else " • Audio: "+audioProblem)
-            android.util.Log.i("PocketLibretro",report)
-            postStatus(report)
-        }catch(e:Exception){postStatus("FAIL • "+(e.message?:"Runtime error"))}
-        catch(e:UnsatisfiedLinkError){postStatus("FAIL • Native bridge unavailable")}
+        }catch(e:Exception){if(!stopped.get())failure=e.message?:"Runtime error"}
+        catch(e:UnsatisfiedLinkError){failure="Native bridge unavailable"}
         finally{
+            if(frames>0)try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
             try{track?.stop()}catch(_:Exception){}
             try{track?.release()}catch(_:Exception){}
+            manager.abandonAudioFocusRequest(focus)
             try{if(nativeStarted)PocketEngine.nativeClose()}finally{session.set(false)}
+            runOnUiThread{
+                running=false
+                if(!isFinishing&&!isDestroyed){
+                    if(failure!=null)error(failure!!) else finish()
+                }
+            }
         }
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean{
+        if(menu?.isShowing==true)return super.dispatchKeyEvent(event)
         if(event.keyCode==KeyEvent.KEYCODE_BACK||event.keyCode==KeyEvent.KEYCODE_MENU){
-            if(event.action==KeyEvent.ACTION_DOWN){stopped.set(true);finish()}
+            if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0)openMenu()
             return true
         }
-        val b=PocketInputMapper.map(event)?:return super.dispatchKeyEvent(event)
-        if(b==PocketButton.MENU){if(event.action==KeyEvent.ACTION_DOWN){stopped.set(true);finish()};return true}
-        val bit=RetroInput.bit(b)
-        if(event.action==KeyEvent.ACTION_DOWN)keys.set(keys.get() or bit)
-        else if(event.action==KeyEvent.ACTION_UP)keys.set(keys.get() and bit.inv())
+        val b=when(event.keyCode){
+            KeyEvent.KEYCODE_DPAD_UP->PocketButton.UP;KeyEvent.KEYCODE_DPAD_DOWN->PocketButton.DOWN
+            KeyEvent.KEYCODE_DPAD_LEFT->PocketButton.LEFT;KeyEvent.KEYCODE_DPAD_RIGHT->PocketButton.RIGHT
+            else->PocketInputMapper.map(event)
+        }?:return super.dispatchKeyEvent(event)
+        if(b==PocketButton.MENU){if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0)openMenu();return true}
+        if(event.action==KeyEvent.ACTION_DOWN||event.action==KeyEvent.ACTION_UP){
+            input.key(event.deviceId,event.keyCode,RetroInput.bit(b),event.action==KeyEvent.ACTION_DOWN)
+            val combo=RetroInput.bit(PocketButton.START) or RetroInput.bit(PocketButton.L1) or RetroInput.bit(PocketButton.R1)
+            val pressed=input.mask() and combo==combo
+            if(pressed&&!shortcut)openMenu()
+            shortcut=pressed
+        }
         return true
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean{
+        if(menu?.isShowing==true)return super.dispatchGenericMotionEvent(event)
         if(event.action==MotionEvent.ACTION_MOVE&&(event.isFromSource(InputDevice.SOURCE_JOYSTICK)||event.isFromSource(InputDevice.SOURCE_GAMEPAD)||event.isFromSource(InputDevice.SOURCE_DPAD))){
             val hat=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_HAT_X),event.getAxisValue(MotionEvent.AXIS_HAT_Y))
-            val analog=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_X),event.getAxisValue(MotionEvent.AXIS_Y))
-            axes.set(if(hat!=0)hat else analog)
+            val stick=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_X),event.getAxisValue(MotionEvent.AXIS_Y))
+            input.axes(event.deviceId,hat,stick)
             return true
         }
         return super.dispatchGenericMotionEvent(event)
     }
-    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus){keys.set(0);axes.set(0)}}
-    override fun onPause(){stopped.set(true);keys.set(0);axes.set(0);super.onPause()}
+    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus){input.clear();shortcut=false}else{immersive();video.requestFocus()}}
+    override fun onPause(){backgrounded=true;stopped.set(true);input.clear();super.onPause()}
+    override fun onResume(){super.onResume();if(backgrounded&&!running)finish()}
     override fun onDestroy(){stopped.set(true);super.onDestroy()}
 }
 
 private class FrameView(context:Context):View(context){
+    var scaleMode=0
     private val latest=AtomicReference<IntArray?>(null)
     private var bitmap:Bitmap?=null
     private val paint=Paint().apply{isFilterBitmap=false}
@@ -189,9 +278,13 @@ private class FrameView(context:Context):View(context){
             }
         }
         bitmap?.let{b->
-            val scale=minOf(width.toFloat()/b.width,height.toFloat()/b.height)
-            val w=b.width*scale;val h=b.height*scale
-            canvas.drawBitmap(b,null,RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),paint)
+            if(scaleMode==0){canvas.drawBitmap(b,null,RectF(0f,0f,width.toFloat(),height.toFloat()),paint)}
+            else{
+                val sx=width.toFloat()/b.width;val sy=height.toFloat()/b.height
+                val scale=if(scaleMode==1)minOf(sx,sy) else maxOf(sx,sy)
+                val w=b.width*scale;val h=b.height*scale
+                canvas.drawBitmap(b,null,RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),paint)
+            }
         }
     }
 }
