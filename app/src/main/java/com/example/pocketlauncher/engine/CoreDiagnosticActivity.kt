@@ -21,6 +21,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.view.Gravity
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.widget.TextView
 import android.widget.Toast
 import com.example.pocketlauncher.input.PocketInputMapper
@@ -44,8 +49,23 @@ class CoreDiagnosticActivity:Activity(){
     private val input=GameplayInput()
     private val focusGranted=AtomicBoolean(true)
     private lateinit var video:FrameView
-    private lateinit var overlay:TextView
-    private var menu:AlertDialog?=null
+    private lateinit var statsView:TextView
+    private lateinit var drawer:LinearLayout
+    private lateinit var scrim:View
+    private lateinit var menuList:LinearLayout
+    private lateinit var menuScroll:ScrollView
+    private lateinit var menuNote:TextView
+    private lateinit var menuTitle:TextView
+    private var page="main"
+    private var selected=0
+    private var slot=1
+    private var menuAxis=0
+    private var rows=emptyList<Pair<String,()->Unit>>()
+    private val command=AtomicReference<Pair<String,Int>?>(null)
+    @Volatile private var stateStore:StateStore?=null
+    private var stateBusy=false
+    private val volume=java.util.concurrent.atomic.AtomicInteger(100)
+    private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private var running=false
     private var backgrounded=false
     private var shortcut=false
@@ -61,19 +81,34 @@ class CoreDiagnosticActivity:Activity(){
         volumeControlStream=AudioManager.STREAM_MUSIC
         immersive()
         video=FrameView(this).apply{
-            scaleMode=prefs.getInt("scale",0).coerceIn(0,2)
+            scaleMode=prefs.getInt("scale",0).coerceIn(0,3)
+            effect=prefs.getInt("effect",0).coerceIn(0,3)
+            smooth=prefs.getBoolean("smooth",false)
             isFocusable=true;isFocusableInTouchMode=true
             setOnLongClickListener{openMenu();true}
         }
-        overlay=TextView(this).apply{
+        statsView=TextView(this).apply{
             setTextColor(Color.WHITE);setBackgroundColor(0x88000000.toInt());textSize=12f
             visibility=View.GONE
         }
         val layout=FrameLayout(this).apply{
             setBackgroundColor(Color.BLACK)
             addView(video,FrameLayout.LayoutParams(-1,-1))
-            addView(overlay,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP or android.view.Gravity.START))
+            addView(statsView,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP or android.view.Gravity.START))
         }
+        scrim=View(this).apply{setBackgroundColor(0x66000000);visibility=View.GONE;setOnClickListener{closeMenu()}}
+        layout.addView(scrim,FrameLayout.LayoutParams(-1,-1))
+        drawer=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;setBackgroundColor(0xF21A2521.toInt())
+            setPadding(dp(16),dp(12),dp(16),dp(10));visibility=View.GONE
+        }
+        menuTitle=TextView(this).apply{setTextColor(0xFFC2E8D4.toInt());textSize=20f;setPadding(0,0,0,dp(6))}
+        menuList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        menuScroll=ScrollView(this).apply{isFillViewport=false;addView(menuList)}
+        menuNote=TextView(this).apply{setTextColor(0xFFB1C4BA.toInt());textSize=12f}
+        drawer.addView(menuTitle);drawer.addView(menuScroll,LinearLayout.LayoutParams(-1,0,1f));drawer.addView(menuNote)
+        layout.addView(drawer,FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.43f).toInt(),-1,Gravity.LEFT))
+        volume.set(prefs.getInt("volume",100).coerceIn(0,100))
         setContentView(layout);video.requestFocus()
         val uri=intent.getStringExtra("uri")
         if(uri.isNullOrBlank()){error("Missing ROM URI");return}
@@ -85,22 +120,70 @@ class CoreDiagnosticActivity:Activity(){
         if(!isFinishing&&!isDestroyed)AlertDialog.Builder(this).setTitle("PocketLauncher").setMessage(text)
             .setPositiveButton("Return"){_,_->finish()}.setOnCancelListener{finish()}.show()
     }}
+    private fun isMenuOpen()=::drawer.isInitialized&&drawer.visibility==View.VISIBLE
     private fun openMenu(){
-        if(stopped.get()||menu?.isShowing==true)return
-        paused.set(true);input.clear()
-        val scale=listOf("Stretch to screen","Original aspect ratio","Crop to fill")[video.scaleMode]
-        menu=AlertDialog.Builder(this).setTitle("Game paused")
-            .setItems(arrayOf("Resume","Display: "+scale,if(showStats)"Hide diagnostics" else "Show diagnostics","Exit to collection")){_,i->
-                when(i){
-                    1->{video.scaleMode=(video.scaleMode+1)%3;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate()}
-                    2->{showStats=!showStats;overlay.visibility=if(showStats)View.VISIBLE else View.GONE}
-                    3->{stopped.set(true);if(!running)finish()}
-                }
-            }.setOnDismissListener{
-                menu=null;input.clear();if(!stopped.get())paused.set(false);immersive();video.requestFocus()
-            }.create()
-        menu?.show()
+        if(stopped.get()||isMenuOpen())return
+        paused.set(true);input.clear();menuAxis=0
+        page="main";selected=0;stateBusy=false
+        scrim.visibility=View.VISIBLE;drawer.visibility=View.VISIBLE
+        drawer.translationX=-drawer.layoutParams.width.toFloat()
+        drawer.animate().translationX(0f).setDuration(180).start()
+        rebuildMenu()
     }
+    private fun closeMenu(){
+        if(stateBusy)return
+        drawer.visibility=View.GONE;scrim.visibility=View.GONE
+        input.clear();menuAxis=0;if(!stopped.get())paused.set(false)
+        immersive();video.requestFocus()
+    }
+    private fun go(target:String){page=target;selected=0;rebuildMenu()}
+    private fun enqueue(action:String){
+        if(stateBusy||stateStore==null){menuNote.text="Game not ready";return}
+        if(command.compareAndSet(null,action to slot)){stateBusy=true;menuNote.text="Working…"}
+    }
+    private fun rebuildMenu(){
+        val displayNames=listOf("Fullscreen stretch","Original aspect","Crop to fill","Integer scale")
+        val effects=listOf("None","LCD grid","Scanlines","DMG green")
+        val entries:List<Pair<String,()->Unit>> = when(page){
+            "states"->listOf(
+                "Slot "+slot+" • "+(stateStore?.label(slot)?:"Not ready") to {slot=slot%10+1;rebuildMenu()},
+                "Save to slot" to {enqueue("save")},
+                "Load from slot" to {enqueue("load")},
+                "Delete slot" to {go("delete")},
+                "Back" to {go("main")})
+            "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
+            "display"->listOf(
+                "Aspect: "+displayNames[video.scaleMode] to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
+                "Filter: "+effects[video.effect] to {video.effect=(video.effect+1)%4;prefs.edit().putInt("effect",video.effect).apply();video.invalidate();rebuildMenu()},
+                ("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();video.invalidate();rebuildMenu()},
+                ("Diagnostics: "+if(showStats)"On" else "Off") to {showStats=!showStats;statsView.visibility=if(showStats)View.VISIBLE else View.GONE;rebuildMenu()},
+                "Back" to {go("main")})
+            "audio"->listOf(
+                "Volume: "+volume.get()+"%" to {volume.set((volume.get()+25)%125);prefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
+                "Mute / unmute" to {volume.set(if(volume.get()==0)100 else 0);prefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
+                "Back" to {go("main")})
+            else->listOf("Resume game" to {closeMenu()},"Save states" to {go("states")},
+                "Display & graphics" to {go("display")},"Audio" to {go("audio")},
+                "Exit to collection" to {stopped.set(true);if(!running)finish()})
+        }
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS";"audio"->"AUDIO";"delete"->"DELETE STATE";else->"QUICK MENU"}
+        rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
+        menuList.removeAllViews()
+        rows.forEachIndexed{i,item->
+            val row=TextView(this).apply{
+                text=item.first;textSize=15f;setTextColor(Color.WHITE)
+                setPadding(dp(10),dp(10),dp(10),dp(10))
+                setBackgroundColor(if(i==selected)0xFF365649.toInt() else Color.TRANSPARENT)
+                setOnClickListener{if(!stateBusy){selected=i;item.second()}}
+            }
+            menuList.addView(row)
+        }
+        menuScroll.post{menuList.getChildAt(selected)?.let{menuScroll.smoothScrollTo(0,it.top)}}
+        menuNote.text="A Select  •  B Back"
+    }
+    private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
+    private fun menuBack(){if(stateBusy)return;if(page=="main")closeMenu() else go(if(page=="delete")"states" else "main")}
+    private fun menuSelect(){if(!stateBusy)rows.getOrNull(selected)?.second?.invoke()}
     private fun loadRom(uri:Uri):ByteArray{
         if(uri.scheme!="content")throw IOException("Expected a selected library content URI")
         val stream=contentResolver.openInputStream(uri)?:throw IOException("Cannot open ROM")
@@ -136,6 +219,7 @@ class CoreDiagnosticActivity:Activity(){
             val err=PocketEngine.nativeOpen(directory.absolutePath,rom)
             if(err.isNotBlank())throw IOException(err)
             save=BatteryStore(File(filesDir,"libretro/saves"),rom).also{it.restore()}
+            stateStore=StateStore(File(filesDir,"libretro/states"),rom)
             val core=PocketEngine.nativeCoreName()
             val timing=PocketEngine.nativeTiming()
             val fps=timing[0];val inputRate=timing[1].toInt()
@@ -161,7 +245,16 @@ class CoreDiagnosticActivity:Activity(){
             var lastReport=lastSave
             var reportFrames=0L
             while(!stopped.get()){
-                if(paused.get()||!focusGranted.get()){
+                command.getAndSet(null)?.let{(action,index)->
+                    val message=try{
+                        val store=stateStore?:throw IOException("State store unavailable")
+                        when(action){"save"->store.save(index);"load"->store.load(index);"delete"->store.delete(index)}
+                        if(action=="load"){pending=ShortArray(0);pendingOffset=0;primed=0;if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}}
+                        "Slot $index • "+when(action){"save"->"Saved";"load"->"Loaded";else->"Deleted"}
+                    }catch(e:Exception){e.message?:"State operation failed"}
+                    runOnUiThread{stateBusy=false;if(isMenuOpen()){if(page=="delete")page="states";rebuildMenu();menuNote.text=message}}
+                }
+                if(paused.get()){
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
                     pending=ShortArray(0);pendingOffset=0;primed=0
                     deadline=System.nanoTime()
@@ -183,6 +276,7 @@ class CoreDiagnosticActivity:Activity(){
                     }
                 }
                 track?.let{t->
+                    t.setVolume(if(focusGranted.get())volume.get()/100f else 0f)
                     if(pendingOffset<pending.size){
                         val n=t.write(pending,pendingOffset,pending.size-pendingOffset,AudioTrack.WRITE_NON_BLOCKING)
                         if(n>0){pendingOffset+=n;written+=n/2;primed+=n/2}
@@ -200,7 +294,7 @@ class CoreDiagnosticActivity:Activity(){
                     val s=PocketEngine.nativeStats()
                     val report="$core | %.1f FPS".format(measured)+" | PCM ${s[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${s[5]} | "+(audioError.ifBlank{"audio OK"})
                     Log.i("PocketLibretro",report)
-                    runOnUiThread{if(!isDestroyed)overlay.text=report}
+                    runOnUiThread{if(!isDestroyed)statsView.text=report}
                     peak=0;reportFrames=frames;lastReport=now
                 }
                 deadline+=period
@@ -225,7 +319,18 @@ class CoreDiagnosticActivity:Activity(){
         }
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean{
-        if(menu?.isShowing==true)return super.dispatchKeyEvent(event)
+        if(isMenuOpen()){
+            if(event.action==KeyEvent.ACTION_DOWN){
+                when(event.keyCode){
+                    KeyEvent.KEYCODE_DPAD_UP->menuMove(-1)
+                    KeyEvent.KEYCODE_DPAD_DOWN->menuMove(1)
+                    KeyEvent.KEYCODE_BUTTON_A,KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER->if(event.repeatCount==0)menuSelect()
+                    KeyEvent.KEYCODE_BUTTON_B,KeyEvent.KEYCODE_BACK,KeyEvent.KEYCODE_MENU->if(event.repeatCount==0)menuBack()
+                    else->Unit
+                }
+            }
+            return true
+        }
         if(event.keyCode==KeyEvent.KEYCODE_BACK||event.keyCode==KeyEvent.KEYCODE_MENU){
             if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0)openMenu()
             return true
@@ -246,7 +351,16 @@ class CoreDiagnosticActivity:Activity(){
         return true
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean{
-        if(menu?.isShowing==true)return super.dispatchGenericMotionEvent(event)
+        if(isMenuOpen()){
+            if(event.action==MotionEvent.ACTION_MOVE){
+                val hat=event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+                val y=if(kotlin.math.abs(hat)>.5f)hat else event.getAxisValue(MotionEvent.AXIS_Y)
+                val direction=if(y<-.55f)-1 else if(y>.55f)1 else 0
+                if(direction!=0&&direction!=menuAxis)menuMove(direction)
+                menuAxis=direction
+            }
+            return true
+        }
         if(event.action==MotionEvent.ACTION_MOVE&&(event.isFromSource(InputDevice.SOURCE_JOYSTICK)||event.isFromSource(InputDevice.SOURCE_GAMEPAD)||event.isFromSource(InputDevice.SOURCE_DPAD))){
             val hat=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_HAT_X),event.getAxisValue(MotionEvent.AXIS_HAT_Y))
             val stick=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_X),event.getAxisValue(MotionEvent.AXIS_Y))
@@ -263,6 +377,9 @@ class CoreDiagnosticActivity:Activity(){
 
 private class FrameView(context:Context):View(context){
     var scaleMode=0
+    var effect=0
+    var smooth=false
+    private val lines=Paint().apply{color=0x38000000}
     private val latest=AtomicReference<IntArray?>(null)
     private var bitmap:Bitmap?=null
     private val paint=Paint().apply{isFilterBitmap=false}
@@ -278,12 +395,28 @@ private class FrameView(context:Context):View(context){
             }
         }
         bitmap?.let{b->
-            if(scaleMode==0){canvas.drawBitmap(b,null,RectF(0f,0f,width.toFloat(),height.toFloat()),paint)}
-            else{
-                val sx=width.toFloat()/b.width;val sy=height.toFloat()/b.height
-                val scale=if(scaleMode==1)minOf(sx,sy) else maxOf(sx,sy)
-                val w=b.width*scale;val h=b.height*scale
-                canvas.drawBitmap(b,null,RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),paint)
+            paint.isFilterBitmap=smooth
+            paint.colorFilter=if(effect==3)ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
+                .22f,.45f,.08f,0f,20f,.26f,.55f,.10f,0f,28f,.10f,.22f,.05f,0f,12f,0f,0f,0f,1f,0f))) else null
+            val sx=width.toFloat()/b.width;val sy=height.toFloat()/b.height
+            val scale=when(scaleMode){2->maxOf(sx,sy);3->kotlin.math.floor(minOf(sx,sy)).takeIf{it>=1f}?:minOf(sx,sy);else->minOf(sx,sy)}
+            val w=if(scaleMode==0)width.toFloat() else b.width*scale
+            val h=if(scaleMode==0)height.toFloat() else b.height*scale
+            val rect=RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2)
+            canvas.drawBitmap(b,null,rect,paint)
+            if(effect==1||effect==2){
+                canvas.save();canvas.clipRect(rect)
+                val dy=rect.height()/b.height
+                if(dy>=2f)for(y in 0 until b.height){
+                    val bottom=rect.top+(y+1)*dy
+                    canvas.drawRect(rect.left,bottom-dy*.22f,rect.right,bottom,lines)
+                }
+                val dx=rect.width()/b.width
+                if(effect==1&&dx>=2f)for(x in 0 until b.width){
+                    val right=rect.left+(x+1)*dx
+                    canvas.drawRect(right-dx*.16f,rect.top,right,rect.bottom,lines)
+                }
+                canvas.restore()
             }
         }
     }

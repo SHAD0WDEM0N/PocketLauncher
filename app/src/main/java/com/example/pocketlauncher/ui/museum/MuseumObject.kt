@@ -38,9 +38,9 @@ private fun clipped(p:Paint,text:String,width:Float):String {
     if(n>0 && Character.isHighSurrogate(text[n-1]))n--
     return text.take(n)+"…"
 }
-private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap?=null):Bitmap {
+private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap?=null,aspect:Float=MuseumMeshes.CASE_WIDTH):Bitmap {
     val spine=side==CaseSide.SPINE
-    val width=if(spine) 56 else CoverLayout.WIDTH
+    val width=if(spine) 56 else (CoverLayout.HEIGHT*aspect).roundToInt()
     val height=CoverLayout.HEIGHT
     val bitmap=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
     val c=AndroidCanvas(bitmap)
@@ -61,6 +61,12 @@ private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap
         fit(paint,game.title,445f,22f)
         c.drawText(clipped(paint,game.title,445f),0f,8f,paint)
         c.restore()
+        return bitmap
+    }
+    if(side==CaseSide.FRONT&&cover!=null){
+        val scale=min(width.toFloat()/cover.width,height.toFloat()/cover.height)
+        val w=cover.width*scale;val h=cover.height*scale
+        c.drawBitmap(cover,null,RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),paint)
         return bitmap
     }
     val center=width/2f
@@ -112,7 +118,6 @@ private data class Surface(val points: List<Vec3>,val depth: Float,val color: Co
 /** Projects real XYZ polygon meshes onto the Compose canvas. No extra rendering dependency. */
 @Composable
 fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier) {
-    val model=remember{ MuseumMeshes.collectorCase() }
     val cover=produceState<Bitmap?>(null,game.artPath) {
         value=withContext(Dispatchers.IO) {
             if(game.artPath.isBlank())null else {
@@ -124,8 +129,10 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
             }
         }
     }.value
-    val front=remember(game,system,cover){caseTexture(game,system,CaseSide.FRONT,cover)}
-    val back=remember(game,system){caseTexture(game,system,CaseSide.BACK)}
+    val aspect=cover?.let{(it.width.toFloat()/it.height).coerceIn(.70f,1.55f)}?:MuseumMeshes.CASE_WIDTH
+    val model=remember(aspect){MuseumMeshes.collectorCase(aspect)}
+    val front=remember(game,system,cover,aspect){caseTexture(game,system,CaseSide.FRONT,cover,aspect)}
+    val back=remember(game,system,aspect){caseTexture(game,system,CaseSide.BACK,aspect=aspect)}
     val spine=remember(game,system){caseTexture(game,system,CaseSide.SPINE)}
     Canvas(modifier) {
         if(size.width<=0f || size.height<=0f)return@Canvas

@@ -26,7 +26,7 @@ uint16_t pad=0;
 uint64_t runs=0,videoCalls=0,audioFrames=0,inputPolls=0,inputReads=0,activeReads=0;
 retro_pixel_format format=RETRO_PIXEL_FORMAT_0RGB1555;
 retro_system_av_info av{};
-#define API_LIST(X) X(retro_api_version) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) X(retro_init) X(retro_deinit) X(retro_get_system_info) X(retro_get_system_av_info) X(retro_load_game) X(retro_unload_game) X(retro_run) X(retro_get_memory_data) X(retro_get_memory_size)
+#define API_LIST(X) X(retro_api_version) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) X(retro_init) X(retro_deinit) X(retro_get_system_info) X(retro_get_system_av_info) X(retro_load_game) X(retro_unload_game) X(retro_run) X(retro_get_memory_data) X(retro_get_memory_size) X(retro_serialize_size) X(retro_serialize) X(retro_unserialize)
 #define DECL(name) decltype(&name) fn_##name=nullptr;
 API_LIST(DECL)
 #undef DECL
@@ -209,6 +209,27 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeRestoreMemory)(JNIEnv* env,jobject,j
     if(!data||count==0||count>size||size>1024*1024||(id==RETRO_MEMORY_RTC&&count!=size))return JNI_FALSE;
     env->GetByteArrayRegion(bytes,0,static_cast<jsize>(count),static_cast<jbyte*>(data));
     return env->ExceptionCheck()?JNI_FALSE:JNI_TRUE;
+}
+JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!loaded||runs==0)return nullptr;
+    size_t size=fn_retro_serialize_size();
+    if(!size||size>16*1024*1024)return nullptr;
+    std::vector<uint8_t> bytes(size);
+    if(!fn_retro_serialize(bytes.data(),size))return nullptr;
+    auto arr=env->NewByteArray(static_cast<jsize>(size));
+    if(arr)env->SetByteArrayRegion(arr,0,static_cast<jsize>(size),reinterpret_cast<const jbyte*>(bytes.data()));
+    return arr;
+}
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyteArray state){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!loaded||runs==0||!state)return JNI_FALSE;
+    jsize size=env->GetArrayLength(state);
+    if(size<=0||size>16*1024*1024)return JNI_FALSE;
+    std::vector<uint8_t> bytes(size);
+    env->GetByteArrayRegion(state,0,size,reinterpret_cast<jbyte*>(bytes.data()));
+    if(env->ExceptionCheck())return JNI_FALSE;
+    return fn_retro_unserialize(bytes.data(),bytes.size())?JNI_TRUE:JNI_FALSE;
 }
 JNIEXPORT void JNICALL JNI_METHOD(nativeClose)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();}
 }

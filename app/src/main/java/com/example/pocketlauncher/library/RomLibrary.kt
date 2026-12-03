@@ -141,6 +141,50 @@ class RomLibrary(private val context:Context) {
         atomicWrite(AtomicFile(file),bytes)
         return file.absolutePath
     }
+    /** Public Libretro thumbnail repository index, independent of the metadata provider. */
+    private val coverIndexes=mutableMapOf<String,List<String>>()
+    private suspend fun coverIndex(system:String):List<String>{
+        coverIndexes[system]?.let{return it}
+        val repo="Nintendo_-_"+emptySystems.first{it.shortName==system}.name.replace(' ','_')
+        val cache=File(catalogs,system+"_boxart_index.txt")
+        if(!cache.isFile||System.currentTimeMillis()-cache.lastModified()>7L*24*60*60*1000){
+            val bytes=download("https://api.github.com/repos/libretro-thumbnails/"+repo+"/git/trees/master?recursive=1",12*1024*1024)
+            if(bytes!=null){
+                val names=try{
+                    val json=JSONObject(bytes.toString(Charsets.UTF_8))
+                    if(json.optBoolean("truncated"))emptyList() else{
+                        val tree=json.getJSONArray("tree")
+                        (0 until tree.length()).mapNotNull{i->
+                            val path=tree.optJSONObject(i)?.optString("path").orEmpty()
+                            path.takeIf{it.startsWith("Named_Boxarts/")&&it.endsWith(".png",true)}?.substringAfter("Named_Boxarts/")
+                        }
+                    }
+                }catch(e:org.json.JSONException){emptyList()}
+                if(names.isNotEmpty())atomicWrite(AtomicFile(cache),names.joinToString("\n").toByteArray())
+            }
+        }
+        val result=if(cache.isFile)cache.readLines().filter{it.isNotBlank()} else emptyList()
+        coverIndexes[system]=result
+        return result
+    }
+    suspend fun libretroArtwork(system:String,game:SampleGame,replace:Boolean,report:(String)->Unit):SampleGame{
+        if(!replace&&game.artPath.isNotBlank()&&File(game.artPath).isFile)return game
+        val repo="Nintendo_-_"+emptySystems.first{it.shortName==system}.name.replace(' ','_')
+        val file=File(artwork,game.sha1+"_libretro.png")
+        if(file.isFile&&!replace){report("Libretro cached");return game.copy(artPath=file.absolutePath)}
+        val names=coverIndex(system)
+        if(names.isEmpty()){report("Libretro index unavailable (network or quota)");return game}
+        val chosen=ArtworkMatch.choose(names,game.fileName,game.canonicalName,game.title,game.region)
+        if(chosen==null){report("No unambiguous Libretro cover");return game}
+        val bytes=download("https://raw.githubusercontent.com/libretro-thumbnails/"+repo+"/master/Named_Boxarts/"+segment(chosen),6*1024*1024)
+        if(bytes==null){report("Libretro image download failed");return game}
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        if(bounds.outWidth !in 1..4096||bounds.outHeight !in 1..4096){report("Invalid Libretro image");return game}
+        atomicWrite(AtomicFile(file),bytes)
+        report("Libretro: "+chosen)
+        return game.copy(artPath=file.absolutePath)
+    }
     suspend fun applyTgdb(game:SampleGame,match:TgdbGame,client:TgdbClient,report:(String)->Unit):SampleGame {
         var path=game.artPath.takeIf{game.tgdbId==match.id || game.tgdbId==0}.orEmpty()
         if(match.cover.isNotBlank()){

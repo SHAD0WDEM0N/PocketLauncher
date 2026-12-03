@@ -33,8 +33,8 @@ object MuseumMeshes {
         return listOf(-x+c to -y,x-c to -y,x to -y+c,x to y-c,x-c to y,-x+c to y,-x to y-c,-x to -y+c)
             .map { (a,b) -> Vec3(a,b,z) }
     }
-    fun collectorCase(): MuseumModel {
-        val w=CASE_WIDTH;val h=CASE_HEIGHT;val d=CASE_DEPTH
+    fun collectorCase(aspect:Float=CASE_WIDTH): MuseumModel {
+        val w=aspect.coerceIn(.70f,1.55f);val h=CASE_HEIGHT;val d=CASE_DEPTH
         val rings=listOf(
             ring(w-.026f,h-.026f,.023f,-d/2),
             ring(w,h,.030f,-d/2+.013f),

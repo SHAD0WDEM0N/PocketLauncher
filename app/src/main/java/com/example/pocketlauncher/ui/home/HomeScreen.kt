@@ -184,7 +184,7 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v0.11.0", color = Mint, fontSize = (10 * unit).sp)
+                else Text("v0.12.0", color = Mint, fontSize = (10 * unit).sp)
             }
         }
     }
@@ -199,7 +199,7 @@ private fun Hint(button: String, action: String, unit: Float) {
     }
 }
 
-private const val caseRatio = MuseumMeshes.CASE_WIDTH / MuseumMeshes.CASE_HEIGHT
+private const val caseRatio = 1.22f
 
 @Composable
 private fun ShelfCarousel(system: SampleSystem, selected: Int, unit: Float) {

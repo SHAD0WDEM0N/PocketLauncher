@@ -40,7 +40,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
     fun menu(){
         val configured=keys.get().isNotBlank()
         val actions=arrayOf("Enter / replace TheGamesDB API key", "Test API connection",
-            "Scrape library (missing covers / matches)", "Manually match selected game", "View last scraper report", "Remove saved API key")
+            "Scrape library (missing covers / matches)", "Manually match selected game", "View last scraper report", "Remove saved API key", "Libretro: fill missing covers (free)", "Libretro: replace covers (free)")
         AlertDialog.Builder(activity).setTitle(if(configured)"Scraper • TheGamesDB configured" else "Scraper • API key needed")
             .setItems(actions){_,i->when(i){
                 0->input("TheGamesDB API key","Paste key from api.thegamesdb.net", "",true){key->
@@ -51,9 +51,40 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                 2->scrape()
                 3->manual()
                 4->message("Scraper report",prefs.getString("report","No scrape attempted yet.")!!)
+                6->libretro(false)
+                7->AlertDialog.Builder(activity).setTitle("Replace covers with Libretro?")
+                    .setMessage("Only successful replacements change the existing cover. Metadata is retained.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Replace"){_,_->libretro(true)}.show()
                 5->AlertDialog.Builder(activity).setTitle("Remove API key?").setMessage("Your library and cached covers will remain.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->keys.set("");message("API key","Removed.")}.show()
             }}.setNegativeButton("Back",null).show()
+    }
+    fun libretro(replace:Boolean){
+        if(vm.uiState.value.scanning)return
+        val uri=root()?:run{message("Libretro","Import ROMs first.");return}
+        val original=vm.uiState.value.systems
+        val count=original.sumOf{it.games.size}
+        if(count==0){message("Libretro","No games imported.");return}
+        vm.libraryProgress("Looking up Libretro artwork…")
+        activity.lifecycleScope.launch{
+            val logs=mutableListOf<String>()
+            try{
+                val systems=withContext(Dispatchers.IO){
+                    var done=0
+                    original.map{sys->sys.copy(games=sys.games.map{game->
+                        done++;vm.libraryProgress("Libretro "+done+"/"+count+" • "+game.title)
+                        try{library.libretroArtwork(sys.shortName,game,replace){logs.add(game.title+": "+it)}}
+                        catch(e:IOException){logs.add(game.title+": Artwork request failed");game}
+                    })}.also{library.save(LibrarySnapshot(uri.toString(),it))}
+                }
+                val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
+                val summary="$covers/$count covers • Libretro"
+                val full=summary+"\n\n"+logs.joinToString("\n")
+                report(full);vm.updateScrapedSystems(systems,summary);message("Libretro artwork",full)
+            }catch(e:CancellationException){throw e}catch(e:Exception){
+                val error=safeError(e);report(error);vm.libraryProgress(error,false);message("Libretro failed",error)
+            }
+        }
     }
     private fun configured():String? {
         val key=keys.get()
