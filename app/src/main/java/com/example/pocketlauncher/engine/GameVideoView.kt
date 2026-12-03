@@ -126,7 +126,6 @@ internal class GameVideoView(context:Context):FrameLayout(context){
         closed=true;generation++
         removeTexture();latest.set(null);canvasActive=false
     }
-    override fun onDetachedFromWindow(){close();super.onDetachedFromWindow()}
 }
 
 /** Same scale modes and simplified versions of effects, without an EGL context. */

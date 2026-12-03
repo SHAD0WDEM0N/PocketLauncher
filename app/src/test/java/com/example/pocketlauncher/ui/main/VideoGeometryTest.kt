@@ -29,6 +29,7 @@ class VideoGeometryTest{
         assertEquals(1,VideoEffects.labels.indexOf("LCD grid"))
         assertEquals(2,VideoEffects.labels.indexOf("Scanlines"))
         assertEquals(3,VideoEffects.labels.indexOf("DMG green"))
+        assertEquals(6,VideoEffects.labels.indexOf("CRT curvature"))
         assertEquals(1,VideoOptions().scale)
         assertEquals(100,VideoOptions().intensity)
     }

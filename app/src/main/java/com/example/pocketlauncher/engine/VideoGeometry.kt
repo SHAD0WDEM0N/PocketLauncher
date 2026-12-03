@@ -23,5 +23,5 @@ object VideoGeometry {
 data class VideoOptions(val scale:Int=DisplayProfile.DEFAULT_SCALE,val effect:Int=0,val smooth:Boolean=false,val intensity:Int=100)
 object VideoEffects {
     // The first four IDs retain the previous saved preferences.
-    val labels=listOf("None","LCD grid","CRT","DMG green","GBA LCD colour","RGB subpixels")
+    val labels=listOf("None","LCD grid","Scanlines","DMG green","GBA LCD colour","RGB subpixels","CRT curvature")
 }

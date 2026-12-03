@@ -173,7 +173,7 @@ internal class GpuVideoRenderer(
             attribute vec2 aPosition;
             attribute vec2 aUv;
             uniform vec2 uScale;
-            varying vec2 vUv;
+            varying mediump vec2 vUv;
             void main(){vUv=aUv;gl_Position=vec4(aPosition*uScale,0.0,1.0);}
         """
         // Original single-pass GLSL effects; not imported RetroArch shader presets.
@@ -188,11 +188,11 @@ internal class GpuVideoRenderer(
             uniform vec2 uTarget;
             uniform int uEffect;
             uniform float uIntensity;
-            varying vec2 vUv;
+            varying mediump vec2 vUv;
             void main(){
                 vec2 uv=vUv;
                 float strength=clamp(uIntensity,0.0,1.0);
-                if(uEffect==2){
+                if(uEffect==6){
                     vec2 p=uv*2.0-1.0;
                     p*=1.0+0.075*strength*vec2(p.y*p.y,p.x*p.x);
                     uv=p*0.5+0.5;
@@ -205,10 +205,10 @@ internal class GpuVideoRenderer(
                     float x=smoothstep(0.76,1.0,cell.x)*step(2.0,pixels.x);
                     float y=smoothstep(0.76,1.0,cell.y)*step(2.0,pixels.y);
                     c*=1.0-strength*0.28*max(x,y);
-                }else if(uEffect==2){
+                }else if(uEffect==2||uEffect==6){
                     float line=0.5+0.5*cos(6.2831853*cell.y);
                     float edge=clamp(dot((uv-0.5)*1.45,(uv-0.5)*1.45),0.0,1.0);
-                    c*=1.0-strength*(0.24*line*step(2.0,pixels.y)+0.18*edge);
+                    c*=1.0-strength*(0.24*line*step(2.0,pixels.y)+(uEffect==6?0.18*edge:0.0));
                 }else if(uEffect==3){
                     float l=dot(c,vec3(0.299,0.587,0.114));
                     vec3 green=mix(vec3(0.06,0.16,0.10),vec3(0.73,0.80,0.38),l);
