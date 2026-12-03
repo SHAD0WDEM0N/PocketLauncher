@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.pocketlauncher"
         minSdk        = 26          // Android 8 — covers Retroid G2 and Mangmi Air Y
         targetSdk     = 36
-        versionCode   = 17
-        versionName   = "0.12.4"
+        versionCode   = 18
+        versionName   = "0.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

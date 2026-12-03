@@ -1,0 +1,35 @@
+package com.example.pocketlauncher.ui.main
+import com.example.pocketlauncher.engine.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class VideoGeometryTest{
+    @Test fun gbaScaling(){
+        assertEquals(VideoSize(1620f,1080f),VideoGeometry.size(1920,1080,240,160,1))
+        assertEquals(VideoSize(1920f,1080f),VideoGeometry.size(1920,1080,240,160,0))
+        assertEquals(VideoSize(1920f,1280f),VideoGeometry.size(1920,1080,240,160,2))
+        assertEquals(VideoSize(1440f,960f),VideoGeometry.size(1920,1080,240,160,3))
+    }
+    @Test fun gbScaling(){
+        assertEquals(VideoSize(1200f,1080f),VideoGeometry.size(1920,1080,160,144,1))
+        assertEquals(VideoSize(1120f,1008f),VideoGeometry.size(1920,1080,160,144,3))
+    }
+    @Test fun rgbaPacking(){
+        assertEquals(0xff0000ff.toInt(),VideoGeometry.rgbaWord(0xffff0000.toInt()))
+        assertEquals(0xffff0000.toInt(),VideoGeometry.rgbaWord(0xff0000ff.toInt()))
+        assertEquals(0xff563412.toInt(),VideoGeometry.rgbaWord(0xff123456.toInt()))
+    }
+    @Test fun frameBounds(){
+        assertTrue(VideoGeometry.validFrame(intArrayOf(1,1,-1)))
+        assertFalse(VideoGeometry.validFrame(intArrayOf(0,1,-1)))
+        assertFalse(VideoGeometry.validFrame(intArrayOf(2,2,-1)))
+        assertFalse(VideoGeometry.validFrame(intArrayOf(Int.MAX_VALUE,Int.MAX_VALUE,-1)))
+    }
+    @Test fun stableEffectIds(){
+        assertEquals(1,VideoEffects.labels.indexOf("LCD grid"))
+        assertEquals(2,VideoEffects.labels.indexOf("Scanlines"))
+        assertEquals(3,VideoEffects.labels.indexOf("DMG green"))
+        assertEquals(1,VideoOptions().scale)
+        assertEquals(100,VideoOptions().intensity)
+    }
+}

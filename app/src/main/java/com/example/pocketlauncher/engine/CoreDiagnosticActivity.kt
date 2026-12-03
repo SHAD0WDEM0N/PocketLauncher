@@ -48,7 +48,7 @@ class CoreDiagnosticActivity:Activity(){
     private val paused=AtomicBoolean(false)
     private val input=GameplayInput()
     private val focusGranted=AtomicBoolean(true)
-    private lateinit var video:FrameView
+    private lateinit var video:GameVideoView
     private lateinit var statsView:TextView
     private lateinit var drawer:LinearLayout
     private lateinit var scrim:View
@@ -107,9 +107,10 @@ class CoreDiagnosticActivity:Activity(){
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         volumeControlStream=AudioManager.STREAM_MUSIC
         immersive()
-        video=FrameView(this).apply{
+        video=GameVideoView(this).apply{
             scaleMode=prefs.getInt("scale",DisplayProfile.DEFAULT_SCALE).coerceIn(0,3)
-            effect=prefs.getInt("effect",0).coerceIn(0,3)
+            effect=prefs.getInt("effect",0).coerceIn(0,VideoEffects.labels.lastIndex)
+            intensity=prefs.getInt("shader_intensity",100).coerceIn(0,100)
             smooth=prefs.getBoolean("smooth",false)
             isFocusable=true;isFocusableInTouchMode=true
             setOnLongClickListener{openMenu();true}
@@ -137,6 +138,8 @@ class CoreDiagnosticActivity:Activity(){
         layout.addView(drawer,FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.43f).toInt(),-1,Gravity.LEFT))
         volume.set(audioPrefs.getInt("volume",100).coerceIn(0,100))
         setContentView(layout);video.requestFocus()
+        video.onBackendChanged={if(isMenuOpen()&&page=="display"&&!stateBusy)rebuildMenu()}
+        video.selectGpu(prefs.getBoolean("gpu_renderer",true))
         val uri=intent.getStringExtra("uri")
         if(uri.isNullOrBlank()){error("Missing ROM URI");return}
         if(!session.compareAndSet(false,true)){error("Previous game still closing. Try again.");return}
@@ -170,7 +173,7 @@ class CoreDiagnosticActivity:Activity(){
     }
     private fun rebuildMenu(){
         val displayNames=listOf("Fullscreen stretch","Original aspect","Crop to fill","Integer scale")
-        val effects=listOf("None","LCD grid","Scanlines","DMG green")
+        val effects=VideoEffects.labels
         val entries:List<Pair<String,()->Unit>> = when(page){
             "states"->listOf(
                 "Slot "+slot+" • "+(stateStore?.label(slot)?:"Not ready") to {slot=slot%10+1;rebuildMenu()},
@@ -182,12 +185,15 @@ class CoreDiagnosticActivity:Activity(){
             "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
             "display"->listOf(
                 "Aspect: "+displayNames[video.scaleMode] to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
-                "Filter: "+effects[video.effect] to {video.effect=(video.effect+1)%4;prefs.edit().putInt("effect",video.effect).apply();video.invalidate();rebuildMenu()},
+                "Shader: "+effects[video.effect] to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()},
+                "Shader intensity: "+video.intensity+"%" to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()},
+                "Renderer: "+video.backendLabel to {val next=!video.gpuRequested;prefs.edit().putBoolean("gpu_renderer",next).apply();video.selectGpu(next);rebuildMenu()},
                 ("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();video.invalidate();rebuildMenu()},
                 ("Diagnostics: "+if(showStats)"On" else "Off") to {showStats=!showStats;statsView.visibility=if(showStats)View.VISIBLE else View.GONE;rebuildMenu()},
                 "Reset "+platform+" display" to {
-                    video.scaleMode=DisplayProfile.DEFAULT_SCALE;video.effect=0;video.smooth=false
-                    prefs.edit().remove("scale").remove("effect").remove("smooth").apply()
+                    video.scaleMode=DisplayProfile.DEFAULT_SCALE;video.effect=0;video.smooth=false;video.intensity=100
+                    prefs.edit().remove("scale").remove("effect").remove("smooth").remove("shader_intensity").remove("gpu_renderer").apply()
+                    video.selectGpu(true)
                     video.invalidate();rebuildMenu()
                 },
                 "Back" to {go("main")})
@@ -278,6 +284,7 @@ class CoreDiagnosticActivity:Activity(){
             var lastSave=System.nanoTime()
             var lastReport=lastSave
             var reportFrames=0L
+            var reportPresented=0L
             var previousFast=false
             while(!stopped.get()){
                 command.getAndSet(null)?.let{(action,index)->
@@ -332,10 +339,12 @@ class CoreDiagnosticActivity:Activity(){
                 if(now-lastReport>=1_000_000_000L){
                     val measured=(frames-reportFrames)*1e9/(now-lastReport)
                     val s=PocketEngine.nativeStats()
-                    val report="$core | %.1f FPS".format(measured)+" | PCM ${s[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${s[5]} | "+(audioError.ifBlank{"audio OK"})
+                    val presented=video.framesPresented()
+                    val renderRate=(presented-reportPresented)*1e9/(now-lastReport)
+                    val report="$core | %.1f FPS".format(measured)+" | "+video.backendLabel+" | %.1f rendered/s".format(renderRate)+" | PCM ${s[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${s[5]} | "+(audioError.ifBlank{"audio OK"})
                     Log.i("PocketLibretro",report)
                     runOnUiThread{if(!isDestroyed)statsView.text=report}
-                    peak=0;reportFrames=frames;lastReport=now
+                    peak=0;reportFrames=frames;reportPresented=presented;lastReport=now
                 }
                 deadline+=if(fast)period/2 else period
                 val remaining=deadline-System.nanoTime()
@@ -417,52 +426,5 @@ class CoreDiagnosticActivity:Activity(){
     override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus){input.clear();resetHotkeys()}else{immersive();video.requestFocus()}}
     override fun onPause(){backgrounded=true;stopped.set(true);input.clear();resetHotkeys();super.onPause()}
     override fun onResume(){super.onResume();if(backgrounded&&!running)finish()}
-    override fun onDestroy(){stopped.set(true);resetHotkeys();super.onDestroy()}
-}
-
-private class FrameView(context:Context):View(context){
-    var scaleMode=DisplayProfile.DEFAULT_SCALE
-    var effect=0
-    var smooth=false
-    private val lines=Paint().apply{color=0x38000000}
-    private val latest=AtomicReference<IntArray?>(null)
-    private var bitmap:Bitmap?=null
-    private val paint=Paint().apply{isFilterBitmap=false}
-    fun offer(frame:IntArray){latest.set(frame);postInvalidate()}
-    override fun onDraw(canvas:Canvas){
-        super.onDraw(canvas)
-        latest.getAndSet(null)?.let{frame->
-            val w=frame[0];val h=frame[1]
-            if(w>0&&h>0&&frame.size==w*h+2){
-                var b=bitmap
-                if(b==null||b.width!=w||b.height!=h){b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);bitmap=b}
-                b.setPixels(frame,2,w,0,0,w,h)
-            }
-        }
-        bitmap?.let{b->
-            paint.isFilterBitmap=smooth
-            paint.colorFilter=if(effect==3)ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
-                .22f,.45f,.08f,0f,20f,.26f,.55f,.10f,0f,28f,.10f,.22f,.05f,0f,12f,0f,0f,0f,1f,0f))) else null
-            val sx=width.toFloat()/b.width;val sy=height.toFloat()/b.height
-            val scale=when(scaleMode){2->maxOf(sx,sy);3->kotlin.math.floor(minOf(sx,sy)).takeIf{it>=1f}?:minOf(sx,sy);else->minOf(sx,sy)}
-            val w=if(scaleMode==0)width.toFloat() else b.width*scale
-            val h=if(scaleMode==0)height.toFloat() else b.height*scale
-            val rect=RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2)
-            canvas.drawBitmap(b,null,rect,paint)
-            if(effect==1||effect==2){
-                canvas.save();canvas.clipRect(rect)
-                val dy=rect.height()/b.height
-                if(dy>=2f)for(y in 0 until b.height){
-                    val bottom=rect.top+(y+1)*dy
-                    canvas.drawRect(rect.left,bottom-dy*.22f,rect.right,bottom,lines)
-                }
-                val dx=rect.width()/b.width
-                if(effect==1&&dx>=2f)for(x in 0 until b.width){
-                    val right=rect.left+(x+1)*dx
-                    canvas.drawRect(right-dx*.16f,rect.top,right,rect.bottom,lines)
-                }
-                canvas.restore()
-            }
-        }
-    }
+    override fun onDestroy(){stopped.set(true);resetHotkeys();if(::video.isInitialized)video.close();super.onDestroy()}
 }
