@@ -70,7 +70,9 @@ class CoreDiagnosticActivity:Activity(){
     private var backgrounded=false
     private var shortcut=false
     private var showStats=false
-    private val prefs by lazy{getSharedPreferences("gameplay_display",MODE_PRIVATE)}
+    private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
+    private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
+    private val audioPrefs by lazy{getSharedPreferences("gameplay_display",MODE_PRIVATE)}
     private fun immersive(){
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility=5894
@@ -81,7 +83,7 @@ class CoreDiagnosticActivity:Activity(){
         volumeControlStream=AudioManager.STREAM_MUSIC
         immersive()
         video=FrameView(this).apply{
-            scaleMode=prefs.getInt("scale",0).coerceIn(0,3)
+            scaleMode=prefs.getInt("scale",DisplayProfile.DEFAULT_SCALE).coerceIn(0,3)
             effect=prefs.getInt("effect",0).coerceIn(0,3)
             smooth=prefs.getBoolean("smooth",false)
             isFocusable=true;isFocusableInTouchMode=true
@@ -108,7 +110,7 @@ class CoreDiagnosticActivity:Activity(){
         menuNote=TextView(this).apply{setTextColor(0xFFB1C4BA.toInt());textSize=12f}
         drawer.addView(menuTitle);drawer.addView(menuScroll,LinearLayout.LayoutParams(-1,0,1f));drawer.addView(menuNote)
         layout.addView(drawer,FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.43f).toInt(),-1,Gravity.LEFT))
-        volume.set(prefs.getInt("volume",100).coerceIn(0,100))
+        volume.set(audioPrefs.getInt("volume",100).coerceIn(0,100))
         setContentView(layout);video.requestFocus()
         val uri=intent.getStringExtra("uri")
         if(uri.isNullOrBlank()){error("Missing ROM URI");return}
@@ -157,16 +159,21 @@ class CoreDiagnosticActivity:Activity(){
                 "Filter: "+effects[video.effect] to {video.effect=(video.effect+1)%4;prefs.edit().putInt("effect",video.effect).apply();video.invalidate();rebuildMenu()},
                 ("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();video.invalidate();rebuildMenu()},
                 ("Diagnostics: "+if(showStats)"On" else "Off") to {showStats=!showStats;statsView.visibility=if(showStats)View.VISIBLE else View.GONE;rebuildMenu()},
+                "Reset "+platform+" display" to {
+                    video.scaleMode=DisplayProfile.DEFAULT_SCALE;video.effect=0;video.smooth=false
+                    prefs.edit().remove("scale").remove("effect").remove("smooth").apply()
+                    video.invalidate();rebuildMenu()
+                },
                 "Back" to {go("main")})
             "audio"->listOf(
-                "Volume: "+volume.get()+"%" to {volume.set((volume.get()+25)%125);prefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
-                "Mute / unmute" to {volume.set(if(volume.get()==0)100 else 0);prefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
+                "Volume: "+volume.get()+"%" to {volume.set((volume.get()+25)%125);audioPrefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
+                "Mute / unmute" to {volume.set(if(volume.get()==0)100 else 0);audioPrefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
                 "Back" to {go("main")})
             else->listOf("Resume game" to {closeMenu()},"Save states" to {go("states")},
                 "Display & graphics" to {go("display")},"Audio" to {go("audio")},
                 "Exit to collection" to {stopped.set(true);if(!running)finish()})
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS";"audio"->"AUDIO";"delete"->"DELETE STATE";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"audio"->"AUDIO";"delete"->"DELETE STATE";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -179,7 +186,7 @@ class CoreDiagnosticActivity:Activity(){
             menuList.addView(row)
         }
         menuScroll.post{menuList.getChildAt(selected)?.let{menuScroll.smoothScrollTo(0,it.top)}}
-        menuNote.text="A Select  •  B Back"
+        menuNote.text="A Select  •  B Back  •  L3 Resume"
     }
     private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
     private fun menuBack(){if(stateBusy)return;if(page=="main")closeMenu() else go(if(page=="delete")"states" else "main")}
@@ -319,6 +326,13 @@ class CoreDiagnosticActivity:Activity(){
         }
     }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean{
+        // GB/GBC/GBA do not use stick clicks. Consume both edges to avoid leaking events.
+        if(event.keyCode==KeyEvent.KEYCODE_BUTTON_THUMBL){
+            if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0){
+                if(isMenuOpen())closeMenu() else openMenu()
+            }
+            return true
+        }
         if(isMenuOpen()){
             if(event.action==KeyEvent.ACTION_DOWN){
                 when(event.keyCode){
@@ -376,7 +390,7 @@ class CoreDiagnosticActivity:Activity(){
 }
 
 private class FrameView(context:Context):View(context){
-    var scaleMode=0
+    var scaleMode=DisplayProfile.DEFAULT_SCALE
     var effect=0
     var smooth=false
     private val lines=Paint().apply{color=0x38000000}

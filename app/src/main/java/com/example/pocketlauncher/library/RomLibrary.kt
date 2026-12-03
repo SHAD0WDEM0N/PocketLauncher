@@ -185,6 +185,26 @@ class RomLibrary(private val context:Context) {
         report("Libretro: "+chosen)
         return game.copy(artPath=file.absolutePath)
     }
+    suspend fun twilightArtwork(system:String,game:SampleGame,client:TwilightClient,report:(String)->Unit):SampleGame{
+        if(game.artPath.isNotBlank()&&File(game.artPath).isFile)return game
+        val file=File(artwork,game.sha1+"_twilight.png")
+        if(file.isFile){report("Twilight cached");return game.copy(artPath=file.absolutePath)}
+        val match=client.identify(system,game)
+        if(match==null){report("Twilight: no compatible identity");return game}
+        // Reuse a recovered canonical name to try the original-resolution Libretro image first.
+        if(match.canonical.isNotBlank()){
+            val recovered=libretroArtwork(system,game.copy(canonicalName=match.canonical),false,report)
+            if(recovered.artPath.isNotBlank()){report("Twilight identity / Libretro original");return game.copy(artPath=recovered.artPath)}
+        }
+        val bytes=client.artwork(match)
+        if(bytes==null){report("Twilight: identified but no cover available");return game}
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        if(bounds.outWidth !in 1..256||bounds.outHeight !in 1..192){report("Twilight: invalid image");return game}
+        atomicWrite(AtomicFile(file),bytes)
+        report("Twilight cover • "+match.method)
+        return game.copy(artPath=file.absolutePath)
+    }
     suspend fun applyTgdb(game:SampleGame,match:TgdbGame,client:TgdbClient,report:(String)->Unit):SampleGame {
         var path=game.artPath.takeIf{game.tgdbId==match.id || game.tgdbId==0}.orEmpty()
         if(match.cover.isNotBlank()){

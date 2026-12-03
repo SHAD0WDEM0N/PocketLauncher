@@ -40,7 +40,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
     fun menu(){
         val configured=keys.get().isNotBlank()
         val actions=arrayOf("Enter / replace TheGamesDB API key", "Test API connection",
-            "Scrape library (missing covers / matches)", "Manually match selected game", "View last scraper report", "Remove saved API key", "Libretro: fill missing covers (free)", "Libretro: replace covers (free)")
+            "Scrape library (missing covers / matches)", "Manually match selected game", "View last scraper report", "Remove saved API key", "Libretro: fill missing covers (free)", "Libretro: replace covers (free)", "TwilightBoxart: fill missing covers (free)")
         AlertDialog.Builder(activity).setTitle(if(configured)"Scraper • TheGamesDB configured" else "Scraper • API key needed")
             .setItems(actions){_,i->when(i){
                 0->input("TheGamesDB API key","Paste key from api.thegamesdb.net", "",true){key->
@@ -51,6 +51,9 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                 2->scrape()
                 3->manual()
                 4->message("Scraper report",prefs.getString("report","No scrape attempted yet.")!!)
+                8->AlertDialog.Builder(activity).setTitle("TwilightBoxart")
+                    .setMessage("Find missing covers using game filenames and existing CRC32/SHA1 fingerprints. No ROM data or local paths are uploaded. Existing artwork and metadata are kept.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Scan"){_,_->libretro(false,true)}.show()
                 6->libretro(false)
                 7->AlertDialog.Builder(activity).setTitle("Replace covers with Libretro?")
                     .setMessage("Only successful replacements change the existing cover. Metadata is retained.")
@@ -59,30 +62,32 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                     .setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->keys.set("");message("API key","Removed.")}.show()
             }}.setNegativeButton("Back",null).show()
     }
-    fun libretro(replace:Boolean){
+    fun libretro(replace:Boolean,twilight:Boolean=false){
         if(vm.uiState.value.scanning)return
         val uri=root()?:run{message("Libretro","Import ROMs first.");return}
         val original=vm.uiState.value.systems
         val count=original.sumOf{it.games.size}
         if(count==0){message("Libretro","No games imported.");return}
-        vm.libraryProgress("Looking up Libretro artwork…")
+        val provider=if(twilight)"TwilightBoxart" else "Libretro"
+        vm.libraryProgress("Looking up "+provider+" artwork…")
         activity.lifecycleScope.launch{
             val logs=mutableListOf<String>()
             try{
                 val systems=withContext(Dispatchers.IO){
                     var done=0
+                    val twilightClient=TwilightClient()
                     original.map{sys->sys.copy(games=sys.games.map{game->
-                        done++;vm.libraryProgress("Libretro "+done+"/"+count+" • "+game.title)
-                        try{library.libretroArtwork(sys.shortName,game,replace){logs.add(game.title+": "+it)}}
-                        catch(e:IOException){logs.add(game.title+": Artwork request failed");game}
+                        done++;vm.libraryProgress(provider+" "+done+"/"+count+" • "+game.title)
+                        try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(game.title+": "+it)}}
+                        catch(e:IOException){logs.add(game.title+": "+safeError(e));game}
                     })}.also{library.save(LibrarySnapshot(uri.toString(),it))}
                 }
                 val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
-                val summary="$covers/$count covers • Libretro"
+                val summary="$covers/$count covers • $provider"
                 val full=summary+"\n\n"+logs.joinToString("\n")
-                report(full);vm.updateScrapedSystems(systems,summary);message("Libretro artwork",full)
+                report(full);vm.updateScrapedSystems(systems,summary);message(provider+" artwork",full)
             }catch(e:CancellationException){throw e}catch(e:Exception){
-                val error=safeError(e);report(error);vm.libraryProgress(error,false);message("Libretro failed",error)
+                val error=safeError(e);report(error);vm.libraryProgress(error,false);message(provider+" failed",error)
             }
         }
     }

@@ -146,7 +146,7 @@ class MainActivity : ComponentActivity() {
                         if(action==LibraryAction.CORE_DIAGNOSTIC){
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
-                                startActivity(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title))
+                                startActivity(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
                             }
                         }
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}
