@@ -149,6 +149,7 @@ class MainActivity : ComponentActivity() {
                                 startActivity(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
                             }
                         }
+                        else if(action==LibraryAction.HOTKEYS){com.example.pocketlauncher.engine.HotkeyDialogs(this@MainActivity).show()}
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}
                         else if(action==LibraryAction.MANUAL){scraper.manual()}
                         else if(action==LibraryAction.PICK || libraryRoot==null) {

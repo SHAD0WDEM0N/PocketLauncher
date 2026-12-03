@@ -132,10 +132,10 @@ fun CollectionScreen(state: PocketUiState) {
                         Spacer(Modifier.height((5 * unit).dp))
                         settingsItems.forEachIndexed { i, label ->
                             val selected = state.settingsIndex == i
-                            Text(label, modifier = Modifier.fillMaxWidth(.65f).padding(vertical = 3.dp)
+                            Text(label, modifier = Modifier.fillMaxWidth(.65f).padding(vertical = 2.dp)
                                 .background(if (selected) Mint.copy(alpha = .15f) else Color(0xFF202827), RoundedCornerShape(8.dp))
-                                .border(1.dp, if (selected) Mint else Color.Transparent, RoundedCornerShape(8.dp)).padding((6 * unit).dp),
-                                color = if (selected) Mint else Paper, fontSize = (15 * unit).sp)
+                                .border(1.dp, if (selected) Mint else Color.Transparent, RoundedCornerShape(8.dp)).padding((4 * unit).dp),
+                                color = if (selected) Mint else Paper, fontSize = (14 * unit).sp)
                         }
                         Spacer(Modifier.height((10 * unit).dp))
                         Text(if (state.engineReady) "LIBRETRO HOST READY • mGBA" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
@@ -184,7 +184,7 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v0.12.1", color = Mint, fontSize = (10 * unit).sp)
+                else Text("v0.12.2", color = Mint, fontSize = (10 * unit).sp)
             }
         }
     }

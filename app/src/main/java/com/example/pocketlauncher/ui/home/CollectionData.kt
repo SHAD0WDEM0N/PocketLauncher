@@ -14,4 +14,4 @@ val emptySystems = listOf(
     SampleSystem("Game Boy Color", "GBC", emptyList()),
     SampleSystem("Game Boy Advance", "GBA", emptyList())
 )
-val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Return")
+val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Hotkeys", "Return")

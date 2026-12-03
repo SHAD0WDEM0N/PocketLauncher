@@ -68,7 +68,45 @@ class CoreDiagnosticActivity:Activity(){
     private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
     private var running=false
     private var backgrounded=false
-    private var shortcut=false
+    private val hotkeys=HotkeyTracker()
+    private val hotkeyPrefs by lazy{HotkeyPreferences(this,platform)}
+    private val hotkeyBindings by lazy{hotkeyPrefs.bindings()}
+    private val hotkeyDelay by lazy{hotkeyPrefs.delay()}
+    private val hotkeyHandler=android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var suppressMask=0
+    private val fastForward=AtomicBoolean(false)
+    private val hotkeyTick=object:Runnable{
+        override fun run(){
+            if(stopped.get()||isDestroyed)return
+            val hit=hotkeys.update(android.os.SystemClock.uptimeMillis(),hotkeyBindings,hotkeyDelay,!isMenuOpen()&&!stateBusy)
+            suppressMask=hotkeys.suppression()
+            if(hit!=null)fireHotkey(hit.action)
+            if(hotkeys.held())hotkeyHandler.postDelayed(this,20)
+        }
+    }
+    private fun evaluateHotkeys(){
+        hotkeyHandler.removeCallbacks(hotkeyTick)
+        hotkeyTick.run()
+    }
+    private fun resetHotkeys(){
+        hotkeyHandler.removeCallbacks(hotkeyTick);hotkeys.clear();suppressMask=0
+    }
+    private fun fireHotkey(action:HotkeyAction){
+        when(action){
+            HotkeyAction.MENU->openMenu()
+            HotkeyAction.SAVE->enqueue("save")
+            HotkeyAction.LOAD->enqueue("load")
+            HotkeyAction.FAST->{
+                fastForward.set(!fastForward.get())
+                Toast.makeText(this,if(fastForward.get())"Fast forward 2× (muted)" else "Normal speed",Toast.LENGTH_SHORT).show()
+            }
+            HotkeyAction.EXIT->{
+                // Confirm exit using the existing pause menu instead of losing progress accidentally.
+                openMenu();go("exit")
+            }
+            HotkeyAction.FPS->{showStats=!showStats;statsView.visibility=if(showStats)View.VISIBLE else View.GONE}
+        }
+    }
     private var showStats=false
     private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
     private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
@@ -125,8 +163,8 @@ class CoreDiagnosticActivity:Activity(){
     private fun isMenuOpen()=::drawer.isInitialized&&drawer.visibility==View.VISIBLE
     private fun openMenu(){
         if(stopped.get()||isMenuOpen())return
-        paused.set(true);input.clear();menuAxis=0
-        page="main";selected=0;stateBusy=false
+        paused.set(true);input.clear();menuAxis=0;hotkeys.cancelCandidate()
+        page="main";selected=0
         scrim.visibility=View.VISIBLE;drawer.visibility=View.VISIBLE
         drawer.translationX=-drawer.layoutParams.width.toFloat()
         drawer.animate().translationX(0f).setDuration(180).start()
@@ -135,13 +173,13 @@ class CoreDiagnosticActivity:Activity(){
     private fun closeMenu(){
         if(stateBusy)return
         drawer.visibility=View.GONE;scrim.visibility=View.GONE
-        input.clear();menuAxis=0;if(!stopped.get())paused.set(false)
+        input.clear();menuAxis=0;hotkeys.cancelCandidate();if(!stopped.get())paused.set(false)
         immersive();video.requestFocus()
     }
     private fun go(target:String){page=target;selected=0;rebuildMenu()}
     private fun enqueue(action:String){
-        if(stateBusy||stateStore==null){menuNote.text="Game not ready";return}
-        if(command.compareAndSet(null,action to slot)){stateBusy=true;menuNote.text="Working…"}
+        if(stateBusy||stateStore==null){if(isMenuOpen())menuNote.text="Game not ready" else Toast.makeText(this,"Game not ready",Toast.LENGTH_SHORT).show();return}
+        if(command.compareAndSet(null,action to slot)){stateBusy=true;if(isMenuOpen())menuNote.text="Working…"}
     }
     private fun rebuildMenu(){
         val displayNames=listOf("Fullscreen stretch","Original aspect","Crop to fill","Integer scale")
@@ -153,6 +191,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Load from slot" to {enqueue("load")},
                 "Delete slot" to {go("delete")},
                 "Back" to {go("main")})
+            "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {stopped.set(true);if(!running)finish()})
             "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
             "display"->listOf(
                 "Aspect: "+displayNames[video.scaleMode] to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
@@ -173,7 +212,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Display & graphics" to {go("display")},"Audio" to {go("audio")},
                 "Exit to collection" to {stopped.set(true);if(!running)finish()})
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"audio"->"AUDIO";"delete"->"DELETE STATE";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"audio"->"AUDIO";"delete"->"DELETE STATE";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -186,7 +225,7 @@ class CoreDiagnosticActivity:Activity(){
             menuList.addView(row)
         }
         menuScroll.post{menuList.getChildAt(selected)?.let{menuScroll.smoothScrollTo(0,it.top)}}
-        menuNote.text="A Select  •  B Back  •  L3 Resume"
+        menuNote.text="A Select  •  B Back"
     }
     private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
     private fun menuBack(){if(stateBusy)return;if(page=="main")closeMenu() else go(if(page=="delete")"states" else "main")}
@@ -251,6 +290,7 @@ class CoreDiagnosticActivity:Activity(){
             var lastSave=System.nanoTime()
             var lastReport=lastSave
             var reportFrames=0L
+            var previousFast=false
             while(!stopped.get()){
                 command.getAndSet(null)?.let{(action,index)->
                     val message=try{
@@ -259,7 +299,7 @@ class CoreDiagnosticActivity:Activity(){
                         if(action=="load"){pending=ShortArray(0);pendingOffset=0;primed=0;if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}}
                         "Slot $index • "+when(action){"save"->"Saved";"load"->"Loaded";else->"Deleted"}
                     }catch(e:Exception){e.message?:"State operation failed"}
-                    runOnUiThread{stateBusy=false;if(isMenuOpen()){if(page=="delete")page="states";rebuildMenu();menuNote.text=message}}
+                    runOnUiThread{stateBusy=false;if(isMenuOpen()){if(page=="delete")page="states";rebuildMenu();menuNote.text=message} else if(!isFinishing&&!isDestroyed)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}
                 }
                 if(paused.get()){
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
@@ -267,14 +307,19 @@ class CoreDiagnosticActivity:Activity(){
                     deadline=System.nanoTime()
                     LockSupport.parkNanos(15_000_000);continue
                 }
-                val mask=input.mask()
+                val fast=fastForward.get()
+                if(fast!=previousFast){
+                    if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
+                    pending=ShortArray(0);pendingOffset=0;primed=0;deadline=System.nanoTime();previousFast=fast
+                }
+                val mask=input.mask() and suppressMask.inv()
                 val frame=PocketEngine.nativeStep(mask)?:break
                 frames++
                 if(frame.size>2)video.offer(frame)
                 val samples=PocketEngine.nativeAudio()
                 if(samples.isNotEmpty()){
                     for(s in samples)peak=maxOf(peak,kotlin.math.abs(s.toInt()))
-                    if(track!=null){
+                    if(track!=null&&!fast){
                         val fresh=resampler.process(samples)
                         val retained=pending.size-pendingOffset
                         if(retained+fresh.size>rate/2){dropped+=retained/2;pending=fresh}
@@ -282,7 +327,7 @@ class CoreDiagnosticActivity:Activity(){
                         pendingOffset=0
                     }
                 }
-                track?.let{t->
+                if(!fast)track?.let{t->
                     t.setVolume(if(focusGranted.get())volume.get()/100f else 0f)
                     if(pendingOffset<pending.size){
                         val n=t.write(pending,pendingOffset,pending.size-pendingOffset,AudioTrack.WRITE_NON_BLOCKING)
@@ -304,7 +349,7 @@ class CoreDiagnosticActivity:Activity(){
                     runOnUiThread{if(!isDestroyed)statsView.text=report}
                     peak=0;reportFrames=frames;lastReport=now
                 }
-                deadline+=period
+                deadline+=if(fast)period/2 else period
                 val remaining=deadline-System.nanoTime()
                 if(remaining>0)LockSupport.parkNanos(remaining)
                 else if(remaining < -period*3)deadline=System.nanoTime()
@@ -325,17 +370,29 @@ class CoreDiagnosticActivity:Activity(){
             }
         }
     }
+    private fun padBit(event:KeyEvent):Int=when(event.keyCode){
+        KeyEvent.KEYCODE_BUTTON_THUMBL->1 shl 14
+        KeyEvent.KEYCODE_BUTTON_THUMBR->1 shl 15
+        else->PocketInputMapper.map(event)?.let{RetroInput.bit(it)}?:0
+    }
     override fun dispatchKeyEvent(event:KeyEvent):Boolean{
-        // GB/GBC/GBA do not use stick clicks. Consume both edges to avoid leaking events.
-        if(event.keyCode==KeyEvent.KEYCODE_BUTTON_THUMBL){
-            if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0){
-                if(isMenuOpen())closeMenu() else openMenu()
+        val code=event.keyCode
+        val bit=padBit(event)
+        val down=event.action==KeyEvent.ACTION_DOWN
+        val up=event.action==KeyEvent.ACTION_UP
+        val wasOpen=isMenuOpen()
+        val previouslySuppressed=suppressMask
+        // Record physical releases even while the drawer is visible.
+        if(bit!=0&&(down||up)){
+            hotkeys.key(event.deviceId,code,bit,down)
+            if(!wasOpen){
+                if(up||event.repeatCount==0)input.key(event.deviceId,code,bit,down)
             }
-            return true
+            evaluateHotkeys()
         }
-        if(isMenuOpen()){
-            if(event.action==KeyEvent.ACTION_DOWN){
-                when(event.keyCode){
+        if(wasOpen||isMenuOpen()){
+            if(down && bit and (previouslySuppressed or suppressMask)==0){
+                when(code){
                     KeyEvent.KEYCODE_DPAD_UP->menuMove(-1)
                     KeyEvent.KEYCODE_DPAD_DOWN->menuMove(1)
                     KeyEvent.KEYCODE_BUTTON_A,KeyEvent.KEYCODE_DPAD_CENTER,KeyEvent.KEYCODE_ENTER->if(event.repeatCount==0)menuSelect()
@@ -345,48 +402,34 @@ class CoreDiagnosticActivity:Activity(){
             }
             return true
         }
-        if(event.keyCode==KeyEvent.KEYCODE_BACK||event.keyCode==KeyEvent.KEYCODE_MENU){
-            if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0)openMenu()
+        if(code==KeyEvent.KEYCODE_BACK||code==KeyEvent.KEYCODE_MENU){
+            if(down&&event.repeatCount==0)openMenu()
             return true
         }
-        val b=when(event.keyCode){
-            KeyEvent.KEYCODE_DPAD_UP->PocketButton.UP;KeyEvent.KEYCODE_DPAD_DOWN->PocketButton.DOWN
-            KeyEvent.KEYCODE_DPAD_LEFT->PocketButton.LEFT;KeyEvent.KEYCODE_DPAD_RIGHT->PocketButton.RIGHT
-            else->PocketInputMapper.map(event)
-        }?:return super.dispatchKeyEvent(event)
-        if(b==PocketButton.MENU){if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0)openMenu();return true}
-        if(event.action==KeyEvent.ACTION_DOWN||event.action==KeyEvent.ACTION_UP){
-            input.key(event.deviceId,event.keyCode,RetroInput.bit(b),event.action==KeyEvent.ACTION_DOWN)
-            val combo=RetroInput.bit(PocketButton.START) or RetroInput.bit(PocketButton.L1) or RetroInput.bit(PocketButton.R1)
-            val pressed=input.mask() and combo==combo
-            if(pressed&&!shortcut)openMenu()
-            shortcut=pressed
-        }
-        return true
+        return if(bit!=0)true else super.dispatchKeyEvent(event)
     }
     override fun dispatchGenericMotionEvent(event:MotionEvent):Boolean{
-        if(isMenuOpen()){
-            if(event.action==MotionEvent.ACTION_MOVE){
-                val hat=event.getAxisValue(MotionEvent.AXIS_HAT_Y)
-                val y=if(kotlin.math.abs(hat)>.5f)hat else event.getAxisValue(MotionEvent.AXIS_Y)
+        if(event.action==MotionEvent.ACTION_MOVE&&(event.isFromSource(InputDevice.SOURCE_JOYSTICK)||event.isFromSource(InputDevice.SOURCE_GAMEPAD)||event.isFromSource(InputDevice.SOURCE_DPAD))){
+            val hat=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_HAT_X),event.getAxisValue(MotionEvent.AXIS_HAT_Y))
+            val stick=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_X),event.getAxisValue(MotionEvent.AXIS_Y))
+            val wasOpen=isMenuOpen()
+            hotkeys.hat(event.deviceId,hat)
+            if(!wasOpen)input.axes(event.deviceId,hat,stick)
+            evaluateHotkeys()
+            if(wasOpen&&isMenuOpen()){
+                val y=if(kotlin.math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y))>.5f)event.getAxisValue(MotionEvent.AXIS_HAT_Y) else event.getAxisValue(MotionEvent.AXIS_Y)
                 val direction=if(y<-.55f)-1 else if(y>.55f)1 else 0
-                if(direction!=0&&direction!=menuAxis)menuMove(direction)
+                if(direction!=0&&direction!=menuAxis&&suppressMask and (16 or 32)==0)menuMove(direction)
                 menuAxis=direction
             }
             return true
         }
-        if(event.action==MotionEvent.ACTION_MOVE&&(event.isFromSource(InputDevice.SOURCE_JOYSTICK)||event.isFromSource(InputDevice.SOURCE_GAMEPAD)||event.isFromSource(InputDevice.SOURCE_DPAD))){
-            val hat=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_HAT_X),event.getAxisValue(MotionEvent.AXIS_HAT_Y))
-            val stick=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_X),event.getAxisValue(MotionEvent.AXIS_Y))
-            input.axes(event.deviceId,hat,stick)
-            return true
-        }
         return super.dispatchGenericMotionEvent(event)
     }
-    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus){input.clear();shortcut=false}else{immersive();video.requestFocus()}}
-    override fun onPause(){backgrounded=true;stopped.set(true);input.clear();super.onPause()}
+    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus){input.clear();resetHotkeys()}else{immersive();video.requestFocus()}}
+    override fun onPause(){backgrounded=true;stopped.set(true);input.clear();resetHotkeys();super.onPause()}
     override fun onResume(){super.onResume();if(backgrounded&&!running)finish()}
-    override fun onDestroy(){stopped.set(true);super.onDestroy()}
+    override fun onDestroy(){stopped.set(true);resetHotkeys();super.onDestroy()}
 }
 
 private class FrameView(context:Context):View(context){
