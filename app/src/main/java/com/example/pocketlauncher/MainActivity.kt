@@ -48,6 +48,35 @@ class MainActivity : ComponentActivity() {
     private var resetOnResume=false
     private var gameRunning=false
     private val updater by lazy{com.example.pocketlauncher.update.UpdateManager(this)}
+    private var transferBusy=false
+    private fun transferMessage(message:String){
+        if(!isFinishing&&!isDestroyed)android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog)
+            .setTitle("Game save backup").setMessage(message).setPositiveButton("OK",null).show()
+    }
+    private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->
+        if(uri!=null){
+            transferBusy=true
+            lifecycleScope.launch{
+                try{val count=withContext(Dispatchers.IO){com.example.pocketlauncher.update.SaveTransfer.export(this@MainActivity,uri)}
+                    transferMessage("Exported "+count+" save/state files. Keep this ZIP somewhere safe.")
+                }catch(e:CancellationException){throw e}catch(e:Exception){transferMessage("Export failed: "+e.message)}
+                finally{transferBusy=false}
+            }
+        }
+    }
+    private val importPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        if(uri!=null){
+            transferBusy=true
+            lifecycleScope.launch{
+                try{val counts=withContext(Dispatchers.IO){com.example.pocketlauncher.update.SaveTransfer.importBackup(this@MainActivity,uri)}
+                    transferMessage("Imported "+counts.first+" files; "+counts.second+" existing files kept.")
+                }catch(e:CancellationException){throw e}catch(e:Exception){transferMessage("Import stopped: "+e.message+"; previously imported files were kept.")}
+                finally{transferBusy=false}
+            }
+        }
+    }
+    fun exportGameSaves(){if(!transferBusy&&!gameRunning)exportPicker.launch("PocketLauncher-saves.zip")}
+    fun importGameSaves(){if(!transferBusy&&!gameRunning)importPicker.launch(arrayOf("application/zip","application/octet-stream"))}
     private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){gameRunning=false;resetOnResume=false}
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         pickingFolder=false
@@ -149,13 +178,14 @@ class MainActivity : ComponentActivity() {
             launch {
                 viewModel.actions.collect { action ->
                     if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE))) {
-                        if(action==LibraryAction.CORE_DIAGNOSTIC){
+                        if(action==LibraryAction.CORE_DIAGNOSTIC&&!transferBusy){
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
                                 gameRunning=true
                                 gameLauncher.launch(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
                             }
                         }
+                        else if(action==LibraryAction.CORE_DIAGNOSTIC){transferMessage("Wait for save transfer to finish before playing.")}
                         else if(action==LibraryAction.UPDATE){updater.show()}
                         else if(action==LibraryAction.HOTKEYS){com.example.pocketlauncher.engine.HotkeyDialogs(this@MainActivity).show()}
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}
