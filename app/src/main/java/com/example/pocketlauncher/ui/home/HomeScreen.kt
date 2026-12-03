@@ -9,6 +9,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -137,7 +139,9 @@ fun CollectionScreen(state: PocketUiState) {
                         Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
                         settingsItems.forEachIndexed { i, label ->
                             val selected = state.settingsIndex == i
-                            Text(label, modifier = Modifier.fillMaxWidth(.65f).padding(vertical = 2.dp)
+                            val requester=remember{BringIntoViewRequester()}
+                            LaunchedEffect(selected){if(selected)requester.bringIntoView()}
+                            Text(label, modifier = Modifier.bringIntoViewRequester(requester).fillMaxWidth(.65f).padding(vertical = 2.dp)
                                 .background(if (selected) Mint.copy(alpha = .15f) else Color(0xFF202827), RoundedCornerShape(8.dp))
                                 .border(1.dp, if (selected) Mint else Color.Transparent, RoundedCornerShape(8.dp)).padding((4 * unit).dp),
                                 color = if (selected) Mint else Paper, fontSize = (14 * unit).sp)
@@ -239,18 +243,21 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
             drawRect(Brush.radialGradient(listOf(Mint.copy(alpha = .10f), Color.Transparent),
                 center = Offset(size.width / 2, size.height * .55f), radius = size.width * .36f))
         }
-        key(system.shortName) {
+        key(system.shortName,system.games.size) {
             val count=system.games.size
             if(count>0){
                 // One shared continuous position: all visible cases move in lockstep.
                 val origin=remember{selected}
                 val position=remember{Animatable(0f)}
-                LaunchedEffect(selected){position.animateTo((selected-origin).toFloat(),tween(240,easing=FastOutSlowInEasing))}
+                LaunchedEffect(selected){
+                    val target=(selected-origin).toFloat()
+                    if(abs(target-position.value)>5f)position.snapTo(target) else position.animateTo(target,tween(240,easing=FastOutSlowInEasing))
+                }
                 val center=position.value
                 val base=kotlin.math.floor(center).toInt()
                 // Buffered off-screen slots prevent the incoming rightmost case popping into view.
-                val left=if(count>8)4 else (count-1)/2
-                val right=if(count>8)4 else count-1-left
+                val left=if(count>=3)4 else 0
+                val right=if(count>=3)4 else count-1
                 val visible=(base-left..base+right).map{absolute->absolute to Math.floorMod(origin+absolute,count.toLong()).toInt()}
                 visible.forEach{(absolute,index)->
                     val entry=system.games[index]
@@ -258,7 +265,8 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
                         val offset=absolute-center
                         val distance=abs(offset)
                         val scale=when{distance<=1f->1f-.19f*distance;else->(.81f-.09f*(distance-1f)).coerceAtLeast(.65f)}
-                        val opacity=when{distance<=1f->1f-.22f*distance;distance<=2f->.78f;else->(.78f*(3.5f-distance)/1.5f).coerceIn(0f,.78f)}
+                        val edge=if(count>=3)minOf(3.5f,count/2f) else 3.5f
+                        val opacity=when{distance<=1f->1f-.22f*distance;distance>=edge->0f;else->.78f*((edge-distance)/(edge-1f)).coerceIn(0f,1f)}
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom=shelfBottom)
                             .size(cardWidth,cardHeight).zIndex(10f-distance)
                             .graphicsLayer{

@@ -1,0 +1,92 @@
+name: PocketLauncher signed release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the signed APK to GitHub Releases (only after device testing)
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: pocketlauncher-signed-release
+  cancel-in-progress: false
+jobs:
+  signed:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require permanent signing credentials
+        env:
+          KEYSTORE: ${{ secrets.POCKETLAUNCHER_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" && test -n "$PASSWORD" || { echo "::error::Configure the permanent signing secrets using docs/SIGNING.md"; exit 1; }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build pinned mGBA
+        run: bash scripts/build_mgba_android.sh
+      - name: Compile and test
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
+      - name: Sign with permanent release key
+        env:
+          KEYSTORE: ${{ secrets.POCKETLAUNCHER_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEY="$RUNNER_TEMP/pocketlauncher-signing.p12"
+          trap 'rm -f "$KEY"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$KEY"
+          mkdir -p dist
+          TOOL="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOL/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOL/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias pocketlauncher --ks-pass env:PASSWORD --key-pass env:PASSWORD --out dist/PocketLauncher-ARM64.apk "$RUNNER_TEMP/aligned.apk"
+          "$TOOL/apksigner" verify --verbose --print-certs dist/PocketLauncher-ARM64.apk
+          "$TOOL/zipalign" -c -P 16 4 dist/PocketLauncher-ARM64.apk
+          "$TOOL/aapt" dump badging dist/PocketLauncher-ARM64.apk > dist/package.txt
+          python3 - <<'PY'
+          import pathlib, re, zipfile
+          apk = pathlib.Path("dist/PocketLauncher-ARM64.apk")
+          badging = pathlib.Path("dist/package.txt").read_text()
+          assert "name='com.example.pocketlauncher'" in badging, badging
+          version = re.search(r"versionName='([0-9]+\.[0-9]+\.[0-9]+)'", badging)
+          assert version, badging
+          pathlib.Path("dist/version.txt").write_text("v"+version.group(1)+"\n")
+          with zipfile.ZipFile(apk) as z:
+              libs = [p for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")]
+              assert libs and all(p.startswith("lib/arm64-v8a/") for p in libs), libs
+              assert "lib/arm64-v8a/libpocket-engine.so" in libs
+              assert "lib/arm64-v8a/libmgba_libretro.so" in libs
+          PY
+          (cd dist && sha256sum PocketLauncher-ARM64.apk > PocketLauncher-ARM64.apk.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketLauncher-SIGNED-ARM64
+          path: |
+            dist/PocketLauncher-ARM64.apk
+            dist/PocketLauncher-ARM64.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+      - name: Publish stable GitHub release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$(cat dist/version.txt)"
+          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
+          gh release edit "$TAG" --draft=false --latest

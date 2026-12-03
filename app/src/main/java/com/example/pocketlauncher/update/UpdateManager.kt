@@ -113,7 +113,7 @@ class UpdateManager(private val activity:MainActivity){
         }
     }
     private suspend fun downloadFile(release:Release,progress:(Int)->Unit){
-        val tmp=File(folder,"download.part")
+        val tmp=File(folder,"download.tmp.apk")
         var next=release.url
         try{
             repeat(6){

@@ -114,7 +114,7 @@ class MainViewModel : ViewModel() {
 
     private fun moveGame(s: PocketUiState, delta: Int): PocketUiState {
         val count=s.systems[s.systemIndex].games.size
-        if(count==0)return s
+        if(count<=1)return s
         val index = Math.floorMod(s.menuIndex + delta, count)
         return s.copy(menuIndex = index, carouselPosition=s.carouselPosition+delta, rememberedGames = s.rememberedGames.mapIndexed { i, old -> if (i == s.systemIndex) index else old })
     }
