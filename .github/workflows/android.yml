@@ -48,17 +48,18 @@ jobs:
               assert "assets/licenses/snes9x-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/genesis-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/pcsx-GPL-2.0.txt" in apk.namelist()
+              assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
               print("ARM64 host and all five cores verification PASS")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.6-DEV-ARM64
+          name: PocketLauncher-Phase2.7-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.6-core-sources
+          name: PocketLauncher-Phase2.7-core-sources
           path: |
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh

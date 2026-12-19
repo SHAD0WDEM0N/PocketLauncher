@@ -16,7 +16,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,11 +24,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.text.font.FontFamily
+import com.example.pocketlauncher.R
+import com.example.pocketlauncher.theme.PixelFontFamily
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalContext
@@ -47,10 +54,35 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Ink = Color(0xFF111619)
-private val Mint = Color(0xFFB3D8C8)
-private val Muted = Color(0xFFA8B5B4)
-private val Paper = Color(0xFFF3F3EB)
+private val Ink=Color(0xFF10191C)
+private val Panel=Color(0xFF1C2C30)
+private val SelectedPanel=Color(0xFF2B403F)
+private val Mint=Color(0xFFB9E2BA)
+private val Muted=Color(0xFFA6BDB7)
+private val Paper=Color(0xFFE8E8D5)
+private val Rail=Color(0xFF405C59)
+
+/** Crisp square rails and pixel-corner highlights on the selection surface. */
+private fun Modifier.pixelPanel(focused:Boolean=false)=drawBehind{
+    val dot=(size.minDimension*.015f).coerceIn(1f,3f)
+    drawRect(if(focused)SelectedPanel else Panel)
+    val line=if(focused)Mint else Rail
+    drawRect(line,Offset(0f,0f),Size(size.width,dot))
+    drawRect(line,Offset(0f,size.height-dot),Size(size.width,dot))
+    drawRect(line,Offset(0f,dot),Size(dot,size.height-dot*2))
+    drawRect(line,Offset(size.width-dot,dot),Size(dot,size.height-dot*2))
+    if(focused){
+        val arm=dot*4
+        drawRect(Mint,Offset(0f,0f),Size(arm,dot*2))
+        drawRect(Mint,Offset(size.width-arm,0f),Size(arm,dot*2))
+        drawRect(Mint,Offset(0f,size.height-dot*2),Size(arm,dot*2))
+        drawRect(Mint,Offset(size.width-arm,size.height-dot*2),Size(arm,dot*2))
+        drawRect(Mint,Offset(0f,0f),Size(dot*2,arm))
+        drawRect(Mint,Offset(size.width-dot*2,0f),Size(dot*2,arm))
+        drawRect(Mint,Offset(0f,size.height-arm),Size(dot*2,arm))
+        drawRect(Mint,Offset(size.width-dot*2,size.height-arm),Size(dot*2,arm))
+    }
+}
 
 @Composable
 fun CollectionScreen(state: PocketUiState) {
@@ -68,25 +100,40 @@ fun CollectionScreen(state: PocketUiState) {
     }
     val system = state.systems[state.systemIndex]
     val game = system.games.getOrNull(state.menuIndex)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF293332), Ink)))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1C3032), Ink)))) {
         val unit = (maxHeight.value / 360f).coerceIn(0.65f, 2f)
-        val edge = (22 * unit).dp
+        val edge=(19*unit).dp
+        // Fine restrained scanline texture; no shader/filter is applied to covers or text.
+        Canvas(Modifier.fillMaxSize()){
+            val step=(8*unit).dp.toPx().coerceAtLeast(4f)
+            var y=0f
+            while(y<size.height){drawRect(Color.Black.copy(alpha=.075f),Offset(0f,y),Size(size.width,1f));y+=step}
+        }
         Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = (10 * unit).dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("POCKET COLLECTION", color = Paper, fontSize = (14 * unit).sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Canvas(Modifier.size((18*unit).dp)){
+                    val dot=size.width/5
+                    drawRect(Mint,Offset(dot,0f),Size(dot*3,dot))
+                    drawRect(Mint,Offset(0f,dot),Size(dot*5,dot*3))
+                    drawRect(Mint,Offset(dot,dot*4),Size(dot*3,dot))
+                    drawRect(Ink,Offset(dot,dot*2),Size(dot,dot))
+                    drawRect(Ink,Offset(dot*3,dot*2),Size(dot,dot))
+                }
+                Spacer(Modifier.width((7*unit).dp))
+                Text("POCKETLAUNCHER",color=Paper,fontSize=(14*unit).sp,fontFamily=PixelFontFamily,maxLines=1)
                 Spacer(Modifier.weight(1f))
-                Text(status, color = Muted, fontSize = (10 * unit).sp)
+                Text(status,color=Muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace,maxLines=1)
             }
             Spacer(Modifier.height((8 * unit).dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Rail))
             when (state.screen) {
                 Screen.HOME -> {
                     Row(Modifier.fillMaxWidth().padding(top = (8 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("L1", color = Muted, fontSize = (11 * unit).sp)
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(system.name, color = Paper, fontSize = (19 * unit).sp, fontWeight = FontWeight.SemiBold)
-                            Text("${state.systemIndex + 1} / ${state.systems.size}  •  ${system.games.size} GAMES", color = Muted, fontSize = (9 * unit).sp, letterSpacing = .8.sp)
+                            Text(system.name.uppercase(Locale.ROOT),color=Paper,fontSize=(17*unit).sp,fontFamily=PixelFontFamily,maxLines=1)
+                            Text("${state.visibleIndex + 1} / ${state.visibleSystems.size}  •  ${system.games.size} GAMES",color=Muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace)
                         }
                         Spacer(Modifier.weight(1f))
                         Text("R1", color = Muted, fontSize = (11 * unit).sp)
@@ -101,26 +148,46 @@ fun CollectionScreen(state: PocketUiState) {
                     }
                     } else {
                         Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text("No games imported",color=Paper,fontSize=(22*unit).sp,fontWeight=FontWeight.SemiBold)
+                            Text("NO GAMES FOUND",color=Paper,fontSize=(18*unit).sp,fontFamily=PixelFontFamily)
                             Spacer(Modifier.height((9*unit).dp))
                             Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=Mint,fontSize=(14*unit).sp)
-                            Text("Supported ROMs in subfolders are scanned automatically",color=Muted,fontSize=(10*unit).sp)
-                            Text("Online matches can be filled from Scraper settings",color=Muted,fontSize=(10*unit).sp)
+                            Text("Link a dedicated folder in Manage systems.",color=Muted,fontSize=(11*unit).sp)
                         }
                     }
                 }
                 Screen.SYSTEMS -> {
-                    Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Spacer(Modifier.height((10 * unit).dp))
-                        Text("Choose a system", color = Paper, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold)
-                        SystemCarousel(state.systems,state.systemCarouselPosition,state.systemIndex,unit,Modifier.weight(1f).fillMaxWidth())
-                        Text(system.name+"  •  "+(state.systemIndex+1)+"/"+state.systems.size,color=Mint,fontSize=(15*unit).sp,
-                            maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(bottom=(5*unit).dp))
+                    val visible=state.visibleSystems
+                    Column(Modifier.weight(1f).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Spacer(Modifier.height((8*unit).dp))
+                        Text("CHOOSE SYSTEM",color=Paper,fontSize=(19*unit).sp,fontFamily=PixelFontFamily)
+                        if(visible.isEmpty()){
+                            Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                                Canvas(Modifier.size((48*unit).dp)){
+                                    val px=size.width/12
+                                    drawRect(Rail,Offset(px,px*3),Size(px*10,px*7))
+                                    drawRect(Mint,Offset(px,px*2),Size(px*4,px*2))
+                                    drawRect(Mint,Offset(px,px*4),Size(px*10,px*6))
+                                    drawRect(Panel,Offset(px*2,px*5),Size(px*8,px*4))
+                                }
+                                Text(if(state.scanning)"SCANNING LIBRARY" else "NO SYSTEMS FOUND",color=Paper,fontSize=(16*unit).sp,fontFamily=PixelFontFamily,textAlign=TextAlign.Center)
+                                Spacer(Modifier.height((5*unit).dp))
+                                Text(if(state.scanning)"Searching for supported games…" else "Choose a ROM folder or add a system manually.",color=Muted,fontSize=(12*unit).sp,textAlign=TextAlign.Center)
+                            }
+                        }else{
+                            SystemCarousel(visible,state.systemCarouselPosition,state.visibleIndex,unit,Modifier.weight(1f).fillMaxWidth())
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy((4*unit).dp)){
+                                visible.forEachIndexed{i,_->
+                                    Box(Modifier.width((if(i==state.visibleIndex)10*unit else 4*unit).dp).height((4*unit).dp).background(if(i==state.visibleIndex)Mint else Rail))
+                                }
+                            }
+                            Spacer(Modifier.height((4*unit).dp))
+                            Text("${visible.size} SYSTEMS   /   ${visible.sumOf{it.games.size}} GAMES",color=Muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace,modifier=Modifier.padding(bottom=(5*unit).dp))
+                        }
                     }
                 }
                 Screen.SETTINGS -> {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Settings", color = Paper, fontSize = (23 * unit).sp)
+                        Text("SETTINGS",color=Paper,fontSize=(19*unit).sp,fontFamily=PixelFontFamily)
                         Spacer(Modifier.height((5 * unit).dp))
                         Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
                         settingsItems.forEachIndexed { i, label ->
@@ -128,8 +195,7 @@ fun CollectionScreen(state: PocketUiState) {
                             val requester=remember{BringIntoViewRequester()}
                             LaunchedEffect(selected){if(selected)requester.bringIntoView()}
                             Text(label, modifier = Modifier.bringIntoViewRequester(requester).fillMaxWidth(.65f).padding(vertical = 2.dp)
-                                .background(if (selected) Mint.copy(alpha = .15f) else Color(0xFF202827), RoundedCornerShape(8.dp))
-                                .border(1.dp, if (selected) Mint else Color.Transparent, RoundedCornerShape(8.dp)).padding((4 * unit).dp),
+                                .pixelPanel(selected).padding(horizontal=(10*unit).dp,vertical=(5*unit).dp),
                                 color = if (selected) Mint else Paper, fontSize = (14 * unit).sp)
                         }
                         }
@@ -149,11 +215,11 @@ fun CollectionScreen(state: PocketUiState) {
                                 Modifier.fillMaxSize().padding((5 * unit).dp))
                         }
                         Column(Modifier.weight(.85f).padding(start = (12 * unit).dp)) {
-                            Text(system.name.uppercase(), color = Mint, fontSize = (11 * unit).sp)
+                            Text(system.name.uppercase(Locale.ROOT),color=Mint,fontSize=(11*unit).sp,fontFamily=PixelFontFamily)
                             Text(game.title, color = Paper, fontSize = (23 * unit).sp, fontWeight = FontWeight.Bold, maxLines=2)
                             Text(game.subtitle, color = Muted, fontSize = (12 * unit).sp)
                             Spacer(Modifier.height((12 * unit).dp))
-                            Text("COLLECTOR CASE", color=Paper, fontSize=(13*unit).sp, fontWeight=FontWeight.SemiBold)
+                            Text("COLLECTOR CASE",color=Paper,fontSize=(12*unit).sp,fontFamily=PixelFontFamily)
                             Text("Rotate with the D-pad or left stick. Y resets the view.", color=Muted, fontSize=(11*unit).sp)
                             Spacer(Modifier.height((8 * unit).dp))
                             Text(listOf(game.region,game.year,game.developer,game.publisher).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{game.headerTitle.ifBlank{"Local ROM"}},color=Muted,fontSize=(10*unit).sp,maxLines=3,overflow=TextOverflow.Ellipsis)
@@ -166,8 +232,7 @@ fun CollectionScreen(state: PocketUiState) {
             }
             if(state.scanning && state.screen!=Screen.INPUT_TEST){
                 // A compact in-layout panel leaves the selected console/game visible.
-                Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.72f),RoundedCornerShape(9.dp))
-                    .padding(horizontal=(10*unit).dp,vertical=(5*unit).dp)){
+                Column(Modifier.fillMaxWidth().pixelPanel().padding(horizontal=(10*unit).dp,vertical=(5*unit).dp)){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Text(state.scanTitle.ifBlank{state.libraryStatus},color=Paper,fontSize=(11*unit).sp,
                             modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -183,11 +248,11 @@ fun CollectionScreen(state: PocketUiState) {
                     }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=Mint,trackColor=Color(0xFF35443E))
                 }
             }else Text(state.libraryStatus,color=Muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Rail))
             Row(Modifier.fillMaxWidth().padding(top = (7 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                 val hints = when (state.screen) {
                     Screen.HOME -> listOf("↔" to "Browse", "A" to (if(game==null) "Import" else "Inspect"), "B" to "Systems", "L1/R1" to "Switch")
-                    Screen.SYSTEMS -> listOf("↔" to "Browse", "A" to "Open")
+                    Screen.SYSTEMS -> if(state.hasVisibleSystems)listOf("↔" to "Browse","A" to "Open","X" to "Systems") else listOf("A" to "Import","X" to "Add system")
                     Screen.SETTINGS -> listOf("↕" to "Navigate", "A" to "Select", "B" to "Back")
                     Screen.DETAILS -> listOf("A" to "Play", "↔↕" to "Rotate", "X" to "Match", "Y" to "Reset", "B" to "Back")
                     else -> listOf("B" to "Back")
@@ -209,21 +274,29 @@ fun CollectionScreen(state: PocketUiState) {
 private fun Hint(button: String, action: String, unit: Float) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
         Text(button, color = Mint, fontSize = (9 * unit).sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.border(1.dp, Muted.copy(alpha = .65f), RoundedCornerShape(7.dp)).padding(horizontal = (5 * unit).dp, vertical = (2 * unit).dp))
+            modifier = Modifier.background(Panel).border(1.dp,Rail).padding(horizontal = (5 * unit).dp, vertical = (2 * unit).dp))
         Text(action, color = Paper, fontSize = (10 * unit).sp, maxLines = 1)
     }
 }
 
-/** Three full-size cards with a shared animated offset and one recycled slot on either edge. */
+/** Three cards at rest. Single/two-system libraries never render duplicate consoles. */
 @Composable
 private fun SystemCarousel(systems:List<SampleSystem>,selected:Long,selectedIndex:Int,unit:Float,modifier:Modifier){
     if(systems.isEmpty())return
     BoxWithConstraints(modifier.clipToBounds(),contentAlignment=Alignment.Center){
         val density=LocalDensity.current
         val cardWidth=minOf(maxWidth*.29f,(236*unit).dp)
-        val cardHeight=minOf(maxHeight*.96f,(178*unit).dp)
-        val step=with(density){(cardWidth+minOf((14*unit).dp,maxWidth*.026f)).toPx()}
-        key(systems.size){
+        val cardHeight=minOf(maxHeight*.94f,(178*unit).dp)
+        val gap=minOf((14*unit).dp,maxWidth*.026f)
+        val step=with(density){(cardWidth+gap).toPx()}
+        if(systems.size<=2){
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(gap)){
+                systems.forEachIndexed{i,item->
+                    val scale by animateFloatAsState(if(i==selectedIndex)1f else .93f,tween(160),label="small-system-focus")
+                    SystemCard(item,i==selectedIndex,unit,Modifier.size(cardWidth,cardHeight).graphicsLayer{scaleX=scale;scaleY=scale})
+                }
+            }
+        }else key(systems.map{it.shortName}){
             val origin=remember{selected}
             val position=remember{Animatable(0f)}
             LaunchedEffect(selected){
@@ -233,31 +306,32 @@ private fun SystemCarousel(systems:List<SampleSystem>,selected:Long,selectedInde
             }
             val current=position.value
             val base=kotlin.math.floor(current).toInt()
-            for(slot in base-2..base+3){
+            val slots=(base-2..base+3).filter{abs(it-current)<2f}
+                .groupBy{Math.floorMod(origin+it,systems.size.toLong()).toInt()}
+                .mapValues{(_,choices)->choices.minBy{abs(it-current)}}
+            for((index,slot) in slots){
                 val offset=slot-current
                 val distance=abs(offset)
                 val alpha=(2f-distance).coerceIn(0f,1f)
-                if(alpha<=0f)continue
-                val index=Math.floorMod(origin+slot,systems.size.toLong()).toInt()
-                val item=systems[index]
                 key(slot){
-                    val focused=index==selectedIndex
                     val scale=1f-.07f*distance.coerceIn(0f,1f)
-                    Column(Modifier.size(cardWidth,cardHeight).zIndex(10f-distance)
-                        .graphicsLayer{translationX=offset*step;scaleX=scale;scaleY=scale;this.alpha=alpha}
-                        .background(Color(0xFF202827),RoundedCornerShape(12.dp))
-                        .border(if(focused)2.dp else 1.dp,if(focused)Mint else Color.White.copy(alpha=.12f),RoundedCornerShape(12.dp))
-                        .padding((8*unit).dp),
-                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                        ConsoleArt(item.shortName,Modifier.fillMaxWidth().weight(1f))
-                        Spacer(Modifier.height((4*unit).dp))
-                        Text(item.name,color=Paper,fontSize=(13*unit).sp,fontWeight=if(focused)FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
-                        Text("${item.games.size} games",color=Muted,fontSize=(10*unit).sp,maxLines=1)
-                    }
+                    SystemCard(systems[index],index==selectedIndex,unit,Modifier.size(cardWidth,cardHeight).zIndex(10f-distance)
+                        .graphicsLayer{translationX=offset*step;scaleX=scale;scaleY=scale;this.alpha=alpha})
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SystemCard(item:SampleSystem,focused:Boolean,unit:Float,modifier:Modifier){
+    Column(modifier.pixelPanel(focused).padding((8*unit).dp),
+        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+        ConsoleArt(item.shortName,Modifier.fillMaxWidth().weight(1f))
+        Spacer(Modifier.height((4*unit).dp))
+        Text(item.name.uppercase(Locale.ROOT),color=if(focused)Mint else Paper,fontSize=(12*unit).sp,fontFamily=PixelFontFamily,
+            maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
+        Text("${item.games.size} "+if(item.games.size==1)"game" else "games",color=Muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace,maxLines=1)
     }
 }
 
@@ -273,9 +347,9 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
         val shelfBottom = maxHeight * .10f
         Canvas(Modifier.fillMaxSize()) {
             val top = size.height * .89f
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF52615B), Color(0xFF1B2423)), startY = top, endY = size.height),
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF354A49), Color(0xFF152124)), startY = top, endY = size.height),
                 topLeft = Offset(0f, top), size = Size(size.width, size.height-top))
-            drawLine(Mint.copy(alpha = .25f), Offset(0f, top), Offset(size.width, top), strokeWidth = 1.5f)
+            drawRect(Rail,Offset(0f,top),Size(size.width,2f))
             drawRect(Brush.radialGradient(listOf(Mint.copy(alpha = .10f), Color.Transparent),
                 center = Offset(size.width / 2, size.height * .55f), radius = size.width * .36f))
         }
@@ -318,59 +392,28 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
     }
 }
 
+/** Original 64x48 sprites are enlarged with nearest-neighbour, never filtered. */
 @Composable
-private fun ConsoleArt(system: String, modifier: Modifier) {
-    Canvas(modifier) {
-        if(system=="PS1"){
-            val h=size.height*.62f;val w=minOf(size.width*.92f,h*1.5f)
-            val x=(size.width-w)/2f;val y=(size.height-h)/2f
-            drawRoundRect(Color.Black.copy(alpha=.4f),Offset(x+3f,y+5f),Size(w,h),CornerRadius(h*.09f))
-            drawRoundRect(Color(0xFFADB3BC),Offset(x,y),Size(w,h),CornerRadius(h*.09f))
-            drawCircle(Color(0xFF888F99),h*.33f,Offset(x+w*.5f,y+h*.43f))
-            drawCircle(Color(0xFFC9CCD1),h*.27f,Offset(x+w*.5f,y+h*.43f))
-            drawCircle(Ink,h*.06f,Offset(x+w*.14f,y+h*.77f))
-            drawCircle(Ink,h*.06f,Offset(x+w*.86f,y+h*.77f))
-            drawRoundRect(Ink,Offset(x+w*.38f,y+h*.82f),Size(w*.24f,h*.09f),CornerRadius(2f))
-            return@Canvas
-        }
-        if(system in setOf("NES","SNES","MD","SMS")){
-            val h=size.height*.55f
-            val w=minOf(size.width*.91f,h*1.8f)
-            val x=(size.width-w)/2f
-            val y=(size.height-h)/2f
-            val body=when(system){"NES"->Color(0xFFC4C5C0);"SNES"->Color(0xFFABA7B6);"MD"->Color(0xFF45494F);else->Color(0xFF33383D)}
-            val accent=when(system){"NES"->Color(0xFF9C4945);"SNES"->Color(0xFF736290);"MD"->Color(0xFF7F9DBB);else->Color(0xFFBA6262)}
-            drawRoundRect(Color.Black.copy(alpha=.4f),Offset(x+3f,y+5f),Size(w,h),CornerRadius(h*.08f))
-            drawRoundRect(body,Offset(x,y),Size(w,h),CornerRadius(h*.08f))
-            drawRoundRect(Ink,Offset(x+w*.20f,y+h*.19f),Size(w*.60f,h*.20f),CornerRadius(h*.035f))
-            drawRect(accent,Offset(x+w*.12f,y+h*.65f),Size(w*.18f,h*.12f))
-            drawRect(Ink,Offset(x+w*.57f,y+h*.65f),Size(w*.14f,h*.10f))
-            drawRect(Ink,Offset(x+w*.75f,y+h*.65f),Size(w*.14f,h*.10f))
-            return@Canvas
-        }
-        val horizontal = system == "GBA" || system == "GG"
-        val h = size.height * if (horizontal) .67f else .92f
-        val w = minOf(size.width * .88f, h * if (horizontal) 1.8f else .65f)
-        val x = (size.width - w) / 2
-        val y = (size.height - h) / 2
-        val body = when (system) { "GB" -> Color(0xFFCCC9B8); "GBC" -> Color(0xFF655A89); "GG" -> Color(0xFF535962); else -> Color(0xFF586B96) }
-        drawRoundRect(Color.Black.copy(alpha = .45f), Offset(x + 4f, y + 6f), Size(w,h), CornerRadius(h*.12f))
-        drawRoundRect(body, Offset(x,y), Size(w,h), CornerRadius(h*.12f))
-        val sx = x + w * if (horizontal) .25f else .13f
-        val sy = y + h * .12f
-        val sw = w * if (horizontal) .50f else .74f
-        val sh = h * if (horizontal) .72f else .42f
-        drawRoundRect(Ink, Offset(sx,sy), Size(sw,sh), CornerRadius(h*.05f))
-        drawRoundRect(if (system == "GB") Color(0xFF8E9D60) else Color(0xFF889B9C),
-            Offset(sx+sw*.1f,sy+sh*.13f), Size(sw*.8f,sh*.74f), CornerRadius(h*.02f))
-        val d = h*.13f
-        val dx = x + w * if (horizontal) .13f else .25f
-        val dy = y + h * if (horizontal) .50f else .72f
-        drawRect(Ink, Offset(dx-d*.5f,dy-d*.16f), Size(d,d*.32f))
-        drawRect(Ink, Offset(dx-d*.16f,dy-d*.5f), Size(d*.32f,d))
-        val bx = x + w * if (horizontal) .85f else .72f
-        drawCircle(if (system == "GB") Color(0xFF87465A) else Paper, h*.047f, Offset(bx,dy-d*.2f))
-        drawCircle(if (system == "GB") Color(0xFF87465A) else Paper, h*.047f, Offset(bx-d*.58f,dy+d*.3f))
+private fun ConsoleArt(system:String,modifier:Modifier){
+    val id=when(system){
+        "GB"->R.drawable.pixel_gb
+        "GBC"->R.drawable.pixel_gbc
+        "GBA"->R.drawable.pixel_gba
+        "NES"->R.drawable.pixel_nes
+        "SNES"->R.drawable.pixel_snes
+        "MD"->R.drawable.pixel_md
+        "SMS"->R.drawable.pixel_sms
+        "GG"->R.drawable.pixel_gg
+        else->R.drawable.pixel_ps1
+    }
+    val art=ImageBitmap.imageResource(id)
+    Canvas(modifier){
+        val factor=minOf(size.width/art.width,size.height/art.height)
+        if(factor<=0f)return@Canvas
+        val scale=if(factor>=1f)factor.toInt().toFloat() else factor
+        val w=(art.width*scale).toInt().coerceAtLeast(1)
+        val h=(art.height*scale).toInt().coerceAtLeast(1)
+        drawImage(art,dstOffset=IntOffset(((size.width-w)/2).toInt(),((size.height-h)/2).toInt()),
+            dstSize=IntSize(w,h),filterQuality=FilterQuality.None)
     }
 }
-

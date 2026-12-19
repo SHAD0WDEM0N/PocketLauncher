@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, STOP_ENRICHMENT }
+enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT }
 enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS }
 data class PocketUiState(
     val screen: Screen = Screen.SYSTEMS,
@@ -25,6 +25,7 @@ data class PocketUiState(
     val inspectYaw: Float = 22f,
     val inspectPitch: Float = 8f,
     val systems: List<SampleSystem> = emptySystems,
+    val pinnedSystems: Set<String> = emptySet(),
     val libraryStatus: String = "Choose your ROM folder to get started",
     val scanning: Boolean = false,
     val onlineEnrichment: Boolean = false,
@@ -39,7 +40,14 @@ data class PocketUiState(
     val engineReady: Boolean = false,
     val inputEvents: List<ButtonEvent> = emptyList(),
     val currentlyHeld: Set<PocketButton> = emptySet(),
-)
+) {
+    // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
+    val visibleSystemIndices:List<Int>
+        get()=systems.indices.filter{systems[it].games.isNotEmpty()||systems[it].shortName in pinnedSystems}
+    val visibleSystems:List<SampleSystem> get()=visibleSystemIndices.map{systems[it]}
+    val visibleIndex:Int get()=visibleSystemIndices.indexOf(systemIndex).coerceAtLeast(0)
+    val hasVisibleSystems:Boolean get()=visibleSystemIndices.isNotEmpty()
+}
 class MainViewModel : ViewModel() {
     private val actionsChannel = Channel<LibraryAction>(Channel.BUFFERED)
     val actions = actionsChannel.receiveAsFlow()
@@ -64,6 +72,14 @@ class MainViewModel : ViewModel() {
         if(current.onlineEnrichment && button==PocketButton.Y && current.screen in listOf(Screen.SYSTEMS,Screen.HOME)){
             actionsChannel.trySend(LibraryAction.STOP_ENRICHMENT);return true
         }
+        if(current.screen==Screen.SYSTEMS&&button==PocketButton.X){
+            if(!current.scanning)actionsChannel.trySend(LibraryAction.MANAGE_SYSTEMS)
+            return true
+        }
+        if(current.screen==Screen.SYSTEMS&&button==PocketButton.A&&!current.hasVisibleSystems){
+            if(!current.scanning)actionsChannel.trySend(LibraryAction.PICK)
+            return true
+        }
         if (current.screen == Screen.HOME && current.systems[current.systemIndex].games.isEmpty() && button in listOf(PocketButton.A,PocketButton.X)) {
             if(!current.scanning)actionsChannel.trySend(LibraryAction.PICK); return true
         }
@@ -74,6 +90,7 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS && current.settingsIndex==4 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.HOTKEYS);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==5 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.UPDATE);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==6 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.BIOS);return true}
+        if(current.screen==Screen.SETTINGS && current.settingsIndex==7 && button==PocketButton.A){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANAGE_SYSTEMS);return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.A){actionsChannel.trySend(LibraryAction.CORE_DIAGNOSTIC);return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.X){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANUAL);return true}
         _uiState.update { s ->
@@ -99,8 +116,8 @@ class MainViewModel : ViewModel() {
                 Screen.SETTINGS -> when (button) {
                     PocketButton.UP, PocketButton.LEFT -> s.copy(settingsIndex = Math.floorMod(s.settingsIndex - 1, settingsItems.size))
                     PocketButton.DOWN, PocketButton.RIGHT -> s.copy(settingsIndex = (s.settingsIndex+1)%settingsItems.size)
-                    PocketButton.A -> if (s.settingsIndex == 2) s.copy(screen = Screen.INPUT_TEST, currentlyHeld = emptySet(), inputEvents = emptyList()) else s.copy(screen = s.settingsReturn)
-                    PocketButton.B, PocketButton.START -> s.copy(screen = s.settingsReturn)
+                    PocketButton.A -> if (s.settingsIndex == 2) s.copy(screen = Screen.INPUT_TEST, currentlyHeld = emptySet(), inputEvents = emptyList()) else s.copy(screen = if(s.hasVisibleSystems)s.settingsReturn else Screen.SYSTEMS)
+                    PocketButton.B, PocketButton.START -> s.copy(screen = if(s.hasVisibleSystems)s.settingsReturn else Screen.SYSTEMS)
                     else -> s
                 }
                 Screen.INPUT_TEST -> if (button == PocketButton.B) s.copy(screen = Screen.SETTINGS, currentlyHeld = emptySet()) else s
@@ -125,29 +142,55 @@ class MainViewModel : ViewModel() {
         return s.copy(menuIndex = index, carouselPosition=s.carouselPosition+delta, rememberedGames = s.rememberedGames.mapIndexed { i, old -> if (i == s.systemIndex) index else old })
     }
     private fun moveSystem(s: PocketUiState, delta: Int): PocketUiState {
-        val index = Math.floorMod(s.systemIndex + delta, s.systems.size)
-        return s.copy(systemIndex = index, systemCarouselPosition=s.systemCarouselPosition+delta, menuIndex = s.rememberedGames[index],carouselPosition=s.rememberedGames[index].toLong())
+        val visible=s.visibleSystemIndices
+        if(visible.size<=1)return s
+        val index=visible[Math.floorMod(s.visibleIndex+delta,visible.size)]
+        return s.copy(systemIndex=index,systemCarouselPosition=s.systemCarouselPosition+delta,menuIndex=s.rememberedGames[index],carouselPosition=s.rememberedGames[index].toLong())
     }
     fun restoreSelection(system: Int, games: List<Int>) {
         _uiState.update { s ->
-            val safeSystem = system.coerceIn(s.systems.indices)
-            val safeGames = s.systems.mapIndexed { i, entry -> (games.getOrNull(i) ?: 0).coerceIn(0,(entry.games.size-1).coerceAtLeast(0)) }
-            s.copy(systemIndex = safeSystem, systemCarouselPosition=safeSystem.toLong(), menuIndex = safeGames[safeSystem], rememberedGames = safeGames,carouselPosition=safeGames[safeSystem].toLong())
+            val visible=s.visibleSystemIndices
+            val safeSystem=system.takeIf{it in visible}?:visible.firstOrNull()?:0
+            val safeGames=s.systems.mapIndexed{i,entry->(games.getOrNull(i)?:0).coerceIn(0,(entry.games.size-1).coerceAtLeast(0))}
+            s.copy(systemIndex=safeSystem,systemCarouselPosition=visible.indexOf(safeSystem).coerceAtLeast(0).toLong(),menuIndex=safeGames[safeSystem],rememberedGames=safeGames,carouselPosition=safeGames[safeSystem].toLong())
+        }
+    }
+    fun setPinnedSystems(ids:Set<String>){
+        _uiState.update{s->
+            val next=s.copy(pinnedSystems=ids.intersect(emptySystems.map{it.shortName}.toSet()))
+            val visible=next.visibleSystemIndices
+            val index=s.systemIndex.takeIf{it in visible}?:visible.firstOrNull()?:0
+            val position=if(visible==s.visibleSystemIndices&&index==s.systemIndex)s.systemCarouselPosition else visible.indexOf(index).coerceAtLeast(0).toLong()
+            val screen=if((visible.isEmpty()||index!=s.systemIndex)&&s.screen in listOf(Screen.HOME,Screen.DETAILS))Screen.SYSTEMS else s.screen
+            val menu=next.rememberedGames.getOrElse(index){0}
+            next.copy(systemIndex=index,systemCarouselPosition=position,screen=screen,menuIndex=menu,
+                carouselPosition=if(index==s.systemIndex)s.carouselPosition else menu.toLong(),
+                settingsReturn=if(visible.isEmpty())Screen.SYSTEMS else s.settingsReturn)
         }
     }
     fun replaceLibrary(systems:List<SampleSystem>,status:String,online:Boolean=false,preserveSelection:Boolean=false) {
         _uiState.update { s ->
-            val remembered=systems.mapIndexed { i,sys ->
-                val old=s.systems[i].games.getOrNull(s.rememberedGames[i])?.sha1
-                val index=sys.games.indexOfFirst{it.sha1==old}
-                if(index>=0)index else s.rememberedGames[i].coerceIn(0,(sys.games.size-1).coerceAtLeast(0))
+            // Merge storage snapshots by console ID, not filtered carousel position.
+            val canonical=emptySystems.map{template->systems.firstOrNull{it.shortName==template.shortName}?:template}
+            val remembered=canonical.mapIndexed { i,sys ->
+                val old=s.systems.getOrNull(i)?.games?.getOrNull(s.rememberedGames.getOrElse(i){0})?.sha1
+                val index=if(old.isNullOrBlank())-1 else sys.games.indexOfFirst{it.sha1==old}
+                if(index>=0)index else s.rememberedGames.getOrElse(i){0}.coerceIn(0,(sys.games.size-1).coerceAtLeast(0))
             }
-            val index=if(preserveSelection||systems[s.systemIndex].games.isNotEmpty())s.systemIndex else systems.indexOfFirst{it.games.isNotEmpty()}.coerceAtLeast(0)
+            val next=s.copy(systems=canonical)
+            val visible=next.visibleSystemIndices
+            val index=s.systemIndex.takeIf{it in visible}?:visible.firstOrNull()?:0
             val selected=remembered[index]
-            val position=if(index==s.systemIndex && selected==s.menuIndex)s.carouselPosition else selected.toLong()
-            val systemPosition=if(index==s.systemIndex)s.systemCarouselPosition else index.toLong()
-            s.copy(systems=systems,systemIndex=index,systemCarouselPosition=systemPosition,menuIndex=selected,rememberedGames=remembered,carouselPosition=position,
-                screen=if(s.screen==Screen.DETAILS&&systems[index].games.isEmpty())Screen.HOME else s.screen,
+            val position=if(index==s.systemIndex&&selected==s.menuIndex&&preserveSelection)s.carouselPosition else selected.toLong()
+            val systemPosition=if(visible==s.visibleSystemIndices&&index==s.systemIndex&&preserveSelection)s.systemCarouselPosition else visible.indexOf(index).coerceAtLeast(0).toLong()
+            val screen=when{
+                visible.isEmpty()&&s.screen in listOf(Screen.HOME,Screen.DETAILS)->Screen.SYSTEMS
+                index!=s.systemIndex&&s.screen in listOf(Screen.HOME,Screen.DETAILS)->Screen.SYSTEMS
+                s.screen==Screen.DETAILS&&canonical[index].games.isEmpty()->Screen.HOME
+                else->s.screen
+            }
+            next.copy(systemIndex=index,systemCarouselPosition=systemPosition,menuIndex=selected,rememberedGames=remembered,carouselPosition=position,screen=screen,
+                settingsReturn=if(visible.isEmpty())Screen.SYSTEMS else s.settingsReturn,
                 scanning=online,onlineEnrichment=online,scanDone=if(online)s.scanDone else 0,scanTotal=if(online)s.scanTotal else 0,
                 scanTitle=if(online)s.scanTitle else "",libraryStatus=status)
         }
@@ -160,7 +203,7 @@ class MainViewModel : ViewModel() {
     }
     fun goHome(){_uiState.update{it.copy(screen=Screen.SYSTEMS,settingsReturn=Screen.SYSTEMS,currentlyHeld=emptySet())}}
     fun rawInput(value:String){if(_uiState.value.screen==Screen.INPUT_TEST)_uiState.update{it.copy(rawInput=value)}}
-    fun updateScrapedSystems(systems:List<SampleSystem>,status:String){_uiState.update{it.copy(systems=systems,libraryStatus=status,scanning=false,onlineEnrichment=false,scanDone=0,scanTotal=0,scanTitle="")}}
+    fun updateScrapedSystems(systems:List<SampleSystem>,status:String){replaceLibrary(systems,status,preserveSelection=true)}
     fun onEngineReady() { _uiState.update { it.copy(engineReady = true) } }
     fun clearHeld() { _uiState.update { it.copy(currentlyHeld = emptySet()) } }
 }

@@ -44,6 +44,17 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val library by lazy { RomLibrary(applicationContext) }
     private var libraryRoot: Uri? = null
+    private val systemPreferences by lazy{getSharedPreferences("system_visibility",MODE_PRIVATE)}
+    private fun pinnedSystems()=systemPreferences.getStringSet("pinned",emptySet()).orEmpty().toSet()
+    private fun manualFolders()=emptySystems.mapNotNull{sys->
+        systemPreferences.getString("folder_"+sys.shortName,null)?.let{sys.shortName to Uri.parse(it)}
+    }.toMap()
+    private fun pinSystem(id:String,pinned:Boolean){
+        val next=if(pinned)pinnedSystems()+id else pinnedSystems()-id
+        systemPreferences.edit().putStringSet("pinned",next).apply()
+        viewModel.setPinnedSystems(next)
+    }
+    private var manualTarget:String?=null
     private var pickingFolder=false
     private var resetOnResume=false
     private var gameRunning=false
@@ -97,6 +108,52 @@ class MainActivity : ComponentActivity() {
             .setNegativeButton("Back",null).show()
     }
     private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){gameRunning=false;resetOnResume=false}
+    private val manualFolderPicker=registerForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
+        pickingFolder=false
+        val id=manualTarget;manualTarget=null
+        if(uri!=null&&id!=null){
+            try{
+                if(manualFolders().any{it.key!=id&&it.value==uri}){
+                    android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("Folder already linked")
+                        .setMessage("Unlink this folder from its other system first.").setPositiveButton("OK",null).show()
+                }else{
+                    contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    systemPreferences.edit().putString("folder_"+id,uri.toString()).apply()
+                    pinSystem(id,true)
+                    scanLibrary(libraryRoot)
+                }
+            }catch(e:SecurityException){viewModel.libraryProgress("Folder access denied; choose it again",false)}
+        }
+    }
+    private fun manageSystems(){
+        if(viewModel.uiState.value.scanning)return
+        val systems=viewModel.uiState.value.systems
+        val pinned=pinnedSystems();val folders=manualFolders()
+        val labels=systems.map{sys->
+            val mode=when{sys.shortName in folders->"Folder linked";sys.shortName in pinned->"Pinned";sys.games.isNotEmpty()->"Detected";else->"Hidden"}
+            sys.name+"  •  "+mode+"  •  "+sys.games.size+" games"
+        }
+        android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("Manage systems")
+            .setItems(labels.toTypedArray()){_,index->systemOptions(systems[index])}
+            .setNegativeButton("Done",null).show()
+    }
+    private fun systemOptions(system:com.example.pocketlauncher.ui.home.SampleSystem){
+        val id=system.shortName
+        val pinned=id in pinnedSystems()
+        val folder=manualFolders()[id]
+        val labels=mutableListOf(if(pinned)"Automatic visibility" else "Always show system",if(folder==null)"Link ROM folder" else "Change linked ROM folder")
+        if(folder!=null)labels.add("Unlink ROM folder")
+        android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle(system.name)
+            .setItems(labels.toTypedArray()){_,index->when(index){
+                0->{pinSystem(id,!pinned);manageSystems()}
+                1->{manualTarget=id;pickingFolder=true;manualFolderPicker.launch(folder)}
+                2->android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("Unlink ROM folder?")
+                    .setMessage("The next scan removes games not found in another library folder. ROM files, cached artwork and saves are not deleted.")
+                    .setNegativeButton("Cancel"){_,_->systemOptions(system)}.setPositiveButton("Unlink"){_,_->
+                        systemPreferences.edit().remove("folder_"+id).apply();scanLibrary(libraryRoot)
+                    }.show()
+            }}.setNegativeButton("Back"){_,_->manageSystems()}.show()
+    }
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         pickingFolder=false
         if(uri!=null){
@@ -106,13 +163,14 @@ class MainActivity : ComponentActivity() {
             }catch(e:SecurityException){viewModel.libraryProgress("Folder access denied; choose it again",false)}
         }
     }
-    private fun scanLibrary(uri:Uri){
+    private fun scanLibrary(uri:Uri?){
         if(viewModel.uiState.value.scanning)return
         viewModel.libraryProgress("Starting library scan…")
         scanJob=lifecycleScope.launch {
             var imported=false
             try {
-                val local=withContext(Dispatchers.IO){library.scanLocal(uri){message->viewModel.libraryProgress(message)}}
+                val linked=manualFolders()
+                val local=withContext(Dispatchers.IO){library.scanLocal(uri,linked){message->viewModel.libraryProgress(message)}}
                 libraryRoot=uri
                 imported=true
                 val count=local.snapshot.systems.sumOf{it.games.size}
@@ -203,6 +261,7 @@ class MainActivity : ComponentActivity() {
         if (com.example.pocketlauncher.engine.PocketEngine.getStatus() == "READY") viewModel.onEngineReady()
 
         val preferences = getSharedPreferences("collection_selection", MODE_PRIVATE)
+        viewModel.setPinnedSystems(pinnedSystems())
         viewModel.libraryProgress("Loading saved library…")
         lifecycleScope.launch {
             try {
@@ -231,13 +290,14 @@ class MainActivity : ComponentActivity() {
                         else if(action==LibraryAction.CORE_DIAGNOSTIC){transferMessage("Wait for save transfer to finish before playing.")}
                         else if(action==LibraryAction.UPDATE){updater.show()}
                         else if(action==LibraryAction.BIOS){biosMessage()}
+                        else if(action==LibraryAction.MANAGE_SYSTEMS){manageSystems()}
                         else if(action==LibraryAction.HOTKEYS){com.example.pocketlauncher.engine.HotkeyDialogs(this@MainActivity).show()}
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}
                         else if(action==LibraryAction.MANUAL){scraper.manual()}
-                        else if(action==LibraryAction.PICK || libraryRoot==null) {
+                        else if(action==LibraryAction.PICK || (libraryRoot==null&&manualFolders().isEmpty())) {
                             pickingFolder=true
                             folderPicker.launch(libraryRoot)
-                        } else libraryRoot?.let{scanLibrary(it)}
+                        } else scanLibrary(libraryRoot)
                     }
                 }
             }

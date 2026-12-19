@@ -88,13 +88,14 @@ class RomLibrary(private val context:Context) {
         }
         return results.sortedBy{it.name.lowercase(Locale.ROOT)}
     }
-    private suspend fun fingerprint(candidate:Candidate): Pair<RomHeader,Pair<String,String>>? {
+    private suspend fun fingerprint(candidate:Candidate,forcedSystem:String?=null): Pair<RomHeader,Pair<String,String>>? {
+        val probeName=if(forcedSystem==null)candidate.name else RomIdentity.manualFileName(candidate.name,forcedSystem)?:return null
         val sha=MessageDigest.getInstance("SHA-1");val crc=CRC32()
         val stream=resolver.openInputStream(candidate.uri)?:throw IOException("Cannot read "+candidate.name)
         stream.use {
-            val header=ByteArray(RomIdentity.headerBytes(candidate.name));var n=0
+            val header=ByteArray(RomIdentity.headerBytes(probeName));var n=0
             while(n<header.size){val count=it.read(header,n,header.size-n);if(count<0)break;if(count==0)continue;n+=count}
-            val info=RomIdentity.read(candidate.name,header.copyOf(n))?:return null
+            val info=(if(forcedSystem==null)RomIdentity.read(candidate.name,header.copyOf(n)) else RomIdentity.readManual(candidate.name,header.copyOf(n),forcedSystem))?:return null
             sha.update(header,0,n);crc.update(header,0,n)
             val buffer=ByteArray(65536);var total=n.toLong()
             while(true){
@@ -244,48 +245,59 @@ class RomLibrary(private val context:Context) {
             artPath=path,matched=true,tgdbId=match.id,overview=match.overview)
     }
     /** Discover and save complete playable local library before any online request. */
-    suspend fun scanLocal(root:Uri,onProgress:suspend(String)->Unit):ScanResult{
+    suspend fun scanLocal(root:Uri?,manualFolders:Map<String,Uri> = emptyMap(),onProgress:suspend(String)->Unit):ScanResult{
         onProgress("Finding ROMs…")
-        val previous=try{load().systems.flatMap{it.games}.associateBy{it.sha1}}catch(e:Exception){emptyMap()}
-        val candidates=walk(root)
-        val sources=DiscLayout.index(candidates.filter{DiscLayout.extension(it.name) in DiscLayout.extensions}.map{DiscSource(it.path,it.uri.toString(),it.size)})
-        val usedDiscFiles=mutableSetOf<String>()
+        val previous=try{load().systems.flatMap{sys->sys.games.map{(sys.shortName to it.sha1) to it}}.toMap()}catch(e:Exception){emptyMap()}
+        // Explicit folder mappings take priority over the main auto-detected root.
+        // Each root gets its own disc reference index so duplicate filenames in other folders cannot clash.
+        val roots:List<Pair<String?,Uri>> = emptySystems.mapNotNull{sys->manualFolders[sys.shortName]?.let{sys.shortName to it}}+
+            listOfNotNull(root?.let{null to it})
+        val batches=roots.map{(forced,uri)->
+            onProgress("Finding "+(forced?:"automatic")+" ROMs…")
+            forced to walk(uri)
+        }
+        val total=batches.sumOf{it.second.size}
         val contextJob=coroutineContext
         val grouped=emptySystems.associate{it.shortName to mutableListOf<SampleGame>()}
-        var duplicates=0;var skipped=0
+        var duplicates=0;var skipped=0;var done=0
         val seen=mutableSetOf<String>()
-        // Playlists first, then CUEs, then single discs. Valid playlists hide their component discs.
-        val ordered=candidates.sortedBy{when(DiscLayout.extension(it.name)){"m3u"->0;"cue"->1;"chd","pbp"->2;else->3}}
-        ordered.forEachIndexed { index,candidate ->
-            coroutineContext.ensureActive()
-            onProgress("Reading "+(index+1)+"/"+candidates.size+": "+candidate.name)
-            if(candidate.path in usedDiscFiles)return@forEachIndexed
-            if(DiscLayout.extension(candidate.name) in DiscLayout.entryExtensions){
-                try{
-                    val source=DiscSource(candidate.path,candidate.uri.toString(),candidate.size)
-                    val plan=DiscLayout.plan(source,sources){DiscStorage.descriptor(context,it)}
-                    val identity=DiscStorage.identity(context,plan){contextJob.ensureActive()}
-                    usedDiscFiles.addAll(plan.members.map{it.source.path})
-                    if(!seen.add(identity)){duplicates++;return@forEachIndexed}
-                    val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PlayStation disc",colors.last(),
-                        candidate.uri.toString(),candidate.name,identity,"",discPlan=plan)
-                    val old=previous[identity]
-                    grouped.getValue("PS1").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan)?:fresh)
-                }catch(e:IOException){skipped++}
-                return@forEachIndexed
+        for((forced,candidates) in batches){
+            val sources=DiscLayout.index(candidates.filter{DiscLayout.extension(it.name) in DiscLayout.extensions}.map{DiscSource(it.path,it.uri.toString(),it.size)})
+            val usedDiscFiles=mutableSetOf<String>()
+            // Playlists first, then CUEs, then single discs. Valid playlists hide their component discs.
+            val ordered=candidates.sortedBy{when(DiscLayout.extension(it.name)){"m3u"->0;"cue"->1;"chd","pbp"->2;else->3}}
+            for(candidate in ordered){
+                coroutineContext.ensureActive()
+                onProgress("Reading "+(++done)+"/"+total+": "+candidate.name)
+                if(candidate.path in usedDiscFiles)continue
+                if(DiscLayout.extension(candidate.name) in DiscLayout.entryExtensions){
+                    if(forced!=null&&forced!="PS1"){skipped++;continue}
+                    try{
+                        val source=DiscSource(candidate.path,candidate.uri.toString(),candidate.size)
+                        val plan=DiscLayout.plan(source,sources){DiscStorage.descriptor(context,it)}
+                        val identity=DiscStorage.identity(context,plan){contextJob.ensureActive()}
+                        usedDiscFiles.addAll(plan.members.map{it.source.path})
+                        if(!seen.add(identity)){duplicates++;continue}
+                        val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PlayStation disc",colors.last(),
+                            candidate.uri.toString(),candidate.name,identity,"",discPlan=plan)
+                        val old=previous["PS1" to identity]
+                        grouped.getValue("PS1").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan)?:fresh)
+                    }catch(e:IOException){skipped++}
+                    continue
+                }
+                if(forced=="PS1"){skipped++;continue}
+                val info=try{fingerprint(candidate,forced)}catch(e:IOException){null}
+                if(info==null){skipped++;continue}
+                val (header,hashes)=info
+                if(!seen.add(hashes.first)){duplicates++;continue}
+                val system=header.system
+                val fresh=SampleGame(RomIdentity.displayName(candidate.name),"Local ROM",colors[emptySystems.indexOfFirst{it.shortName==system}],
+                    candidate.uri.toString(),candidate.name,hashes.first,hashes.second,header.title)
+                val old=previous[system to fresh.sha1]
+                grouped.getValue(system).add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,headerTitle=fresh.headerTitle)?:fresh)
             }
-            val info=try{fingerprint(candidate)}catch(e:IOException){null}
-            if(info==null){skipped++;return@forEachIndexed}
-            val (header,hashes)=info
-            if(!seen.add(hashes.first)){duplicates++;return@forEachIndexed}
-            val system=header.system
-            val fresh=SampleGame(RomIdentity.displayName(candidate.name),"Local ROM",colors[emptySystems.indexOfFirst{it.shortName==system}],
-                candidate.uri.toString(),candidate.name,hashes.first,hashes.second,header.title)
-            // Keep all existing metadata and cover paths, not only TheGamesDB matches.
-            val old=previous[fresh.sha1]
-            grouped.getValue(system).add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,headerTitle=fresh.headerTitle)?:fresh)
         }
-        val snapshot=LibrarySnapshot(root.toString(),emptySystems.map{it.copy(games=grouped.getValue(it.shortName).sortedBy{g->g.title.lowercase(Locale.ROOT)})})
+        val snapshot=LibrarySnapshot(root?.toString().orEmpty(),emptySystems.map{it.copy(games=grouped.getValue(it.shortName).sortedBy{g->g.title.lowercase(Locale.ROOT)})})
         coroutineContext.ensureActive()
         save(snapshot)
         return ScanResult(snapshot,duplicates,skipped,snapshot.systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}},

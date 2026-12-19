@@ -44,6 +44,27 @@ object RomIdentity {
         // Explicit cartridge extension permits headerless homebrew; core performs final validation.
         return RomHeader("MD","")
     }
+    /** Folder overrides are explicit; reinterpret only compatible cartridge suffixes, never optical descriptors. */
+    fun manualFileName(name:String,system:String):String?{
+        val ext=name.substringAfterLast('.',"").lowercase(Locale.ROOT)
+        val target=when(system){
+            "GB","GBC"->if(ext in setOf("gb","gbc","bin"))"gb" else null
+            "GBA"->if(ext in setOf("gba","bin"))"gba" else null
+            "NES"->if(ext in setOf("nes","bin"))"nes" else null
+            "SNES"->if(ext in setOf("sfc","smc","bin"))"sfc" else null
+            "MD"->if(ext in setOf("md","gen","smd","bin"))(if(ext=="bin")"md" else ext) else null
+            "SMS"->if(ext in setOf("sms","gg","bin"))"sms" else null
+            "GG"->if(ext in setOf("sms","gg","bin"))"gg" else null
+            else->null
+        }?:return null
+        return name.substringBeforeLast('.')+"."+target
+    }
+    fun readManual(name:String,bytes:ByteArray,system:String):RomHeader?{
+        val probe=manualFileName(name,system)?:return null
+        val header=read(probe,bytes)?:return null
+        return header.copy(system=system)
+    }
+
     fun read(name: String, bytes: ByteArray): RomHeader? {
         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if(extension !in extensions) return null

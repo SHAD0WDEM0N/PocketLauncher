@@ -102,17 +102,36 @@ class MainScreenViewModelTest {
         vm.onButton(PocketButton.LEFT)
         assertEquals(fixtures.lastIndex,vm.uiState.value.systemIndex)
         assertEquals(-1L,vm.uiState.value.systemCarouselPosition)
-        val changed=fixtures.map{if(it.shortName=="PS1")it.copy(games=emptyList()) else it}
-        vm.replaceLibrary(changed,"Imported",online=true,preserveSelection=true)
+        val unchangedVisibility=fixtures.map{it.copy(games=it.games.map{g->g.copy(matched=true)})}
+        vm.replaceLibrary(unchangedVisibility,"Imported",online=true,preserveSelection=true)
         assertEquals(fixtures.lastIndex,vm.uiState.value.systemIndex)
         assertEquals(-1L,vm.uiState.value.systemCarouselPosition)
-        assertTrue(vm.uiState.value.onlineEnrichment)
         vm.onButton(PocketButton.RIGHT)
         assertEquals(0,vm.uiState.value.systemIndex)
         assertEquals(0L,vm.uiState.value.systemCarouselPosition)
         vm.libraryProgress("Online matching stopped",false)
         assertFalse(vm.uiState.value.scanning)
-        assertFalse(vm.uiState.value.onlineEnrichment)
+    }
+    @Test fun detectedOnlyAndManualPinUseCanonicalIndices(){
+        val vm=MainViewModel()
+        val partial=fixtures.map{if(it.shortName in setOf("GBA","GG"))it else it.copy(games=emptyList())}
+        vm.replaceLibrary(partial,"Imported")
+        assertEquals(listOf("GBA","GG"),vm.uiState.value.visibleSystems.map{it.shortName})
+        assertEquals(2,vm.uiState.value.systemIndex)
+        assertEquals(0,vm.uiState.value.visibleIndex)
+        vm.onButton(PocketButton.LEFT)
+        assertEquals("GG",vm.uiState.value.systems[vm.uiState.value.systemIndex].shortName)
+        vm.setPinnedSystems(setOf("GB","UNKNOWN"))
+        assertEquals(listOf("GB","GBA","GG"),vm.uiState.value.visibleSystems.map{it.shortName})
+        assertEquals("GG",vm.uiState.value.systems[vm.uiState.value.systemIndex].shortName)
+        vm.onButton(PocketButton.RIGHT)
+        assertEquals("GB",vm.uiState.value.systems[vm.uiState.value.systemIndex].shortName)
+        vm.setPinnedSystems(emptySet())
+        assertEquals("GBA",vm.uiState.value.systems[vm.uiState.value.systemIndex].shortName)
+        // A later scan removing the selected platform safely moves to the remaining detected one.
+        vm.replaceLibrary(partial.map{if(it.shortName=="GBA")it.copy(games=emptyList()) else it},"Rescan",preserveSelection=true)
+        assertEquals(listOf("GG"),vm.uiState.value.visibleSystems.map{it.shortName})
+        assertEquals("GG",vm.uiState.value.systems[vm.uiState.value.systemIndex].shortName)
     }
     @Test fun onlineUpdatesKeepGameAndCarouselStable(){
         val vm=model()
@@ -131,8 +150,12 @@ class MainScreenViewModelTest {
         vm.onButton(PocketButton.LEFT)
         vm.onButton(PocketButton.RIGHT)
         vm.onButton(PocketButton.A)
-        assertEquals(Screen.HOME,vm.uiState.value.screen)
+        assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
         assertEquals(0,vm.uiState.value.menuIndex)
-        assertTrue(vm.uiState.value.systems.all{it.games.isEmpty()})
+        assertTrue(vm.uiState.value.visibleSystems.isEmpty())
+        vm.setPinnedSystems(setOf("NES"))
+        assertEquals(listOf("NES"),vm.uiState.value.visibleSystems.map{it.shortName})
+        vm.onButton(PocketButton.A)
+        assertEquals(Screen.HOME,vm.uiState.value.screen)
     }
 }

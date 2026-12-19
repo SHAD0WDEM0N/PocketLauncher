@@ -126,3 +126,7 @@ Mega Drive / Genesis, Master System and Game Gear join the existing five platfor
 ### Phase 2.6 — PlayStation (v0.16.0)
 
 Adds PCSX-ReARMed, CHD/PBP/BIN-CUE/M3U disc loading, BIOS import, virtual memory cards, digital/DualShock controls and in-game disc switching. See [Phase 2.6 notes](docs/PHASE-2.6.md) for supported formats, staging storage and testing. No BIOS or game images bundled.
+
+### Phase 2.7 — Pocket Retro (v0.17.0)
+
+Original 64×48 pixel console artwork, Silkscreen display typography, phosphor-green focus, clean square selection panels, and the existing 3D collection carousel. The launcher now shows only detected or manually pinned systems; Manage systems can link a dedicated ROM folder to a supported console. See [Phase 2.7 notes](docs/PHASE-2.7.md).

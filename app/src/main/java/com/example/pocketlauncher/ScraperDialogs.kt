@@ -77,7 +77,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
     }
     fun libretro(replace:Boolean,twilight:Boolean=false){
         if(vm.uiState.value.scanning)return
-        val uri=root()?:run{message("Libretro","Import ROMs first.");return}
+        val rootPath=root()?.toString().orEmpty()
         val original=vm.uiState.value.systems
         val count=original.sumOf{it.games.size}
         if(count==0){message("Libretro","No games imported.");return}
@@ -93,7 +93,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                         done++;vm.scrapeProgress(provider,done,count,game.title)
                         try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(game.title+": "+it)}}
                         catch(e:IOException){logs.add(game.title+": "+safeError(e));game}
-                    })}.also{library.save(LibrarySnapshot(uri.toString(),it))}
+                    })}.also{library.save(LibrarySnapshot(rootPath,it))}
                 }
                 val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
                 val summary="$covers/$count covers • $provider"
@@ -127,7 +127,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
     fun scrape(showResult:Boolean=true){
         if(vm.uiState.value.scanning)return
         val key=if(showResult)configured()?:return else keys.get().ifBlank{return}
-        val uri=root()?:run{if(showResult)message("Scraper","Import a ROM folder first.");return}
+        val rootPath=root()?.toString().orEmpty()
         val original=vm.uiState.value.systems
         val count=original.sumOf{it.games.size}
         if(count==0){if(showResult)message("Scraper","No games imported.");return}
@@ -164,7 +164,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                                 game
                             }
                         })
-                    }.also{library.save(LibrarySnapshot(uri.toString(),it))}
+                    }.also{library.save(LibrarySnapshot(rootPath,it))}
                 }
                 val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
                 val matched=systems.sumOf{it.games.count{g->g.matched}}
@@ -206,7 +206,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
         }
     }
     private fun applyManual(game:SampleGame,match:TgdbGame,key:String){
-        val uri=root()?:return
+        val rootPath=root()?.toString().orEmpty()
         val original=vm.uiState.value.systems
         vm.libraryProgress("Applying match…")
         activity.lifecycleScope.launch{
@@ -215,7 +215,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                 val systems=withContext(Dispatchers.IO){
                     val updated=library.applyTgdb(game,match,TgdbClient(key)){warnings.add(it)}
                     original.map{sys->sys.copy(games=sys.games.map{if(it.sha1==game.sha1)updated else it})}
-                        .also{library.save(LibrarySnapshot(uri.toString(),it))}
+                        .also{library.save(LibrarySnapshot(rootPath,it))}
                 }
                 val summary="Matched "+match.title+if(warnings.isEmpty())"" else " • "+warnings.joinToString("; ")
                 report(summary);vm.updateScrapedSystems(systems,summary);message("Manual match",summary)

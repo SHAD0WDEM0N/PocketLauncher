@@ -6,22 +6,23 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Typography
+import com.example.pocketlauncher.R
 
-// Using system default sans-serif. For a real release, embed a custom font
-// (e.g. DM Sans or Space Grotesk) via res/font and reference it here.
+// Pixel display face for headings; ordinary body copy remains readable at handheld scale.
+val PixelFontFamily=FontFamily(Font(R.font.silkscreen_regular))
 val PocketFontFamily = FontFamily.SansSerif
 
 val Typography = Typography(
     // Large display — used for the POCKETLAUNCHER wordmark
     displayLarge = TextStyle(
-        fontFamily = PocketFontFamily,
+        fontFamily = PixelFontFamily,
         fontWeight  = FontWeight.Light,
         fontSize    = 28.sp,
         letterSpacing = 8.sp,
     ),
     // System / section headings
     headlineMedium = TextStyle(
-        fontFamily = PocketFontFamily,
+        fontFamily = PixelFontFamily,
         fontWeight  = FontWeight.Normal,
         fontSize    = 14.sp,
         letterSpacing = 3.sp,

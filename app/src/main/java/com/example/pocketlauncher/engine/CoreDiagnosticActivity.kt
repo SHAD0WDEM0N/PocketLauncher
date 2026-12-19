@@ -183,10 +183,10 @@ class CoreDiagnosticActivity:Activity(){
         scrim=View(this).apply{setBackgroundColor(0x66000000);visibility=View.GONE;setOnClickListener{closeMenu()}}
         layout.addView(scrim,FrameLayout.LayoutParams(-1,-1))
         drawer=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;setBackgroundColor(0xF21A2521.toInt())
+            orientation=LinearLayout.VERTICAL;setBackgroundColor(0xF2182629.toInt())
             setPadding(dp(16),dp(12),dp(16),dp(10));visibility=View.GONE
         }
-        menuTitle=TextView(this).apply{setTextColor(0xFFC2E8D4.toInt());textSize=20f;setPadding(0,0,0,dp(6))}
+        menuTitle=TextView(this).apply{setTextColor(0xFFB9E2BA.toInt());typeface=resources.getFont(com.example.pocketlauncher.R.font.silkscreen_regular);textSize=16f;setPadding(0,0,0,dp(6))}
         menuList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         menuScroll=ScrollView(this).apply{isFillViewport=false;addView(menuList)}
         menuNote=TextView(this).apply{setTextColor(0xFFB1C4BA.toInt());textSize=12f}
@@ -303,8 +303,8 @@ class CoreDiagnosticActivity:Activity(){
         rows.forEachIndexed{i,item->
             val row=TextView(this).apply{
                 text=item.first;textSize=15f;setTextColor(Color.WHITE)
-                setPadding(dp(10),dp(10),dp(10),dp(10))
-                setBackgroundColor(if(i==selected)0xFF365649.toInt() else Color.TRANSPARENT)
+                setPadding(dp(10),dp(8),dp(10),dp(8))
+                setBackgroundColor(if(i==selected)0xFF2B403F.toInt() else Color.TRANSPARENT)
                 setOnClickListener{if(!stateBusy){selected=i;item.second()}}
             }
             menuList.addView(row)

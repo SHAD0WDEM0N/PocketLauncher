@@ -4,24 +4,32 @@ import androidx.compose.ui.test.onNodeWithText
 import com.example.pocketlauncher.PocketUiState
 import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.ui.home.CollectionScreen
+import com.example.pocketlauncher.ui.home.emptySystems
+import com.example.pocketlauncher.ui.home.SampleGame
 import com.example.pocketlauncher.theme.PocketLauncherTheme
 import org.junit.Rule
 import org.junit.Test
 
 class MainScreenTest {
     @get:Rule val composeTestRule = createComposeRule()
-    @Test fun collectionVisible() {
+    @Test fun emptyLibraryShowsNoFakeSystems() {
         composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState()) } }
-        composeTestRule.onNodeWithText("POCKET COLLECTION").assertExists()
-        composeTestRule.onNodeWithText("Game Boy").assertExists()
+        composeTestRule.onNodeWithText("POCKETLAUNCHER").assertExists()
+        composeTestRule.onNodeWithText("NO SYSTEMS FOUND").assertExists()
+        composeTestRule.onNodeWithText("GAME BOY").assertDoesNotExist()
     }
     @Test fun settingsVisible() {
         composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState(screen = Screen.SETTINGS)) } }
-        composeTestRule.onNodeWithText("Controller diagnostics").assertExists()
+        composeTestRule.onNodeWithText("SETTINGS").assertExists()
     }
-    @Test fun systemSelectorVisible() {
-        composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState(screen = Screen.SYSTEMS)) } }
-        composeTestRule.onNodeWithText("Choose a system").assertExists()
-        composeTestRule.onNodeWithText("Game Boy Color").assertExists()
+    @Test fun systemSelectorOnlyDisplaysDetectedAndPinned() {
+        val systems=emptySystems.map{if(it.shortName=="GBC")it.copy(games=listOf(SampleGame("Test","ROM",0xFF687C51))) else it}
+        composeTestRule.setContent { PocketLauncherTheme {
+            CollectionScreen(PocketUiState(screen=Screen.SYSTEMS,systems=systems,systemIndex=1,pinnedSystems=setOf("NES")))
+        } }
+        composeTestRule.onNodeWithText("CHOOSE SYSTEM").assertExists()
+        composeTestRule.onNodeWithText("GAME BOY COLOR").assertExists()
+        composeTestRule.onNodeWithText("NES").assertExists()
+        composeTestRule.onNodeWithText("GAME BOY").assertDoesNotExist()
     }
 }
