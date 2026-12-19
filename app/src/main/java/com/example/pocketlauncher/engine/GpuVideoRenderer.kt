@@ -114,7 +114,7 @@ internal class GpuVideoRenderer(
                     previous=frame
                 }
                 if(fw>0&&fh>0){
-                    val dest=VideoGeometry.size(sw,sh,fw,fh,settings.scale)
+                    val dest=VideoGeometry.size(sw,sh,fw,fh,settings.scale,settings.aspect)
                     val filter=if(settings.smooth)GL_LINEAR else GL_NEAREST
                     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,filter)
                     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,filter)

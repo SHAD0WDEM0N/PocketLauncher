@@ -14,6 +14,12 @@ class VideoGeometryTest{
         assertEquals(VideoSize(1200f,1080f),VideoGeometry.size(1920,1080,160,144,1))
         assertEquals(VideoSize(1120f,1008f),VideoGeometry.size(1920,1080,160,144,3))
     }
+    @Test fun consolePixelAspect(){
+        val fit=VideoGeometry.size(1920,1080,512,224,1,4f/3f)
+        assertEquals(1440f,fit.width,.01f)
+        assertEquals(1080f,fit.height,.01f)
+        assertEquals(VideoSize(1536f,672f),VideoGeometry.size(1920,1080,512,224,3,4f/3f))
+    }
     @Test fun rgbaPacking(){
         assertEquals(0xff0000ff.toInt(),VideoGeometry.rgbaWord(0xffff0000.toInt()))
         assertEquals(0xffff0000.toInt(),VideoGeometry.rgbaWord(0xff0000ff.toInt()))

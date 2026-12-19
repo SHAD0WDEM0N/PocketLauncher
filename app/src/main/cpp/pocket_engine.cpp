@@ -16,7 +16,8 @@ namespace {
 std::mutex mutex;
 bool ready=false, initialized=false, loaded=false, stopRequested=false;
 void* handle=nullptr;
-std::string directory, error, coreName;
+std::string directory, error, coreName, contentPath;
+bool needFullpath=false;
 std::unordered_map<std::string,std::string> variables;
 std::vector<uint8_t> rom;
 std::vector<jint> pixels;
@@ -26,7 +27,7 @@ uint16_t pad=0;
 uint64_t runs=0,videoCalls=0,audioFrames=0,inputPolls=0,inputReads=0,activeReads=0;
 retro_pixel_format format=RETRO_PIXEL_FORMAT_0RGB1555;
 retro_system_av_info av{};
-#define API_LIST(X) X(retro_api_version) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) X(retro_init) X(retro_deinit) X(retro_get_system_info) X(retro_get_system_av_info) X(retro_load_game) X(retro_unload_game) X(retro_run) X(retro_get_memory_data) X(retro_get_memory_size) X(retro_serialize_size) X(retro_serialize) X(retro_unserialize)
+#define API_LIST(X) X(retro_api_version) X(retro_set_environment) X(retro_set_video_refresh) X(retro_set_audio_sample) X(retro_set_audio_sample_batch) X(retro_set_input_poll) X(retro_set_input_state) X(retro_set_controller_port_device) X(retro_init) X(retro_deinit) X(retro_get_system_info) X(retro_get_system_av_info) X(retro_load_game) X(retro_unload_game) X(retro_run) X(retro_get_memory_data) X(retro_get_memory_size) X(retro_serialize_size) X(retro_serialize) X(retro_unserialize)
 #define DECL(name) decltype(&name) fn_##name=nullptr;
 API_LIST(DECL)
 #undef DECL
@@ -65,6 +66,7 @@ bool environment(unsigned cmd,void* data){
     case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data)*static_cast<bool*>(data)=false;return data!=nullptr;
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:return false; // Poll each joypad button independently.
     case RETRO_ENVIRONMENT_GET_LANGUAGE:if(data)*static_cast<unsigned*>(data)=RETRO_LANGUAGE_ENGLISH;return data!=nullptr;
+    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
     case RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS:
     case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:return true;
@@ -121,13 +123,18 @@ void closeCore(){
 #define CLEAR(name) fn_##name=nullptr;
     API_LIST(CLEAR)
 #undef CLEAR
-    rom.clear();pixels.clear();audio.clear();variables.clear();pad=0;width=height=0;
+    rom.clear();pixels.clear();audio.clear();variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
 }
-bool openCore(const std::string& dir){
+bool openCore(const std::string& dir,const std::string& id){
     closeCore();directory=dir;error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
-    handle=dlopen("libmgba_libretro.so",RTLD_NOW|RTLD_LOCAL);
+    const char* library=nullptr;
+    if(id=="mgba")library="libmgba_libretro.so";
+    else if(id=="fceumm")library="libfceumm_libretro.so";
+    else if(id=="snes9x")library="libsnes9x_libretro.so";
+    else{error="Unsupported core";return false;}
+    handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
     if(!handle){const char* why=dlerror();error=why?why:"dlopen failed";return false;}
 #define LOAD(name) fn_##name=reinterpret_cast<decltype(fn_##name)>(dlsym(handle,#name));if(!fn_##name){error="Missing symbol " #name;closeCore();return false;}
     API_LIST(LOAD)
@@ -135,7 +142,7 @@ bool openCore(const std::string& dir){
     if(fn_retro_api_version()!=RETRO_API_VERSION){error="Unsupported Libretro API version";closeCore();return false;}
     retro_system_info info{};fn_retro_get_system_info(&info);
     coreName=std::string(info.library_name?info.library_name:"Unknown")+" "+(info.library_version?info.library_version:"");
-    if(info.need_fullpath){error="Core requires a filesystem path";closeCore();return false;}
+    needFullpath=info.need_fullpath;
     fn_retro_set_environment(environment);
     fn_retro_set_video_refresh(video);fn_retro_set_audio_sample(sample);fn_retro_set_audio_sample_batch(batch);
     fn_retro_set_input_poll(poll);fn_retro_set_input_state(input);
@@ -150,20 +157,30 @@ std::string str(JNIEnv* env,jstring value){
 }
 #define JNI_METHOD(name) Java_com_example_pocketlauncher_engine_PocketEngine_##name
 extern "C" {
-JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.11.0-libretro");}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.14.0-libretro");}
 JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGetStatus)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(ready?"READY":"NOT_INIT");}
-JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir,jbyteArray bytes){
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir,jbyteArray bytes,jstring coreId,jstring path){
     std::lock_guard<std::mutex> l(mutex);
     if(!ready)return env->NewStringUTF("Engine not initialized");
     if(!bytes)return env->NewStringUTF("Missing ROM");
     jsize n=env->GetArrayLength(bytes);if(n<=0||n>64*1024*1024)return env->NewStringUTF("ROM size invalid");
-    if(!openCore(str(env,dir)))return env->NewStringUTF(error.c_str());
-    rom.resize(n);env->GetByteArrayRegion(bytes,0,n,reinterpret_cast<jbyte*>(rom.data()));
-    if(env->ExceptionCheck()){closeCore();return nullptr;}
-    retro_game_info info{};info.data=rom.data();info.size=rom.size();
+    if(!openCore(str(env,dir),str(env,coreId)))return env->NewStringUTF(error.c_str());
+    contentPath=str(env,path);
+    retro_game_info info{};
+    if(needFullpath){
+        if(contentPath.empty()){closeCore();return env->NewStringUTF("Core requires a ROM file");}
+        info.path=contentPath.c_str();
+    }else{
+        rom.resize(n);env->GetByteArrayRegion(bytes,0,n,reinterpret_cast<jbyte*>(rom.data()));
+        if(env->ExceptionCheck()){closeCore();return nullptr;}
+        info.data=rom.data();info.size=rom.size();
+    }
     if(!fn_retro_load_game(&info)){closeCore();return env->NewStringUTF("Core rejected ROM");}
-    loaded=true;fn_retro_get_system_av_info(&av);
+    loaded=true;
+    // Explicit player 1 joypad; preserve mGBA's previously tested controller setup.
+    if(str(env,coreId)!="mgba")fn_retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    fn_retro_get_system_av_info(&av);
     if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
        !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
         closeCore();return env->NewStringUTF("Invalid core timing");
@@ -172,6 +189,9 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     return env->NewStringUTF("");
 }
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeCoreName)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(coreName.c_str());}
+JNIEXPORT jfloat JNICALL JNI_METHOD(nativeAspect)(JNIEnv*,jobject){
+    std::lock_guard<std::mutex> l(mutex);return av.geometry.aspect_ratio;
+}
 JNIEXPORT jdoubleArray JNICALL JNI_METHOD(nativeTiming)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);jdouble v[]={av.timing.fps,av.timing.sample_rate};
     auto result=env->NewDoubleArray(2);if(result)env->SetDoubleArrayRegion(result,0,2,v);return result;

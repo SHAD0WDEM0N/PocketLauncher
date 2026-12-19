@@ -16,7 +16,7 @@ jobs:
   signed:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: write
     steps:
@@ -35,8 +35,10 @@ jobs:
       - name: Install Android toolchain
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Build pinned mGBA
-        run: bash scripts/build_mgba_android.sh
+      - name: Build pinned mGBA, FCEUmm and Snes9x
+        run: |
+          bash scripts/build_mgba_android.sh
+          bash scripts/build_console_cores_android.sh
       - name: Compile and test
         run: |
           chmod +x gradlew
@@ -71,6 +73,8 @@ jobs:
               assert libs and all(p.startswith("lib/arm64-v8a/") for p in libs), libs
               assert "lib/arm64-v8a/libpocket-engine.so" in libs
               assert "lib/arm64-v8a/libmgba_libretro.so" in libs
+              assert "lib/arm64-v8a/libfceumm_libretro.so" in libs
+              assert "lib/arm64-v8a/libsnes9x_libretro.so" in libs
           PY
           (cd dist && sha256sum PocketLauncher-ARM64.apk > PocketLauncher-ARM64.apk.sha256)
       - uses: actions/upload-artifact@v4

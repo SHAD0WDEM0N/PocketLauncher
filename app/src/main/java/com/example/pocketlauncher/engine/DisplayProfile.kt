@@ -6,7 +6,7 @@ object DisplayProfile {
     // Original aspect ratio; intentionally do not inherit legacy global stretch/filter values.
     const val DEFAULT_SCALE=1
     fun system(value:String?):String=when(value?.uppercase(Locale.ROOT)){
-        "GB"->"GB";"GBC"->"GBC";"GBA"->"GBA";else->"OTHER"
+        "GB"->"GB";"GBC"->"GBC";"GBA"->"GBA";"NES"->"NES";"SNES"->"SNES";else->"OTHER"
     }
     fun preferenceName(system:String?)="gameplay_display_platform_"+system(system).lowercase(Locale.ROOT)
 }

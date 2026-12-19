@@ -18,10 +18,10 @@ PocketLauncher (Jetpack Compose UI)
 Native libretro Host Runtime (C++ / JNI)
        │
        ▼
-Direct libretro Cores (mGBA)
+Direct libretro Cores (mGBA / FCEUmm / Snes9x)
        │
        ▼
-Games (GB / GBC / GBA)
+Games (GB / GBC / GBA / NES / SNES)
 ```
 
 PocketLauncher handles the entire experience under one unified roof:
@@ -34,21 +34,21 @@ PocketLauncher handles the entire experience under one unified roof:
 ## 🎯 Target Hardware
 
 Engineered and optimized for dedicated Android retro handhelds:
-- **Retroid Pocket G2**: Reference Android handheld hardware.
+- **Konkr Pocket Advance**: Primary test device (Phase 2.3 verified).
+- **Retroid Pocket G2**: Secondary test hardware.
 - **Mangmi Pocket Air Y**: Low-overhead target ensuring maximum performance and battery longevity.
 - **Universal Android Handhelds & Controllers**: Retroid, Ayn, Anbernic, Logitech G Cloud, Razer Kishi, Backbone One, and Bluetooth gamepads.
 
 ---
 
-## 🕹️ First Systems & Core
+## 🕹️ Systems & Cores
 
-The initial release targets the iconic Nintendo handheld trilogy using a single, unified high-performance core:
-- **Game Boy (GB)**
-- **Game Boy Color (GBC)**
-- **Game Boy Advance (GBA)**
-- **Engine Core**: `mGBA` libretro core
+Phase 2.4 (v0.14.0 development candidate) expands the verified Game Boy host:
+- **GB / GBC / GBA:** pinned mGBA (unchanged).
+- **NES:** pinned FCEUmm (.nes).
+- **SNES:** pinned Snes9x (.sfc / .smc).
 
-Future phases expand to SNES, Genesis, and PS1 once the core pipeline is perfected.
+Original GPU/Canvas rendering, artwork and save files remain supported. See [Phase 2.4 notes](docs/PHASE-2.4.md) for KPA tests, upstream source and licensing information. Snes9x is non-commercial only. No game ROMs are included.
 
 ---
 

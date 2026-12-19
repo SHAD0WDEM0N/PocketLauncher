@@ -81,9 +81,10 @@ object PocketEngine {
     private external fun nativeInit(): String
     private external fun nativeShutdown()
     private external fun nativeGetStatus(): String
-    external fun nativeOpen(directory:String,rom:ByteArray):String
+    external fun nativeOpen(directory:String,rom:ByteArray,coreId:String,path:String):String
     external fun nativeCoreName():String
     external fun nativeTiming():DoubleArray
+    external fun nativeAspect():Float
     external fun nativeStep(mask:Int):IntArray?
     external fun nativeAudio():ShortArray
     external fun nativeStats():LongArray

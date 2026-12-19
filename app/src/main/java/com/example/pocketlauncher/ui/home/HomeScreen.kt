@@ -104,7 +104,7 @@ fun CollectionScreen(state: PocketUiState) {
                             Text("No games imported",color=Paper,fontSize=(22*unit).sp,fontWeight=FontWeight.SemiBold)
                             Spacer(Modifier.height((9*unit).dp))
                             Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=Mint,fontSize=(14*unit).sp)
-                            Text("GB / GBC / GBA • Subfolders scanned automatically",color=Muted,fontSize=(10*unit).sp)
+                            Text("GB / GBC / GBA / NES / SNES • Subfolders scanned automatically",color=Muted,fontSize=(10*unit).sp)
                             Text("Public metadata and artwork downloaded automatically",color=Muted,fontSize=(10*unit).sp)
                         }
                     }
@@ -113,7 +113,7 @@ fun CollectionScreen(state: PocketUiState) {
                     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.height((10 * unit).dp))
                         Text("Choose a system", color = Paper, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold)
-                        Text("YOUR HANDHELD COLLECTION", color = Muted, fontSize = (10 * unit).sp, letterSpacing = 1.sp)
+                        Text("YOUR RETRO COLLECTION", color = Muted, fontSize = (10 * unit).sp, letterSpacing = 1.sp)
                         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((14 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                             state.systems.forEachIndexed { i, item ->
                                 val selected = state.systemIndex == i
@@ -148,7 +148,7 @@ fun CollectionScreen(state: PocketUiState) {
                         }
                         }
                         Spacer(Modifier.height((5 * unit).dp))
-                        Text(if (state.engineReady) "LIBRETRO HOST READY • mGBA" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
+                        Text(if (state.engineReady) "LIBRETRO HOST READY • 3 CORES" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
                     }
                 }
                 Screen.DETAILS -> if(game != null) {
@@ -194,7 +194,7 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v0.13.0", color = Mint, fontSize = (10 * unit).sp)
+                else Text("v"+com.example.pocketlauncher.BuildConfig.VERSION_NAME, color = Mint, fontSize = (10 * unit).sp)
             }
         }
         if(state.scanning && state.screen!=Screen.INPUT_TEST){
@@ -285,6 +285,21 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
 @Composable
 private fun ConsoleArt(system: String, modifier: Modifier) {
     Canvas(modifier) {
+        if(system=="NES"||system=="SNES"){
+            val h=size.height*.55f
+            val w=minOf(size.width*.91f,h*1.8f)
+            val x=(size.width-w)/2f
+            val y=(size.height-h)/2f
+            val body=if(system=="NES")Color(0xFFC4C5C0) else Color(0xFFABA7B6)
+            val accent=if(system=="NES")Color(0xFF9C4945) else Color(0xFF736290)
+            drawRoundRect(Color.Black.copy(alpha=.4f),Offset(x+3f,y+5f),Size(w,h),CornerRadius(h*.08f))
+            drawRoundRect(body,Offset(x,y),Size(w,h),CornerRadius(h*.08f))
+            drawRoundRect(Ink,Offset(x+w*.20f,y+h*.19f),Size(w*.60f,h*.20f),CornerRadius(h*.035f))
+            drawRect(accent,Offset(x+w*.12f,y+h*.65f),Size(w*.18f,h*.12f))
+            drawRect(Ink,Offset(x+w*.57f,y+h*.65f),Size(w*.14f,h*.10f))
+            drawRect(Ink,Offset(x+w*.75f,y+h*.65f),Size(w*.14f,h*.10f))
+            return@Canvas
+        }
         val horizontal = system == "GBA"
         val h = size.height * if (horizontal) .67f else .92f
         val w = minOf(size.width * .88f, h * if (horizontal) 1.8f else .65f)

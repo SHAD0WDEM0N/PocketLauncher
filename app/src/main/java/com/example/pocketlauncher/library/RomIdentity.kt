@@ -8,9 +8,28 @@ object RomIdentity {
     private fun title(bytes: ByteArray, start: Int, end: Int) =
         (start until end).map { u(bytes,it) }.takeWhile { it in 32..126 }.map { it.toChar() }.joinToString("").trim()
 
+    val extensions=setOf("gb","gbc","gba","nes","sfc","smc")
+    fun headerBytes(name:String):Int=if(name.substringAfterLast('.',"").lowercase(Locale.ROOT) in setOf("sfc","smc")) 0x10240 else 0x150
     fun read(name: String, bytes: ByteArray): RomHeader? {
         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-        if(extension !in setOf("gb","gbc","gba")) return null
+        if(extension !in extensions) return null
+        if(extension=="nes"){
+            if(bytes.size<16 || u(bytes,0)!=0x4e || u(bytes,1)!=0x45 || u(bytes,2)!=0x53 || u(bytes,3)!=0x1a)return null
+            return RomHeader("NES","")
+        }
+        if(extension in setOf("sfc","smc")){
+            // SNES ROMs have no single magic. Prefer plausible LoROM/HiROM headers;
+            // allow headerless/homebrew images by extension + minimum size, with final core validation.
+            if(bytes.size<0x8000)return null
+            for(offset in listOf(0,512))for(base in listOf(0x7fc0,0xffc0)){
+                val h=base+offset
+                if(h+64<=bytes.size && u(bytes,h+0x15) in setOf(0x20,0x21,0x22,0x23,0x25,0x30,0x31,0x32,0x35) && u(bytes,h+0x3d)>=0x80){
+                    val t=title(bytes,h,h+21)
+                    if(t.isNotBlank())return RomHeader("SNES",t)
+                }
+            }
+            return RomHeader("SNES","")
+        }
         if(extension=="gba") {
             if(bytes.size<192 || u(bytes,0xb2)!=0x96 || u(bytes,4)!=0x24 || u(bytes,5)!=0xff || u(bytes,6)!=0xae || u(bytes,7)!=0x51) return null
             return RomHeader("GBA",title(bytes,0xa0,0xac))

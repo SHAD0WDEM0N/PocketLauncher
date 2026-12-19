@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,8 +23,10 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Build pinned mGBA core
-        run: bash scripts/build_mgba_android.sh
+      - name: Build pinned mGBA, FCEUmm and Snes9x cores
+        run: |
+          bash scripts/build_mgba_android.sh
+          bash scripts/build_console_cores_android.sh
       - run: chmod +x gradlew
       - name: Test and build
         run: ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
@@ -37,12 +39,24 @@ jobs:
               assert libs and all(p.startswith("lib/arm64-v8a/") for p in libs), libs
               assert "lib/arm64-v8a/libpocket-engine.so" in libs, libs
               assert "lib/arm64-v8a/libmgba_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libfceumm_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libsnes9x_libretro.so" in libs, libs
               assert "assets/licenses/mgba-MPL-2.0.txt" in apk.namelist()
-              print("ARM64 host and mGBA core verification PASS")
+              assert "assets/licenses/fceumm-Copying.txt" in apk.namelist()
+              assert "assets/licenses/snes9x-LICENSE.txt" in apk.namelist()
+              print("ARM64 host and all three cores verification PASS")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.3-DEV-ARM64
+          name: PocketLauncher-Phase2.4-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketLauncher-Phase2.4-core-sources
+          path: |
+            build/core-sources/*.tar.gz
+            scripts/build_console_cores_android.sh
           if-no-files-found: error
           retention-days: 30

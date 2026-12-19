@@ -25,7 +25,7 @@ Verify the archive contains your battery.sav and slot-*.state files; do not unin
     Compress-Archive -Path $folders -DestinationPath .\PocketLauncher-saves.zip
     adb push .\PocketLauncher-saves.zip /sdcard/Download/
 
-Keep the original tar and ZIP somewhere safe. After installing the permanently signed APK, import the ZIP from Start > PocketLauncher update > Import game saves / states BEFORE launching any ROM. Select your original ROM folder again, then check your states. Existing saves are never overwritten by import. Artwork, metadata, library URI grants and settings may need to be recreated after the one-time signing migration. Your ROM files outside the app are not deleted by uninstalling the app. Subsequent same-key updates retain app data. The export/import feature handles mGBA battery RAM, RTC and states only; no keys or ROMs.
+Keep the original tar and ZIP somewhere safe. After installing the permanently signed APK, import the ZIP from Start > PocketLauncher update > Import game saves / states BEFORE launching any ROM. Select your original ROM folder again, then check your states. Existing saves are never overwritten by import. Artwork, metadata, library URI grants and settings may need to be recreated after the one-time signing migration. Your ROM files outside the app are not deleted by uninstalling the app. Subsequent same-key updates retain app data. The export/import feature handles mGBA, FCEUmm and Snes9x battery RAM, RTC and states only; no keys or ROMs.
 
 ## Updating
 

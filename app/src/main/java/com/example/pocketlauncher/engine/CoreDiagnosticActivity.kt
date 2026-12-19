@@ -97,6 +97,7 @@ class CoreDiagnosticActivity:Activity(){
     private var showStats=false
     private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
     private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
+    private val controllerPreset by lazy{java.util.concurrent.atomic.AtomicInteger(prefs.getInt("controller_preset",0).coerceIn(0,3))}
     private val audioPrefs by lazy{getSharedPreferences("gameplay_display",MODE_PRIVATE)}
     private fun immersive(){
         @Suppress("DEPRECATION")
@@ -197,16 +198,23 @@ class CoreDiagnosticActivity:Activity(){
                     video.invalidate();rebuildMenu()
                 },
                 "Back" to {go("main")})
+            "controls"->listOf(
+                "Face buttons: "+ControllerProfile.labels[controllerPreset.get()] to {
+                    val next=(controllerPreset.get()+1)%ControllerProfile.labels.size
+                    controllerPreset.set(next);prefs.edit().putInt("controller_preset",next).apply();rebuildMenu()
+                },
+                "Back" to {go("main")})
             "audio"->listOf(
                 "Volume: "+volume.get()+"%" to {volume.set((volume.get()+25)%125);audioPrefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
                 "Mute / unmute" to {volume.set(if(volume.get()==0)100 else 0);audioPrefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
                 "Back" to {go("main")})
             else->listOf("Resume game" to {closeMenu()},"Save states" to {go("states")},
                 "Display & graphics" to {go("display")},"Audio" to {go("audio")},
+                "Controls" to {go("controls")},
                 ("Fast forward: "+if(fastForward.get())"2× (muted)" else "Off") to {fastForward.set(!fastForward.get());rebuildMenu()},
                 "Exit to collection" to {go("exit")})
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"audio"->"AUDIO";"delete"->"DELETE STATE";"exit"->"EXIT GAME";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"delete"->"DELETE STATE";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -242,6 +250,7 @@ class CoreDiagnosticActivity:Activity(){
     private fun runGame(uri:Uri){
         var track:AudioTrack?=null
         var nativeStarted=false
+        var stagedRom:File?=null
         var save:BatteryStore?=null
         var frames=0L;var written=0L;var dropped=0L
         var peak=0;var audioError=""
@@ -256,12 +265,23 @@ class CoreDiagnosticActivity:Activity(){
             val directory=File(filesDir,"libretro/system").apply{mkdirs()}
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
             nativeStarted=true
-            val err=PocketEngine.nativeOpen(directory.absolutePath,rom)
+            val spec=CoreRegistry.forSystem(platform)?:throw IOException("Unsupported platform")
+            // FCEUmm's fullpath contract requires a private, real .nes file (SAF is not a path).
+            if(spec.fileBacked){
+                val temp=File.createTempFile("pocket-nes-", ".nes", cacheDir)
+                stagedRom=temp
+                temp.writeBytes(rom)
+            }
+            val err=PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,stagedRom?.absolutePath.orEmpty())
             if(err.isNotBlank())throw IOException(err)
             save=BatteryStore(File(filesDir,"libretro/saves"),rom).also{it.restore()}
-            stateStore=StateStore(File(filesDir,"libretro/states"),rom)
+            stateStore=StateStore(File(filesDir,"libretro/states"),rom,spec)
             val core=PocketEngine.nativeCoreName()
             val timing=PocketEngine.nativeTiming()
+            if(spec!=CoreSpec.MGBA){
+                val aspect=PocketEngine.nativeAspect()
+                runOnUiThread{if(!isDestroyed)video.setCoreAspect(aspect)}
+            }
             val fps=timing[0];val inputRate=timing[1].toInt()
             val rate=manager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull()?.takeIf{it in 8000..192000}?:48000
             val resampler=StereoResampler(inputRate,rate)
@@ -307,7 +327,7 @@ class CoreDiagnosticActivity:Activity(){
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
                     pending=ShortArray(0);pendingOffset=0;primed=0;deadline=System.nanoTime();previousFast=fast
                 }
-                val mask=input.mask() and suppressMask.inv()
+                val mask=ControllerProfile.remap(input.mask() and suppressMask.inv(),controllerPreset.get())
                 val frame=PocketEngine.nativeStep(mask)?:break
                 frames++
                 if(frame.size>2)video.offer(frame)
@@ -358,7 +378,7 @@ class CoreDiagnosticActivity:Activity(){
             try{track?.stop()}catch(_:Exception){}
             try{track?.release()}catch(_:Exception){}
             manager.abandonAudioFocusRequest(focus)
-            try{if(nativeStarted)PocketEngine.nativeClose()}finally{session.set(false)}
+            try{if(nativeStarted)PocketEngine.nativeClose()}finally{stagedRom?.delete();session.set(false)}
             runOnUiThread{
                 running=false
                 if(!isFinishing&&!isDestroyed){

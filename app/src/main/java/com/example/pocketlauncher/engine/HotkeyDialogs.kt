@@ -6,11 +6,11 @@ import android.widget.Toast
 import com.example.pocketlauncher.R
 
 class HotkeyDialogs(private val activity:Activity){
-    private val systems=arrayOf("GB","GBC","GBA")
+    private val systems=CoreRegistry.systems
     private fun builder()=AlertDialog.Builder(activity,R.style.PocketMenuDialog)
     fun show(){
         builder().setTitle("Quick menu shortcut")
-            .setItems(arrayOf("Game Boy","Game Boy Color","Game Boy Advance")){_,i->platform(systems[i])}
+            .setItems(CoreRegistry.names.toTypedArray()){_,i->platform(systems[i])}
             .setNegativeButton("Back",null).show()
     }
     private fun notice(text:String){Toast.makeText(activity,text,Toast.LENGTH_LONG).show()}

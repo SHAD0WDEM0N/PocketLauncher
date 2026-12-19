@@ -34,6 +34,7 @@ internal class GameVideoView(context:Context):FrameLayout(context){
         private set
     private var closed=false
     private var generation=0
+    fun setCoreAspect(aspect:Float){options.set(options.get().copy(aspect=aspect));redraw()}
     var scaleMode:Int
         get()=options.get().scale
         set(value){options.set(options.get().copy(scale=value.coerceIn(0,3)));redraw()}
@@ -170,7 +171,7 @@ private class CanvasVideoView(
         val b=bitmap?:return
         if(width<=0||height<=0)return
         val settings=options.get()
-        val dest=VideoGeometry.size(width,height,b.width,b.height,settings.scale)
+        val dest=VideoGeometry.size(width,height,b.width,b.height,settings.scale,settings.aspect)
         val rect=RectF((width-dest.width)/2,(height-dest.height)/2,(width+dest.width)/2,(height+dest.height)/2)
         paint.isFilterBitmap=settings.smooth
         paint.colorFilter=filter(settings.effect,settings.intensity)

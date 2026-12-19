@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -77,7 +77,7 @@ class RomLibrary(private val context:Context) {
                 while(it.moveToNext()){
                     val child=it.getString(0);val name=it.getString(1);val mime=it.getString(2)
                     if(mime==Docs.Document.MIME_TYPE_DIR)pending.add(child)
-                    else if(name.substringAfterLast('.',"").lowercase(Locale.ROOT) in setOf("gb","gbc","gba"))
+                    else if(name.substringAfterLast('.',"").lowercase(Locale.ROOT) in RomIdentity.extensions)
                         results.add(Candidate(Docs.buildDocumentUriUsingTree(root,child),name))
                 }
             }
@@ -88,7 +88,7 @@ class RomLibrary(private val context:Context) {
         val sha=MessageDigest.getInstance("SHA-1");val crc=CRC32()
         val stream=resolver.openInputStream(candidate.uri)?:throw IOException("Cannot read "+candidate.name)
         stream.use {
-            val header=ByteArray(0x150);var n=0
+            val header=ByteArray(RomIdentity.headerBytes(candidate.name));var n=0
             while(n<header.size){val count=it.read(header,n,header.size-n);if(count<0)break;if(count==0)continue;n+=count}
             val info=RomIdentity.read(candidate.name,header.copyOf(n))?:return null
             sha.update(header,0,n);crc.update(header,0,n)
@@ -118,9 +118,14 @@ class RomLibrary(private val context:Context) {
             }
         }catch(e:IOException){return null}finally{connection.disconnect()}
     }
+    private fun catalogName(system:String)=when(system){
+        "NES"->"Nintendo - Nintendo Entertainment System"
+        "SNES"->"Nintendo - Super Nintendo Entertainment System"
+        else->"Nintendo - "+emptySystems.first{it.shortName==system}.name
+    }
     private suspend fun dat(system:String,category:String):List<DatRecord>{
         val file=File(catalogs,system+"_"+category+".dat")
-        val name="Nintendo - "+emptySystems.first{it.shortName==system}.name
+        val name=catalogName(system)
         if(!file.isFile || System.currentTimeMillis()-file.lastModified()>7L*24*60*60*1000){
             val data=download("https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/"+category+"/"+segment(name+".dat"),12*1024*1024)
             if(data!=null && data.toString(Charsets.UTF_8).startsWith("clrmamepro"))
@@ -132,7 +137,7 @@ class RomLibrary(private val context:Context) {
         val file=File(artwork,game.sha1+".png")
         if(file.isFile)return file.absolutePath
         if(!game.matched || game.canonicalName.isBlank())return ""
-        val playlist="Nintendo - "+emptySystems.first{it.shortName==system}.name
+        val playlist=catalogName(system)
         val name=game.canonicalName.map{if(it.code in listOf(38,42,47,58,96,60,62,63,92,124)) '_' else it}.joinToString("")
         val bytes=download("https://thumbnails.libretro.com/"+segment(playlist)+"/Named_Boxarts/"+segment(name+".png"),6*1024*1024)?:return ""
         val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
@@ -145,7 +150,7 @@ class RomLibrary(private val context:Context) {
     private val coverIndexes=mutableMapOf<String,List<String>>()
     private suspend fun coverIndex(system:String):List<String>{
         coverIndexes[system]?.let{return it}
-        val repo="Nintendo_-_"+emptySystems.first{it.shortName==system}.name.replace(' ','_')
+        val repo=catalogName(system).replace(' ','_')
         val cache=File(catalogs,system+"_boxart_index.txt")
         if(!cache.isFile||System.currentTimeMillis()-cache.lastModified()>7L*24*60*60*1000){
             val bytes=download("https://api.github.com/repos/libretro-thumbnails/"+repo+"/git/trees/master?recursive=1",12*1024*1024)
@@ -169,7 +174,7 @@ class RomLibrary(private val context:Context) {
     }
     suspend fun libretroArtwork(system:String,game:SampleGame,replace:Boolean,report:(String)->Unit):SampleGame{
         if(!replace&&game.artPath.isNotBlank()&&File(game.artPath).isFile)return game
-        val repo="Nintendo_-_"+emptySystems.first{it.shortName==system}.name.replace(' ','_')
+        val repo=catalogName(system).replace(' ','_')
         val file=File(artwork,game.sha1+"_libretro.png")
         if(file.isFile&&!replace){report("Libretro cached");return game.copy(artPath=file.absolutePath)}
         val names=coverIndex(system)
@@ -271,7 +276,7 @@ class RomLibrary(private val context:Context) {
                         publisher=fields["publisher"]?.get(match.crc).orEmpty())
                 }else g
                 onProgress("Artwork "+system.shortName+" "+(i+1)+"/"+games.size)
-                val art=cover(system.shortName,m)
+                val art=old?.artPath?.takeIf{it.isNotBlank()&&File(it).isFile}?:cover(system.shortName,m)
                 if(art.isNotEmpty())covers++
                 enriched.add(m.copy(artPath=art))
             }

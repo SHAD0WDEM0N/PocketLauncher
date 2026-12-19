@@ -7,10 +7,10 @@ import java.security.MessageDigest
 import java.text.DateFormat
 import java.util.Date
 
-/** State files are specific to ROM content and the pinned mGBA build. */
-class StateStore(root:File,rom:ByteArray){
+/** State files are specific to ROM content and the pinned emulator build. */
+class StateStore(root:File,rom:ByteArray,core:CoreSpec=CoreSpec.MGBA){
     private val hash=MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(it.toInt() and 255)}
-    private val dir=File(root,"mgba-26b7884/"+hash).apply{mkdirs()}
+    private val dir=File(root,core.stateNamespace+"/"+hash).apply{mkdirs()}
     private fun file(slot:Int):AtomicFile{
         require(slot in 1..10)
         return AtomicFile(File(dir,"slot-"+slot+".state"))

@@ -12,6 +12,8 @@ data class SampleSystem(val name: String, val shortName: String, val games: List
 val emptySystems = listOf(
     SampleSystem("Game Boy", "GB", emptyList()),
     SampleSystem("Game Boy Color", "GBC", emptyList()),
-    SampleSystem("Game Boy Advance", "GBA", emptyList())
+    SampleSystem("Game Boy Advance", "GBA", emptyList()),
+    SampleSystem("NES", "NES", emptyList()),
+    SampleSystem("Super Nintendo", "SNES", emptyList())
 )
 val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "Return")
