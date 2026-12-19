@@ -19,3 +19,11 @@ The permanent signing workflow and master are unchanged. Phase 2.8 is built on d
 5. Restart the launcher; verify favourites/playtime persist. Rescan after artwork/metadata updates, and verify identity survives. If removing/re-adding a ROM, verify it disappears/reappears without losing history.
 6. Export saves/states/history ZIP. Reimport into a compatible development or permanently signed v0.18+ install before launching; verify existing saves and records are not overwritten.
 7. Check PS1 BIOS, graphics, quick menu, save states, audio, and scrapers as regression checks.
+
+## Phase 2.8.1 — Cobalt palette (v0.18.1)
+- Early-2000s-inspired midnight indigo, graphite/slate surfaces, icy-blue selection accents and silver-white text, replacing the muted green look.
+- Gentle top-lit gradient cards and metal-like case shells; no CRT scanlines on the launcher. Original system sprites, pixel heading typography, case geometry and layouts are retained.
+- Applies the shared palette to library, system selector, ROM shelves, game inspection, settings, input diagnostics, BIOS/scraper/update dialogs and in-game quick menu. In-game rendering, shader colours and overlay readability remain separate.
+- KPA visual checks: contrast on selected/unselected cards, game art, small-screen footer, scrolling lists, native dialogues, quick menu and gameplay rendering. Original v0.18.0 source remains preserved.
+
+[Illustrative Cobalt system-selector mock-up](images/cobalt-preview.png) (palette and existing sprites, not a device screenshot).

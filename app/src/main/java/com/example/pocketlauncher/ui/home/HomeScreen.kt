@@ -36,6 +36,22 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontFamily
 import com.example.pocketlauncher.R
 import com.example.pocketlauncher.theme.PixelFontFamily
+import com.example.pocketlauncher.theme.PocketBlack
+import com.example.pocketlauncher.theme.PocketBackdropTop
+import com.example.pocketlauncher.theme.PocketSurface
+import com.example.pocketlauncher.theme.PocketPanelTop
+import com.example.pocketlauncher.theme.PocketPanelBottom
+import com.example.pocketlauncher.theme.PocketFocusTop
+import com.example.pocketlauncher.theme.PocketFocusBottom
+import com.example.pocketlauncher.theme.PocketBorder
+import com.example.pocketlauncher.theme.PocketBevel
+import com.example.pocketlauncher.theme.PocketWhite
+import com.example.pocketlauncher.theme.PocketWhiteDim
+import com.example.pocketlauncher.theme.PocketAccent
+import com.example.pocketlauncher.theme.PocketGlow
+import com.example.pocketlauncher.theme.PocketTrack
+import com.example.pocketlauncher.theme.PocketShelfTop
+import com.example.pocketlauncher.theme.PocketShelfBottom
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.clipToBounds
@@ -59,33 +75,34 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Ink=Color(0xFF10191C)
-private val Panel=Color(0xFF1C2C30)
-private val SelectedPanel=Color(0xFF2B403F)
-private val Mint=Color(0xFFB9E2BA)
-private val Muted=Color(0xFFA6BDB7)
-private val Paper=Color(0xFFE8E8D5)
-private val Rail=Color(0xFF405C59)
+private val Ink=PocketBlack
+private val Panel=PocketSurface
+private val Accent=PocketAccent
+private val Muted=PocketWhiteDim
+private val Paper=PocketWhite
+private val Rail=PocketBorder
 
 /** Crisp square rails and pixel-corner highlights on the selection surface. */
 private fun Modifier.pixelPanel(focused:Boolean=false)=drawBehind{
     val dot=(size.minDimension*.015f).coerceIn(1f,3f)
-    drawRect(if(focused)SelectedPanel else Panel)
-    val line=if(focused)Mint else Rail
+    drawRect(Brush.verticalGradient(if(focused)listOf(PocketFocusTop,PocketFocusBottom) else listOf(PocketPanelTop,PocketPanelBottom)))
+    // A single cool top-edge reflection gives the panels a lightly moulded finish.
+    if(!focused)drawRect(PocketBevel.copy(alpha=.34f),Offset(dot,dot),Size((size.width-2*dot).coerceAtLeast(0f),1f))
+    val line=if(focused)Accent else Rail
     drawRect(line,Offset(0f,0f),Size(size.width,dot))
     drawRect(line,Offset(0f,size.height-dot),Size(size.width,dot))
     drawRect(line,Offset(0f,dot),Size(dot,size.height-dot*2))
     drawRect(line,Offset(size.width-dot,dot),Size(dot,size.height-dot*2))
     if(focused){
         val arm=dot*4
-        drawRect(Mint,Offset(0f,0f),Size(arm,dot*2))
-        drawRect(Mint,Offset(size.width-arm,0f),Size(arm,dot*2))
-        drawRect(Mint,Offset(0f,size.height-dot*2),Size(arm,dot*2))
-        drawRect(Mint,Offset(size.width-arm,size.height-dot*2),Size(arm,dot*2))
-        drawRect(Mint,Offset(0f,0f),Size(dot*2,arm))
-        drawRect(Mint,Offset(size.width-dot*2,0f),Size(dot*2,arm))
-        drawRect(Mint,Offset(0f,size.height-arm),Size(dot*2,arm))
-        drawRect(Mint,Offset(size.width-dot*2,size.height-arm),Size(dot*2,arm))
+        drawRect(Accent,Offset(0f,0f),Size(arm,dot*2))
+        drawRect(Accent,Offset(size.width-arm,0f),Size(arm,dot*2))
+        drawRect(Accent,Offset(0f,size.height-dot*2),Size(arm,dot*2))
+        drawRect(Accent,Offset(size.width-arm,size.height-dot*2),Size(arm,dot*2))
+        drawRect(Accent,Offset(0f,0f),Size(dot*2,arm))
+        drawRect(Accent,Offset(size.width-dot*2,0f),Size(dot*2,arm))
+        drawRect(Accent,Offset(0f,size.height-arm),Size(dot*2,arm))
+        drawRect(Accent,Offset(size.width-dot*2,size.height-arm),Size(dot*2,arm))
     }
 }
 
@@ -105,22 +122,22 @@ fun CollectionScreen(state: PocketUiState) {
     }
     val system = state.systems[state.systemIndex]
     val game = system.games.getOrNull(state.menuIndex)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1C3032), Ink)))) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PocketBackdropTop,Ink)))) {
         val unit = (maxHeight.value / 360f).coerceIn(0.65f, 2f)
         val edge=(19*unit).dp
-        // Fine restrained scanline texture; no shader/filter is applied to covers or text.
+        // Cool ambient top light rather than a CRT scanline on the launcher itself.
+        // In-game shader effects remain separately configurable and unchanged.
         Canvas(Modifier.fillMaxSize()){
-            val step=(8*unit).dp.toPx().coerceAtLeast(4f)
-            var y=0f
-            while(y<size.height){drawRect(Color.Black.copy(alpha=.075f),Offset(0f,y),Size(size.width,1f));y+=step}
+            drawRect(Brush.radialGradient(listOf(PocketGlow.copy(alpha=.14f),Color.Transparent),
+                center=Offset(size.width*.52f,size.height*.08f),radius=size.width*.58f))
         }
         Column(Modifier.fillMaxSize().padding(horizontal = edge, vertical = (10 * unit).dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size((18*unit).dp)){
                     val dot=size.width/5
-                    drawRect(Mint,Offset(dot,0f),Size(dot*3,dot))
-                    drawRect(Mint,Offset(0f,dot),Size(dot*5,dot*3))
-                    drawRect(Mint,Offset(dot,dot*4),Size(dot*3,dot))
+                    drawRect(Accent,Offset(dot,0f),Size(dot*3,dot))
+                    drawRect(Accent,Offset(0f,dot),Size(dot*5,dot*3))
+                    drawRect(Accent,Offset(dot,dot*4),Size(dot*3,dot))
                     drawRect(Ink,Offset(dot,dot*2),Size(dot,dot))
                     drawRect(Ink,Offset(dot*3,dot*2),Size(dot,dot))
                 }
@@ -155,7 +172,7 @@ fun CollectionScreen(state: PocketUiState) {
                         Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             Text("NO GAMES FOUND",color=Paper,fontSize=(18*unit).sp,fontFamily=PixelFontFamily)
                             Spacer(Modifier.height((9*unit).dp))
-                            Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=Mint,fontSize=(14*unit).sp)
+                            Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=Accent,fontSize=(14*unit).sp)
                             Text("Link a dedicated folder in Manage systems.",color=Muted,fontSize=(11*unit).sp)
                         }
                     }
@@ -170,8 +187,8 @@ fun CollectionScreen(state: PocketUiState) {
                                 Canvas(Modifier.size((48*unit).dp)){
                                     val px=size.width/12
                                     drawRect(Rail,Offset(px,px*3),Size(px*10,px*7))
-                                    drawRect(Mint,Offset(px,px*2),Size(px*4,px*2))
-                                    drawRect(Mint,Offset(px,px*4),Size(px*10,px*6))
+                                    drawRect(Accent,Offset(px,px*2),Size(px*4,px*2))
+                                    drawRect(Accent,Offset(px,px*4),Size(px*10,px*6))
                                     drawRect(Panel,Offset(px*2,px*5),Size(px*8,px*4))
                                 }
                                 Text(if(state.scanning)"SCANNING LIBRARY" else "NO SYSTEMS FOUND",color=Paper,fontSize=(16*unit).sp,fontFamily=PixelFontFamily,textAlign=TextAlign.Center)
@@ -182,7 +199,7 @@ fun CollectionScreen(state: PocketUiState) {
                             SystemCarousel(visible,state.systemCarouselPosition,state.visibleIndex,unit,Modifier.weight(1f).fillMaxWidth())
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy((4*unit).dp)){
                                 visible.forEachIndexed{i,_->
-                                    Box(Modifier.width((if(i==state.visibleIndex)10*unit else 4*unit).dp).height((4*unit).dp).background(if(i==state.visibleIndex)Mint else Rail))
+                                    Box(Modifier.width((if(i==state.visibleIndex)10*unit else 4*unit).dp).height((4*unit).dp).background(if(i==state.visibleIndex)Accent else Rail))
                                 }
                             }
                             Spacer(Modifier.height((4*unit).dp))
@@ -202,7 +219,7 @@ fun CollectionScreen(state: PocketUiState) {
                             LaunchedEffect(selected){if(selected)requester.bringIntoView()}
                             Text(label, modifier = Modifier.bringIntoViewRequester(requester).fillMaxWidth(.65f).padding(vertical = 2.dp)
                                 .pixelPanel(selected).padding(horizontal=(10*unit).dp,vertical=(5*unit).dp),
-                                color = if (selected) Mint else Paper, fontSize = (14 * unit).sp)
+                                color = if (selected) Accent else Paper, fontSize = (14 * unit).sp)
                         }
                         }
                         Spacer(Modifier.height((5 * unit).dp))
@@ -215,13 +232,13 @@ fun CollectionScreen(state: PocketUiState) {
                     Row(Modifier.weight(1f).fillMaxWidth().padding((10 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1.15f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                             Canvas(Modifier.fillMaxSize()) {
-                                drawRect(Brush.radialGradient(listOf(Mint.copy(alpha=.13f),Color.Transparent), center=center, radius=size.minDimension*.65f))
+                                drawRect(Brush.radialGradient(listOf(Accent.copy(alpha=.13f),Color.Transparent), center=center, radius=size.minDimension*.65f))
                             }
                             MuseumObject(game, system.shortName, yaw, pitch,
                                 Modifier.fillMaxSize().padding((5 * unit).dp))
                         }
                         Column(Modifier.weight(.85f).padding(start = (12 * unit).dp)) {
-                            Text(system.name.uppercase(Locale.ROOT),color=Mint,fontSize=(11*unit).sp,fontFamily=PixelFontFamily)
+                            Text(system.name.uppercase(Locale.ROOT),color=Accent,fontSize=(11*unit).sp,fontFamily=PixelFontFamily)
                             Text(game.title, color = Paper, fontSize = (23 * unit).sp, fontWeight = FontWeight.Bold, maxLines=2)
                             Text(game.subtitle, color = Muted, fontSize = (12 * unit).sp)
                             Spacer(Modifier.height((12 * unit).dp))
@@ -232,9 +249,9 @@ fun CollectionScreen(state: PocketUiState) {
                             Text(if(game.artPath.isNotEmpty()) (if(game.tgdbId>0) "Cached cover art" else "Libretro cover art") else "Artwork unavailable • generated cover",color=Muted,fontSize=(10*unit).sp)
                             if(state.currentGameHistoryKey!=null){
                                 Spacer(Modifier.height((5*unit).dp))
-                                Text(GameHistory.label(state.currentGameHistory.playMillis,state.currentGameHistory.lastPlayed>0),color=Mint,fontSize=(11*unit).sp)
+                                Text(GameHistory.label(state.currentGameHistory.playMillis,state.currentGameHistory.lastPlayed>0),color=Accent,fontSize=(11*unit).sp)
                                 Text(if(state.currentGameHistory.favourite)"★ FAVOURITE  •  SELECT to remove" else "SELECT  •  Add to favourites",
-                                    color=if(state.currentGameHistory.favourite)Mint else Muted,fontSize=(10*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    color=if(state.currentGameHistory.favourite)Accent else Muted,fontSize=(10*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -248,15 +265,15 @@ fun CollectionScreen(state: PocketUiState) {
                         Text(state.scanTitle.ifBlank{state.libraryStatus},color=Paper,fontSize=(11*unit).sp,
                             modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
                         if(state.onlineEnrichment && state.screen in listOf(Screen.SYSTEMS,Screen.HOME)){
-                            Spacer(Modifier.width((8*unit).dp));Text("Y Skip online",color=Mint,fontSize=(10*unit).sp,maxLines=1)
+                            Spacer(Modifier.width((8*unit).dp));Text("Y Skip online",color=Accent,fontSize=(10*unit).sp,maxLines=1)
                         }
                     }
                     Text(state.libraryStatus,color=Muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     Spacer(Modifier.height((3*unit).dp))
                     if(state.scanTotal>0){
                         LinearProgressIndicator(progress={((state.scanDone-1).coerceAtLeast(0).toFloat()/state.scanTotal).coerceIn(0f,1f)},
-                            modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=Mint,trackColor=Color(0xFF35443E))
-                    }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=Mint,trackColor=Color(0xFF35443E))
+                            modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=Accent,trackColor=PocketTrack)
+                    }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=Accent,trackColor=PocketTrack)
                 }
             }else Text(state.libraryStatus,color=Muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Rail))
@@ -275,7 +292,7 @@ fun CollectionScreen(state: PocketUiState) {
                 }
                 Spacer(Modifier.weight(1f))
                 if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
-                else Text("v"+com.example.pocketlauncher.BuildConfig.VERSION_NAME, color = Mint, fontSize = (10 * unit).sp)
+                else Text("v"+com.example.pocketlauncher.BuildConfig.VERSION_NAME, color = Accent, fontSize = (10 * unit).sp)
             }
         }
 
@@ -302,7 +319,7 @@ private fun GameLibraryPanel(state:PocketUiState,unit:Float,modifier:Modifier){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy((6*unit).dp)){
             GameLibraryTab.entries.forEach{tab->
                 val active=tab==state.libraryTab
-                Text(if(tab==GameLibraryTab.RECENT)"RECENTLY PLAYED" else "FAVOURITES",color=if(active)Mint else Muted,
+                Text(if(tab==GameLibraryTab.RECENT)"RECENTLY PLAYED" else "FAVOURITES",color=if(active)Accent else Muted,
                     fontSize=(12*unit).sp,fontFamily=PixelFontFamily,textAlign=TextAlign.Center,
                     maxLines=1,modifier=Modifier.weight(1f).pixelPanel(active).padding(vertical=(7*unit).dp))
             }
@@ -325,10 +342,10 @@ private fun GameLibraryPanel(state:PocketUiState,unit:Float,modifier:Modifier){
                     ConsoleArt(entry.system.shortName,Modifier.size((44*unit).dp,(32*unit).dp))
                     Spacer(Modifier.width((8*unit).dp))
                     Column(Modifier.weight(1f)){
-                        Text(entry.game.title,color=if(focused)Mint else Paper,fontSize=(14*unit).sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(entry.game.title,color=if(focused)Accent else Paper,fontSize=(14*unit).sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text(entry.system.name+"  •  "+GameHistory.label(entry.record.playMillis,entry.record.lastPlayed>0),color=Muted,fontSize=(10*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
-                    if(entry.record.favourite)Text("★",color=Mint,fontSize=(18*unit).sp,modifier=Modifier.padding(start=(7*unit).dp))
+                    if(entry.record.favourite)Text("★",color=Accent,fontSize=(18*unit).sp,modifier=Modifier.padding(start=(7*unit).dp))
                 }
             }
         }
@@ -338,7 +355,7 @@ private fun GameLibraryPanel(state:PocketUiState,unit:Float,modifier:Modifier){
 @Composable
 private fun Hint(button: String, action: String, unit: Float) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
-        Text(button, color = Mint, fontSize = (9 * unit).sp, fontWeight = FontWeight.Bold,
+        Text(button, color = Accent, fontSize = (9 * unit).sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.background(Panel).border(1.dp,Rail).padding(horizontal = (5 * unit).dp, vertical = (2 * unit).dp))
         Text(action, color = Paper, fontSize = (10 * unit).sp, maxLines = 1)
     }
@@ -394,7 +411,7 @@ private fun SystemCard(item:SampleSystem,focused:Boolean,unit:Float,modifier:Mod
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
         ConsoleArt(item.shortName,Modifier.fillMaxWidth().weight(1f))
         Spacer(Modifier.height((4*unit).dp))
-        Text(item.name.uppercase(Locale.ROOT),color=if(focused)Mint else Paper,fontSize=(12*unit).sp,fontFamily=PixelFontFamily,
+        Text(item.name.uppercase(Locale.ROOT),color=if(focused)Accent else Paper,fontSize=(12*unit).sp,fontFamily=PixelFontFamily,
             maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
         Text("${item.games.size} "+if(item.games.size==1)"game" else "games",color=Muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace,maxLines=1)
     }
@@ -412,10 +429,10 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
         val shelfBottom = maxHeight * .10f
         Canvas(Modifier.fillMaxSize()) {
             val top = size.height * .89f
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF354A49), Color(0xFF152124)), startY = top, endY = size.height),
+            drawRect(Brush.verticalGradient(listOf(PocketShelfTop,PocketShelfBottom), startY = top, endY = size.height),
                 topLeft = Offset(0f, top), size = Size(size.width, size.height-top))
             drawRect(Rail,Offset(0f,top),Size(size.width,2f))
-            drawRect(Brush.radialGradient(listOf(Mint.copy(alpha = .10f), Color.Transparent),
+            drawRect(Brush.radialGradient(listOf(Accent.copy(alpha = .10f), Color.Transparent),
                 center = Offset(size.width / 2, size.height * .55f), radius = size.width * .36f))
         }
         key(system.shortName,system.games.size) {

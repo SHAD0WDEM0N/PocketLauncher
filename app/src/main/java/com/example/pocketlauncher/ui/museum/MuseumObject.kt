@@ -46,9 +46,9 @@ private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap
     val c=AndroidCanvas(bitmap)
     val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val accent=game.color.toInt()
-    val ink=0xFF1C2523.toInt()
-    val paper=0xFFF2F2E9.toInt()
-    val dim=0xFFB9C8C2.toInt()
+    val ink=0xFF1C2535.toInt()
+    val paper=0xFFF2F5FC.toInt()
+    val dim=0xFFBCC8DA.toInt()
     c.drawColor(ink)
     paint.typeface=Typeface.create("sans-serif",Typeface.BOLD)
     if(spine) {
@@ -150,9 +150,9 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
                 val vertices=face.vertices.map{it.rotated(yaw,pitch)}
                 val strength=(.39f+.61f*max(0f,n.dot(lightDir))).coerceIn(0f,1f)
                 val base=when(face.material){
-                    Material.PLASTIC->Color(0xFF4B5551)
-                    Material.BEVEL->Color(0xFF77827C)
-                    Material.SEAM->Color(0xFF272E2B)
+                    Material.PLASTIC->Color(0xFF505B6A)
+                    Material.BEVEL->Color(0xFF8E9BAD)
+                    Material.SEAM->Color(0xFF253040)
                 }
                 val highlight=max(0f,n.dot(Vec3(-.24f,.42f,1f).normalized())).pow(12f)*.10f
                 surfaces.add(Surface(vertices,vertices.map{it.z}.average().toFloat(),

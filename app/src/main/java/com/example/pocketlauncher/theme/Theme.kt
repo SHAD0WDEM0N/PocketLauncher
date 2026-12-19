@@ -7,9 +7,9 @@ import androidx.compose.runtime.Composable
 // PocketLauncher always uses a bespoke dark scheme.
 // We deliberately do NOT follow the device dynamic colour.
 private val PocketColorScheme = darkColorScheme(
-    primary          = PocketAmber,
+    primary          = PocketAccent,
     onPrimary        = PocketBlack,
-    primaryContainer = PocketAmberDim,
+    primaryContainer = PocketAccentDim,
     background       = PocketBlack,
     onBackground     = PocketWhite,
     surface          = PocketSurface,

@@ -30,6 +30,14 @@ import android.widget.TextView
 import android.widget.Toast
 import com.example.pocketlauncher.input.PocketInputMapper
 import com.example.pocketlauncher.input.PocketButton
+import androidx.compose.ui.graphics.toArgb
+import com.example.pocketlauncher.theme.PocketBlack
+import com.example.pocketlauncher.theme.PocketSurface
+import com.example.pocketlauncher.theme.PocketPanelTop
+import com.example.pocketlauncher.theme.PocketFocusTop
+import com.example.pocketlauncher.theme.PocketAccent
+import com.example.pocketlauncher.theme.PocketWhite
+import com.example.pocketlauncher.theme.PocketWhiteDim
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -168,7 +176,7 @@ class CoreDiagnosticActivity:Activity(){
         loadingView=TextView(this).apply{
             setTextColor(Color.WHITE);textSize=16f;gravity=Gravity.CENTER
             setPadding(dp(16),dp(10),dp(16),dp(10))
-            setBackgroundColor(0xDD121918.toInt())
+            setBackgroundColor(PocketBlack.copy(alpha=.87f).toArgb())
             text="Preparing PlayStation disc…\nB Cancel"
             visibility=if(platform=="PS1")View.VISIBLE else View.GONE
         }
@@ -183,13 +191,16 @@ class CoreDiagnosticActivity:Activity(){
         scrim=View(this).apply{setBackgroundColor(0x66000000);visibility=View.GONE;setOnClickListener{closeMenu()}}
         layout.addView(scrim,FrameLayout.LayoutParams(-1,-1))
         drawer=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;setBackgroundColor(0xF2182629.toInt())
+            orientation=LinearLayout.VERTICAL
+            background=android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(PocketPanelTop.copy(alpha=.97f).toArgb(),PocketSurface.copy(alpha=.97f).toArgb()))
             setPadding(dp(16),dp(12),dp(16),dp(10));visibility=View.GONE
         }
-        menuTitle=TextView(this).apply{setTextColor(0xFFB9E2BA.toInt());typeface=resources.getFont(com.example.pocketlauncher.R.font.silkscreen_regular);textSize=16f;setPadding(0,0,0,dp(6))}
+        menuTitle=TextView(this).apply{setTextColor(PocketAccent.toArgb());typeface=resources.getFont(com.example.pocketlauncher.R.font.silkscreen_regular);textSize=16f;setPadding(0,0,0,dp(6))}
         menuList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         menuScroll=ScrollView(this).apply{isFillViewport=false;addView(menuList)}
-        menuNote=TextView(this).apply{setTextColor(0xFFB1C4BA.toInt());textSize=12f}
+        menuNote=TextView(this).apply{setTextColor(PocketWhiteDim.toArgb());textSize=12f}
         drawer.addView(menuTitle);drawer.addView(menuScroll,LinearLayout.LayoutParams(-1,0,1f));drawer.addView(menuNote)
         layout.addView(drawer,FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.43f).toInt(),-1,Gravity.LEFT))
         volume.set(audioPrefs.getInt("volume",100).coerceIn(0,100))
@@ -204,7 +215,7 @@ class CoreDiagnosticActivity:Activity(){
         Thread({runGame(Uri.parse(uri))},"PocketLibretro").start()
     }
     private fun error(text:String){runOnUiThread{
-        if(!isFinishing&&!isDestroyed)AlertDialog.Builder(this).setTitle("PocketLauncher").setMessage(text)
+        if(!isFinishing&&!isDestroyed)AlertDialog.Builder(this,com.example.pocketlauncher.R.style.PocketMenuDialog).setTitle("PocketLauncher").setMessage(text)
             .setPositiveButton("Return"){_,_->finish()}.setOnCancelListener{finish()}.show()
     }}
     private fun isMenuOpen()=::drawer.isInitialized&&drawer.visibility==View.VISIBLE
@@ -302,9 +313,9 @@ class CoreDiagnosticActivity:Activity(){
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
             val row=TextView(this).apply{
-                text=item.first;textSize=15f;setTextColor(Color.WHITE)
+                text=item.first;textSize=15f;setTextColor(if(i==selected)PocketAccent.toArgb() else PocketWhite.toArgb())
                 setPadding(dp(10),dp(8),dp(10),dp(8))
-                setBackgroundColor(if(i==selected)0xFF2B403F.toInt() else Color.TRANSPARENT)
+                setBackgroundColor(if(i==selected)PocketFocusTop.toArgb() else Color.TRANSPARENT)
                 setOnClickListener{if(!stateBusy){selected=i;item.second()}}
             }
             menuList.addView(row)

@@ -54,7 +54,7 @@ Original GPU/Canvas rendering, artwork and save files remain supported. See [Pha
 
 ## ✨ Features
 
-- **Console Operating System Feel**: Pure dark tones (`#0D0D0D`), warm amber accents (`#FFB300`), crisp status bar (clock, battery, Wi-Fi), and contextual bottom button legend (`A` Select, `B` Back, `X` Search, `Y` System).
+- **Console Operating System Feel**: Midnight indigo (`#111A30`), slate panels and ice-blue focus (`#9DDFFF`), crisp status bar (clock, battery, Wi-Fi), and contextual bottom button legend (`A` Select, `B` Back, `X` Search, `Y` System).
 - **Controller-First Navigation**: 100% operable via physical D-pad, face buttons (A/B/X/Y), bumpers/triggers (L1/R1/L2/R2), and Start/Select. Zero touch required.
 - **Hardware Input Diagnostic**: Built-in visual hardware controller test screen displaying real-time button actuation, stick deflection, and keycodes.
 - **Native JNI Engine**: C++20 / C++17 foundation (`libpocketlauncher.so`) built with CMake and Android NDK for minimal input latency and high frame pacing consistency.
@@ -142,3 +142,7 @@ Master CI produces permanently signed ARM64 candidates using the same owner-cont
 ### Phase 2.8 — Pocket Library (v0.18.0 development candidate)
 
 Controller-first Recently played and Favourites accessible via SELECT on the system selector, persistent per-game playtime, and game-history backup/restore. All supported platforms share the same library view; no changes to emulation cores or save formats. See [Phase 2.8 notes](docs/PHASE-2.8.md).
+
+### Phase 2.8.1 — Cobalt (v0.18.1)
+
+An early-2000s-inspired indigo and ice-blue colour direction with cool metallic panels, original pixel console art and the existing slimline layout. The updated palette extends through launcher screens, native menus and the quick menu without affecting emulation shaders.

@@ -14,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.pocketlauncher.input.PocketButton
-import com.example.pocketlauncher.theme.PocketAmber
+import com.example.pocketlauncher.theme.PocketAccent
 import com.example.pocketlauncher.theme.PocketBorder
 import com.example.pocketlauncher.theme.PocketGreen
 import com.example.pocketlauncher.theme.PocketSurface
@@ -135,12 +135,12 @@ private fun ButtonGrid(currentlyHeld: Set<PocketButton>) {
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .background(
-                                color = if (held) PocketAmber else PocketSurface,
+                                color = if (held) PocketAccent else PocketSurface,
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (held) PocketAmber else PocketBorder,
+                                color = if (held) PocketAccent else PocketBorder,
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
                             )
                             .padding(horizontal = 10.dp, vertical = 6.dp),
