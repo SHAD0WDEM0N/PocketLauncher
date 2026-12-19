@@ -194,4 +194,37 @@ class MainScreenViewModelTest {
         vm.onButton(PocketButton.A)
         assertEquals(Screen.HOME,vm.uiState.value.screen)
     }
+    @Test fun collectorViewSwitchIsPerSystemAndDoesNotChangeGameSelection(){
+        val vm=model()
+        val box=com.example.pocketlauncher.ui.museum.CollectorView.BOX
+        val media=com.example.pocketlauncher.ui.museum.CollectorView.MEDIA
+        var saved=setOf("GBC")
+        vm.attachCollectorViews(saved+ "UNKNOWN"){saved=it}
+        vm.onButton(PocketButton.A)
+        vm.onButton(PocketButton.RIGHT)
+        val before=vm.uiState.value
+        assertEquals(box,before.collectorView)
+        vm.onButton(PocketButton.R2)
+        assertEquals(media,vm.uiState.value.collectorView)
+        assertEquals(before.menuIndex,vm.uiState.value.menuIndex)
+        assertEquals(before.carouselPosition,vm.uiState.value.carouselPosition)
+        assertEquals(setOf("GB","GBC"),saved)
+        vm.onButton(PocketButton.R1)
+        assertEquals(media,vm.uiState.value.collectorView)
+        vm.onButton(PocketButton.A)
+        vm.onButton(PocketButton.RIGHT)
+        vm.onButton(PocketButton.R2)
+        assertEquals(box,vm.uiState.value.collectorView)
+        assertEquals(Screen.DETAILS,vm.uiState.value.screen)
+        assertEquals(22f,vm.uiState.value.inspectYaw,.01f)
+        assertEquals(setOf("GB"),saved)
+        vm.onButton(PocketButton.B)
+        vm.onButton(PocketButton.L1)
+        assertEquals(media,vm.uiState.value.collectorView)
+        assertEquals(before.menuIndex,vm.uiState.value.menuIndex)
+        val restarted=model()
+        restarted.attachCollectorViews(saved){}
+        assertEquals(media,restarted.uiState.value.collectorView)
+        assertEquals(Screen.SYSTEMS,restarted.uiState.value.screen)
+    }
 }

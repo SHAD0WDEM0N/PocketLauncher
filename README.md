@@ -150,3 +150,7 @@ An early-2000s-inspired indigo and ice-blue colour direction with cool metallic 
 ### Phase 2.8.2 — Neutral / chrome appearance (v0.18.2)
 
 Settings > Appearance offers Jet Black and Pearl White with actual black/white backdrops, chrome-edged hardware cards and console-specific colour inserts. The choice persists across restarts and applies to system navigation, library, settings, native dialogs and the quick menu. Gameplay rendering settings do not change.
+
+### Phase 2.9 — Collector Mode (v0.19.0)
+
+Switch physical box/jewel-case and cartridge/disc displays with R2 on the shelf or game inspection screen. Per-platform view preferences, original generic 3D media meshes, existing cached cover art and missing-art fallback. See [Phase 2.9 notes and KPA tests](docs/PHASE-2.9.md).

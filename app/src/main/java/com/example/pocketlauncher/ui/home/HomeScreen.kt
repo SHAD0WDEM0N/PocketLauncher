@@ -57,7 +57,8 @@ import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.GameLibraryTab
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.ui.museum.MuseumObject
-import com.example.pocketlauncher.ui.museum.MuseumMeshes
+import com.example.pocketlauncher.ui.museum.CollectorProfiles
+import com.example.pocketlauncher.ui.museum.CollectorView
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -138,11 +139,11 @@ fun CollectionScreen(state: PocketUiState) {
                     }
                     if (game != null) {
                     Box(Modifier.fillMaxWidth().weight(1f)) {
-                        ShelfCarousel(system, state.carouselPosition, unit)
+                        ShelfCarousel(system, state.carouselPosition, unit, state.collectorView)
                     }
                     Column(Modifier.fillMaxWidth().padding(vertical = (5 * unit).dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text((if(state.currentGameHistory.favourite)"★  " else "")+game.title, color = palette.text, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${game.subtitle}  •  ${state.menuIndex + 1} / ${system.games.size}", color = palette.muted, fontSize = (11 * unit).sp)
+                        Text("${game.subtitle}  •  ${state.menuIndex + 1} / ${system.games.size}  •  "+CollectorProfiles.viewName(system.shortName,state.collectorView), color = palette.muted, fontSize = (11 * unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
                     } else {
                         Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
@@ -212,18 +213,18 @@ fun CollectionScreen(state: PocketUiState) {
                                 drawRect(Brush.radialGradient(listOf(palette.glow.copy(alpha=.14f),Color.Transparent), center=center, radius=size.minDimension*.65f))
                             }
                             MuseumObject(game, system.shortName, yaw, pitch,
-                                Modifier.fillMaxSize().padding((5 * unit).dp))
+                                Modifier.fillMaxSize().padding((5 * unit).dp), view=state.collectorView)
                         }
                         Column(Modifier.weight(.85f).padding(start = (12 * unit).dp)) {
                             Text(system.name.uppercase(Locale.ROOT),color=palette.accent,fontSize=(11*unit).sp,fontFamily=PixelFontFamily)
                             Text(game.title, color = palette.text, fontSize = (23 * unit).sp, fontWeight = FontWeight.Bold, maxLines=2)
                             Text(game.subtitle, color = palette.muted, fontSize = (12 * unit).sp)
                             Spacer(Modifier.height((12 * unit).dp))
-                            Text("COLLECTOR CASE",color=palette.text,fontSize=(12*unit).sp,fontFamily=PixelFontFamily)
-                            Text("Rotate with the D-pad or left stick. Y resets the view.", color=palette.muted, fontSize=(11*unit).sp)
+                            Text(CollectorProfiles.viewName(system.shortName,state.collectorView).uppercase(Locale.ROOT),color=palette.text,fontSize=(12*unit).sp,fontFamily=PixelFontFamily)
+                            Text("R2: "+CollectorProfiles.viewName(system.shortName,CollectorProfiles.other(state.collectorView))+"  •  Y: Reset", color=palette.muted, fontSize=(11*unit).sp,maxLines=1)
                             Spacer(Modifier.height((8 * unit).dp))
                             Text(listOf(game.region,game.year,game.developer,game.publisher).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{game.headerTitle.ifBlank{"Local ROM"}},color=palette.muted,fontSize=(10*unit).sp,maxLines=3,overflow=TextOverflow.Ellipsis)
-                            Text(if(game.artPath.isNotEmpty()) (if(game.tgdbId>0) "Cached cover art" else "Libretro cover art") else "Artwork unavailable • generated cover",color=palette.muted,fontSize=(10*unit).sp)
+                            Text(if(game.artPath.isNotEmpty()) (if(state.collectorView==CollectorView.MEDIA) "Cover art preview • generic media" else "Cached cover art") else "Artwork unavailable • generic design",color=palette.muted,fontSize=(10*unit).sp)
                             if(state.currentGameHistoryKey!=null){
                                 Spacer(Modifier.height((5*unit).dp))
                                 Text(GameHistory.label(state.currentGameHistory.playMillis,state.currentGameHistory.lastPlayed>0),color=palette.accent,fontSize=(11*unit).sp)
@@ -256,12 +257,13 @@ fun CollectionScreen(state: PocketUiState) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             Row(Modifier.fillMaxWidth().padding(top = (7 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                 val hints = when (state.screen) {
-                    Screen.HOME -> listOf("↔" to "Browse", "A" to (if(game==null) "Import" else "Inspect"), "B" to "Systems", "L1/R1" to "Switch")
+                    Screen.HOME -> if(game==null) listOf("A" to "Import","B" to "Systems","L1/R1" to "Switch")
+                        else listOf("↔" to "Browse","A" to "Inspect","B" to "Systems","L1/R1" to "Switch","R2" to "View")
                     Screen.SYSTEMS -> if(state.hasVisibleSystems)listOf("↔" to "Browse","A" to "Open","X" to "Systems","SELECT" to "Library") else listOf("A" to "Import","X" to "Add system","SELECT" to "Library")
                     Screen.GAME_LIBRARY -> listOf("↔" to "Tabs","↕" to "Browse","A" to "Open","X" to "Favourite","B" to "Back")
                     Screen.APPEARANCE -> listOf("↔" to "Choose", "A" to "Apply", "B" to "Back")
                     Screen.SETTINGS -> listOf("↕" to "Navigate", "A" to "Select", "B" to "Back")
-                    Screen.DETAILS -> listOf("A" to "Play", "↔↕" to "Rotate", "X" to "Match", "Y" to "Reset", "B" to "Back")
+                    Screen.DETAILS -> listOf("A" to "Play", "↔↕" to "Rotate", "X" to "Match", "R2" to "View", "B" to "Back")
                     else -> listOf("B" to "Back")
                 }
                 hints.forEach { (button, action) ->
@@ -451,15 +453,15 @@ private fun SystemCard(item:SampleSystem,focused:Boolean,unit:Float,modifier:Mod
     }
 }
 
-private const val caseRatio = 1.22f
-
 @Composable
-private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
+private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float, view:CollectorView) {
     val palette=LocalPocketPalette.current
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val localDensity = LocalDensity.current
-        val cardHeight = minOf(maxHeight * .79f, maxWidth * .25f / caseRatio)
-        val cardWidth = cardHeight * caseRatio
+        val profile=CollectorProfiles.forSystem(system.shortName)
+        val ratio=(if(view==CollectorView.BOX)profile.boxAspect else profile.mediaAspect).coerceIn(.90f,1.73f)
+        val cardHeight = minOf(maxHeight * .85f, maxWidth * .29f / ratio)
+        val cardWidth = cardHeight * ratio
         val stepPx = with(localDensity) { (maxWidth * .185f).toPx() }
         val shelfBottom = maxHeight * .10f
         Canvas(Modifier.fillMaxSize()) {
@@ -498,7 +500,7 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
                                 translationX=offset*stepPx
                                 scaleX=scale;scaleY=scale;transformOrigin=TransformOrigin(.5f,1f);alpha=opacity
                             }){
-                            MuseumObject(entry,system.shortName,(offset*-12f).coerceIn(-24f,24f)+12f,4f,Modifier.fillMaxSize())
+                            MuseumObject(entry,system.shortName,(offset*-12f).coerceIn(-24f,24f)+12f,4f,Modifier.fillMaxSize(),view=view)
                         }
                     }
                 }

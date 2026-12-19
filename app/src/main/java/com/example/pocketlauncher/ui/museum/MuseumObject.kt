@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
+import android.graphics.LightingColorFilter
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
@@ -117,7 +118,7 @@ private data class Surface(val points: List<Vec3>,val depth: Float,val color: Co
 
 /** Projects real XYZ polygon meshes onto the Compose canvas. No extra rendering dependency. */
 @Composable
-fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier) {
+fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier, view: CollectorView=CollectorView.BOX) {
     val cover=produceState<Bitmap?>(null,game.artPath) {
         value=withContext(Dispatchers.IO) {
             if(game.artPath.isBlank())null else {
@@ -129,11 +130,24 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
             }
         }
     }.value
-    val aspect=cover?.let{(it.width.toFloat()/it.height).coerceIn(.70f,1.55f)}?:MuseumMeshes.CASE_WIDTH
-    val model=remember(aspect){MuseumMeshes.collectorCase(aspect)}
-    val front=remember(game,system,cover,aspect){caseTexture(game,system,CaseSide.FRONT,cover,aspect)}
-    val back=remember(game,system,aspect){caseTexture(game,system,CaseSide.BACK,aspect=aspect)}
-    val spine=remember(game,system){caseTexture(game,system,CaseSide.SPINE)}
+    val profile=CollectorProfiles.forSystem(system)
+    val model=remember(system,view){MuseumMeshes.forView(system,view)}
+    val aspect=model.width/model.height
+    val front=remember(game,system,cover,view){
+        when{
+            view==CollectorView.BOX->caseTexture(game,system,CaseSide.FRONT,cover,aspect)
+            system=="PS1"->MediaTextures.disc(game,CaseSide.FRONT,cover)
+            else->MediaTextures.cartridge(game,system,CaseSide.FRONT,cover)
+        }
+    }
+    val back=remember(game,system,view){
+        when{
+            view==CollectorView.BOX->caseTexture(game,system,CaseSide.BACK,aspect=aspect)
+            system=="PS1"->MediaTextures.disc(game,CaseSide.BACK,null)
+            else->MediaTextures.cartridge(game,system,CaseSide.BACK,null)
+        }
+    }
+    val spine=remember(game,system,view){if(view==CollectorView.BOX)caseTexture(game,system,CaseSide.SPINE) else null}
     Canvas(modifier) {
         if(size.width<=0f || size.height<=0f)return@Canvas
         val scale=min(size.width/(model.width+.20f),size.height/(model.height+.21f))
@@ -145,14 +159,22 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
         }
         val surfaces=mutableListOf<Surface>()
         model.faces.forEach { face ->
+            // The disc texture is itself an annulus. Skip redundant coplanar
+            // polygons on its faces; still project all inner/outer edge faces.
+            if(view==CollectorView.MEDIA&&system=="PS1"&&face.material==Material.PLASTIC)return@forEach
             val n=face.normal.rotated(yaw,pitch)
             if(n.z>0.005f) {
                 val vertices=face.vertices.map{it.rotated(yaw,pitch)}
                 val strength=(.39f+.61f*max(0f,n.dot(lightDir))).coerceIn(0f,1f)
+                val shell=when{
+                    view==CollectorView.MEDIA->Color(profile.shell.toInt())
+                    system=="PS1"->Color(0xFF3C434E)
+                    else->Color(0xFF505B6A)
+                }
                 val base=when(face.material){
-                    Material.PLASTIC->Color(0xFF505B6A)
-                    Material.BEVEL->Color(0xFF8E9BAD)
-                    Material.SEAM->Color(0xFF253040)
+                    Material.PLASTIC->shell
+                    Material.BEVEL->Color((shell.red*1.45f+.08f).coerceAtMost(1f),(shell.green*1.45f+.08f).coerceAtMost(1f),(shell.blue*1.45f+.08f).coerceAtMost(1f))
+                    Material.SEAM->Color(shell.red*.48f,shell.green*.48f,shell.blue*.48f)
                 }
                 val highlight=max(0f,n.dot(Vec3(-.24f,.42f,1f).normalized())).pow(12f)*.10f
                 surfaces.add(Surface(vertices,vertices.map{it.z}.average().toFloat(),
@@ -182,8 +204,12 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
                 val dst=points.flatMap{listOf(it.x,it.y)}.toFloatArray()
                 val matrix=Matrix()
                 if(matrix.setPolyToPoly(src,0,dst,0,4)) {
-                    drawIntoCanvas { canvas -> canvas.nativeCanvas.drawBitmap(texture,matrix,Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)) }
-                    drawPath(path,Color.Black.copy(alpha=1f-surface.light))
+                    // Lighting the texture itself retains alpha (disc outline and centre hole).
+                    val l=(255*surface.light).roundToInt().coerceIn(0,255)
+                    val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{
+                        colorFilter=LightingColorFilter(AndroidColor.rgb(l,l,l),0)
+                    }
+                    drawIntoCanvas { canvas -> canvas.nativeCanvas.drawBitmap(texture,matrix,p) }
                 }
             }
         }

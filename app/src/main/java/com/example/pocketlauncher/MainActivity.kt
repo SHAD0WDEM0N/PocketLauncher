@@ -350,6 +350,10 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences("collection_selection", MODE_PRIVATE)
         val appearanceContext=applicationContext
         viewModel.attachAppearance(AppearancePreferences.load(appearanceContext)){AppearancePreferences.save(appearanceContext,it)}
+        val collectorPrefs=getSharedPreferences("collector_views",MODE_PRIVATE)
+        viewModel.attachCollectorViews(collectorPrefs.getStringSet("media_systems",emptySet()).orEmpty().toSet()){
+            collectorPrefs.edit().putStringSet("media_systems",it.toSet()).apply()
+        }
         viewModel.setPinnedSystems(pinnedSystems())
         viewModel.attachHistory(historyStore.snapshot(),historyStore::setFavourite)
         viewModel.libraryProgress("Loading saved library…")

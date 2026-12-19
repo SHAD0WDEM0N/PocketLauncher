@@ -33,8 +33,8 @@ object MuseumMeshes {
         return listOf(-x+c to -y,x-c to -y,x to -y+c,x to y-c,x-c to y,-x+c to y,-x to y-c,-x to -y+c)
             .map { (a,b) -> Vec3(a,b,z) }
     }
-    fun collectorCase(aspect:Float=CASE_WIDTH): MuseumModel {
-        val w=aspect.coerceIn(.70f,1.55f);val h=CASE_HEIGHT;val d=CASE_DEPTH
+    fun collectorCase(aspect:Float=CASE_WIDTH, depth:Float=CASE_DEPTH): MuseumModel {
+        val w=aspect.coerceIn(.70f,1.55f);val h=CASE_HEIGHT;val d=depth.coerceIn(.09f,.19f)
         val rings=listOf(
             ring(w-.026f,h-.026f,.023f,-d/2),
             ring(w,h,.030f,-d/2+.013f),
@@ -59,5 +59,71 @@ object MuseumMeshes {
         val sx=-w/2-.001f;val sz=d/2-.016f
         val spine=LabelPlane(listOf(Vec3(sx,y,-sz),Vec3(sx,y,sz),Vec3(sx,-y,sz),Vec3(sx,-y,-sz)),CaseSide.SPINE,Vec3(-1f,0f,0f))
         return MuseumModel(faces,listOf(front,back,spine),w,h)
+    }
+
+    fun forView(system:String,view:CollectorView):MuseumModel {
+        val profile=CollectorProfiles.forSystem(system)
+        return if(view==CollectorView.BOX) collectorCase(profile.boxAspect,profile.boxDepth)
+            else if(system=="PS1") disc() else cartridge(profile)
+    }
+
+    /** Bevelled moulded shell, with real depth, front/back planes and a recessed seam. */
+    fun cartridge(profile:CollectorProfile):MuseumModel {
+        val w=profile.mediaAspect
+        val h=1f
+        val d=profile.mediaDepth
+        val c=profile.corner
+        val rings=listOf(
+            ring(w-.034f,h-.034f,c,-d/2),
+            ring(w,h,c+.008f,-d/2+.017f),
+            ring(w,h,c+.008f,-.004f),
+            ring(w-.009f,h-.009f,c,.0f),
+            ring(w,h,c+.008f,.004f),
+            ring(w,h,c+.008f,d/2-.017f),
+            ring(w-.034f,h-.034f,c,d/2)
+        )
+        val faces=mutableListOf(Face(rings.first().reversed(),Material.PLASTIC),Face(rings.last(),Material.PLASTIC))
+        for(k in 0 until rings.lastIndex) {
+            val lower=rings[k];val upper=rings[k+1]
+            val material=when(k){0,5->Material.BEVEL;2,3->Material.SEAM;else->Material.PLASTIC}
+            for(i in lower.indices){
+                val j=(i+1)%lower.size
+                faces+=Face(listOf(lower[i],lower[j],upper[j],upper[i]),material)
+            }
+        }
+        val x=w*.43f;val y=h*.43f;val z=d/2+.001f
+        return MuseumModel(faces,listOf(
+            LabelPlane(listOf(Vec3(-x,y,z),Vec3(x,y,z),Vec3(x,-y,z),Vec3(-x,-y,z)),CaseSide.FRONT,Vec3(0f,0f,1f)),
+            LabelPlane(listOf(Vec3(x,y,-z),Vec3(-x,y,-z),Vec3(-x,-y,-z),Vec3(x,-y,-z)),CaseSide.BACK,Vec3(0f,0f,-1f))
+        ),w,h)
+    }
+
+    /** An annular optical disc with a real central hole and inner/outer edge faces. */
+    fun disc():MuseumModel {
+        val count=48
+        val d=.022f
+        val outer=.5f
+        val inner=.064f
+        fun circle(radius:Float,z:Float)=List(count){i->
+            val a=(i*2*PI/count).toFloat()
+            Vec3(cos(a)*radius,sin(a)*radius,z)
+        }
+        val front=circle(outer,d/2);val back=circle(outer,-d/2)
+        val frontInner=circle(inner,d/2);val backInner=circle(inner,-d/2)
+        val faces=buildList {
+            for(i in 0 until count){
+                val j=(i+1)%count
+                add(Face(listOf(front[i],front[j],frontInner[j],frontInner[i]),Material.PLASTIC))
+                add(Face(listOf(backInner[i],backInner[j],back[j],back[i]),Material.PLASTIC))
+                add(Face(listOf(back[i],back[j],front[j],front[i]),Material.BEVEL))
+                add(Face(listOf(frontInner[i],frontInner[j],backInner[j],backInner[i]),Material.SEAM))
+            }
+        }
+        val z=d/2+.001f
+        val x=.5f
+        return MuseumModel(faces,listOf(
+            LabelPlane(listOf(Vec3(-x,x,z),Vec3(x,x,z),Vec3(x,-x,z),Vec3(-x,-x,z)),CaseSide.FRONT,Vec3(0f,0f,1f)),
+            LabelPlane(listOf(Vec3(x,x,-z),Vec3(-x,x,-z),Vec3(-x,-x,-z),Vec3(x,-x,-z)),CaseSide.BACK,Vec3(0f,0f,-1f))
+        ),1f,1f)
     }
 }

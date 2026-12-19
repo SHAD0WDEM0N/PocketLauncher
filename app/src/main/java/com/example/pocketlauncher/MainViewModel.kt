@@ -9,6 +9,8 @@ import com.example.pocketlauncher.ui.home.SampleSystem
 import com.example.pocketlauncher.ui.home.SampleGame
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.theme.PocketAppearance
+import com.example.pocketlauncher.ui.museum.CollectorView
+import com.example.pocketlauncher.ui.museum.CollectorProfiles
 import com.example.pocketlauncher.ui.home.settingsItems
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -51,7 +53,9 @@ data class PocketUiState(
     val detailsReturn:Screen = Screen.HOME,
     val appearance:PocketAppearance=PocketAppearance.BLACK,
     val appearanceIndex:Int=0,
+    val mediaSystems:Set<String> = emptySet(),
 ) {
+    val collectorView:CollectorView get()=if(systems.getOrNull(systemIndex)?.shortName?.let{it in mediaSystems}==true)CollectorView.MEDIA else CollectorView.BOX
     // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
     val visibleSystemIndices:List<Int>
         get()=systems.indices.filter{systems[it].games.isNotEmpty()||systems[it].shortName in pinnedSystems}
@@ -82,6 +86,19 @@ class MainViewModel : ViewModel() {
     val actions = actionsChannel.receiveAsFlow()
     private val _uiState = MutableStateFlow(PocketUiState())
     val uiState: StateFlow<PocketUiState> = _uiState.asStateFlow()
+    private var saveMediaSystems:(Set<String>)->Unit={}
+    fun attachCollectorViews(mediaSystems:Set<String>,persist:(Set<String>)->Unit){
+        saveMediaSystems=persist
+        _uiState.update{it.copy(mediaSystems=mediaSystems.intersect(CollectorProfiles.supported))}
+    }
+    private fun toggleCollectorView(){
+        val current=_uiState.value
+        val id=current.systems.getOrNull(current.systemIndex)?.shortName?:return
+        if(id !in CollectorProfiles.supported)return
+        val next=if(id in current.mediaSystems)current.mediaSystems-id else current.mediaSystems+id
+        saveMediaSystems(next)
+        _uiState.update{it.copy(mediaSystems=next,inspectYaw=22f,inspectPitch=8f)}
+    }
     private var saveAppearance:(PocketAppearance)->Unit={}
     fun attachAppearance(appearance:PocketAppearance,persist:(PocketAppearance)->Unit){
         saveAppearance=persist
@@ -167,6 +184,10 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS && current.settingsIndex==5 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.UPDATE);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==6 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.BIOS);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==7 && button==PocketButton.A){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANAGE_SYSTEMS);return true}
+        if(button==PocketButton.R2 && current.screen in listOf(Screen.HOME,Screen.DETAILS)){
+            if(current.systems.getOrNull(current.systemIndex)?.games?.getOrNull(current.menuIndex)!=null)toggleCollectorView()
+            return true
+        }
         if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
         if(current.screen==Screen.GAME_LIBRARY && button==PocketButton.X){toggleFavourite(current.historyEntries.getOrNull(current.libraryIndex)?.key);return true}
