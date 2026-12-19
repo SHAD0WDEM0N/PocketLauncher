@@ -8,6 +8,7 @@ import com.example.pocketlauncher.ui.home.emptySystems
 import com.example.pocketlauncher.ui.home.SampleSystem
 import com.example.pocketlauncher.ui.home.SampleGame
 import com.example.pocketlauncher.library.GameHistory
+import com.example.pocketlauncher.theme.PocketAppearance
 import com.example.pocketlauncher.ui.home.settingsItems
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT }
-enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, GAME_LIBRARY }
+enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, GAME_LIBRARY, APPEARANCE }
 enum class GameLibraryTab { RECENT, FAVOURITES }
 data class HistoryEntry(val systemIndex:Int,val gameIndex:Int,val system:SampleSystem,val game:SampleGame,val key:String,val record:GameHistory)
 data class PocketUiState(
@@ -48,6 +49,8 @@ data class PocketUiState(
     val libraryTab:GameLibraryTab = GameLibraryTab.RECENT,
     val libraryIndex:Int = 0,
     val detailsReturn:Screen = Screen.HOME,
+    val appearance:PocketAppearance=PocketAppearance.BLACK,
+    val appearanceIndex:Int=0,
 ) {
     // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
     val visibleSystemIndices:List<Int>
@@ -79,6 +82,16 @@ class MainViewModel : ViewModel() {
     val actions = actionsChannel.receiveAsFlow()
     private val _uiState = MutableStateFlow(PocketUiState())
     val uiState: StateFlow<PocketUiState> = _uiState.asStateFlow()
+    private var saveAppearance:(PocketAppearance)->Unit={}
+    fun attachAppearance(appearance:PocketAppearance,persist:(PocketAppearance)->Unit){
+        saveAppearance=persist
+        _uiState.update{it.copy(appearance=appearance,appearanceIndex=appearance.ordinal)}
+    }
+    private fun applyAppearance(){
+        val selected=PocketAppearance.entries[_uiState.value.appearanceIndex]
+        saveAppearance(selected)
+        _uiState.update{it.copy(appearance=selected)}
+    }
     private var saveFavourite:(String,Boolean)->Unit = {_,_->}
     fun attachHistory(records:Map<String,GameHistory>,persist:(String,Boolean)->Unit){
         saveFavourite=persist
@@ -154,6 +167,7 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS && current.settingsIndex==5 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.UPDATE);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==6 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.BIOS);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==7 && button==PocketButton.A){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANAGE_SYSTEMS);return true}
+        if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
         if(current.screen==Screen.GAME_LIBRARY && button==PocketButton.X){toggleFavourite(current.historyEntries.getOrNull(current.libraryIndex)?.key);return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.A){actionsChannel.trySend(LibraryAction.CORE_DIAGNOSTIC);return true}
@@ -193,9 +207,19 @@ class MainViewModel : ViewModel() {
                 Screen.SETTINGS -> when (button) {
                     PocketButton.UP, PocketButton.LEFT -> s.copy(settingsIndex = Math.floorMod(s.settingsIndex - 1, settingsItems.size))
                     PocketButton.DOWN, PocketButton.RIGHT -> s.copy(settingsIndex = (s.settingsIndex+1)%settingsItems.size)
-                    PocketButton.A -> if (s.settingsIndex == 2) s.copy(screen = Screen.INPUT_TEST, currentlyHeld = emptySet(), inputEvents = emptyList()) else s.copy(screen = if(s.hasVisibleSystems)s.settingsReturn else Screen.SYSTEMS)
+                    PocketButton.A -> when(settingsItems[s.settingsIndex]){
+                        "Controller diagnostics"->s.copy(screen=Screen.INPUT_TEST,currentlyHeld=emptySet(),inputEvents=emptyList())
+                        "Appearance"->s.copy(screen=Screen.APPEARANCE,appearanceIndex=s.appearance.ordinal)
+                        else->s.copy(screen=if(s.hasVisibleSystems)s.settingsReturn else Screen.SYSTEMS)
+                    }
                     PocketButton.B, PocketButton.START -> s.copy(screen = if(s.hasVisibleSystems)s.settingsReturn else Screen.SYSTEMS)
                     else -> s
+                }
+                Screen.APPEARANCE -> when(button){
+                    PocketButton.LEFT,PocketButton.UP->s.copy(appearanceIndex=Math.floorMod(s.appearanceIndex-1,PocketAppearance.entries.size))
+                    PocketButton.RIGHT,PocketButton.DOWN->s.copy(appearanceIndex=(s.appearanceIndex+1)%PocketAppearance.entries.size)
+                    PocketButton.B,PocketButton.START->s.copy(screen=Screen.SETTINGS)
+                    else->s
                 }
                 Screen.INPUT_TEST -> if (button == PocketButton.B) s.copy(screen = Screen.SETTINGS, currentlyHeld = emptySet()) else s
                 Screen.DETAILS -> when (button) {

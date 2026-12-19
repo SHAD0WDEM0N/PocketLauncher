@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.example.pocketlauncher.theme.PocketLauncherTheme
+import com.example.pocketlauncher.theme.AppearancePreferences
 
 /**
  * MainActivity — single-activity host for PocketLauncher.
@@ -63,7 +64,7 @@ class MainActivity : ComponentActivity() {
     private val updater by lazy{com.example.pocketlauncher.update.UpdateManager(this)}
     private var transferBusy=false
     private fun transferMessage(message:String){
-        if(!isFinishing&&!isDestroyed)android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog)
+        if(!isFinishing&&!isDestroyed)android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
             .setTitle("Game save backup").setMessage(message).setPositiveButton("OK",null).show()
     }
     private val exportPicker=registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->
@@ -131,7 +132,7 @@ class MainActivity : ComponentActivity() {
             val count=platform.installed(this).size
             platform.title+"  •  "+(if(count==0)"Not installed" else "$count installed")
         }
-        val dialog=android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("BIOS")
+        val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("BIOS")
             .setItems(rows.toTypedArray()){_,index->biosPlatformMenu(platforms[index])}
             .setNegativeButton("Back",null).create()
         showBiosDialog(dialog)
@@ -140,7 +141,7 @@ class MainActivity : ComponentActivity() {
         if(isFinishing||isDestroyed||gameRunning)return
         val installed=platform.installed(this)
         val status=if(installed.isEmpty())platform.emptyStatus else "Installed: "+installed.joinToString(", ")
-        val dialog=android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle(platform.title+" BIOS")
+        val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle(platform.title+" BIOS")
             .setMessage(listOfNotNull(message,status,platform.instructions).joinToString("\n\n"))
             .setPositiveButton("Import BIOS"){_,_->
                 pendingBiosPlatform=platform
@@ -193,7 +194,7 @@ class MainActivity : ComponentActivity() {
         if(uri!=null&&id!=null){
             try{
                 if(manualFolders().any{it.key!=id&&it.value==uri}){
-                    android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("Folder already linked")
+                    android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("Folder already linked")
                         .setMessage("Unlink this folder from its other system first.").setPositiveButton("OK",null).show()
                 }else{
                     contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -212,7 +213,7 @@ class MainActivity : ComponentActivity() {
             val mode=when{sys.shortName in folders->"Folder linked";sys.shortName in pinned->"Pinned";sys.games.isNotEmpty()->"Detected";else->"Hidden"}
             sys.name+"  •  "+mode+"  •  "+sys.games.size+" games"
         }
-        android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("Manage systems")
+        android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("Manage systems")
             .setItems(labels.toTypedArray()){_,index->systemOptions(systems[index])}
             .setNegativeButton("Done",null).show()
     }
@@ -222,11 +223,11 @@ class MainActivity : ComponentActivity() {
         val folder=manualFolders()[id]
         val labels=mutableListOf(if(pinned)"Automatic visibility" else "Always show system",if(folder==null)"Link ROM folder" else "Change linked ROM folder")
         if(folder!=null)labels.add("Unlink ROM folder")
-        android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle(system.name)
+        android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle(system.name)
             .setItems(labels.toTypedArray()){_,index->when(index){
                 0->{pinSystem(id,!pinned);manageSystems()}
                 1->{manualTarget=id;pickingFolder=true;manualFolderPicker.launch(folder)}
-                2->android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("Unlink ROM folder?")
+                2->android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("Unlink ROM folder?")
                     .setMessage("The next scan removes games not found in another library folder. ROM files, cached artwork and saves are not deleted.")
                     .setNegativeButton("Cancel"){_,_->systemOptions(system)}.setPositiveButton("Unlink"){_,_->
                         systemPreferences.edit().remove("folder_"+id).apply();scanLibrary(libraryRoot)
@@ -347,6 +348,8 @@ class MainActivity : ComponentActivity() {
         if (com.example.pocketlauncher.engine.PocketEngine.getStatus() == "READY") viewModel.onEngineReady()
 
         val preferences = getSharedPreferences("collection_selection", MODE_PRIVATE)
+        val appearanceContext=applicationContext
+        viewModel.attachAppearance(AppearancePreferences.load(appearanceContext)){AppearancePreferences.save(appearanceContext,it)}
         viewModel.setPinnedSystems(pinnedSystems())
         viewModel.attachHistory(historyStore.snapshot(),historyStore::setFavourite)
         viewModel.libraryProgress("Loading saved library…")
@@ -401,12 +404,12 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            PocketLauncherTheme {
+            val uiState by viewModel.uiState.collectAsState()
+            PocketLauncherTheme(uiState.appearance) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color    = MaterialTheme.colorScheme.background,
                 ) {
-                    val uiState by viewModel.uiState.collectAsState()
                     MainNavigation(
                         uiState   = uiState,
                         viewModel = viewModel,

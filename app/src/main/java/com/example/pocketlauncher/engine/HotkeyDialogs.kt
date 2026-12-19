@@ -2,12 +2,13 @@ package com.example.pocketlauncher.engine
 
 import android.app.Activity
 import android.app.AlertDialog
+import com.example.pocketlauncher.theme.AppearancePreferences
 import android.widget.Toast
 import com.example.pocketlauncher.R
 
 class HotkeyDialogs(private val activity:Activity){
     private val systems=CoreRegistry.systems
-    private fun builder()=AlertDialog.Builder(activity,R.style.PocketMenuDialog)
+    private fun builder()=AlertDialog.Builder(activity,AppearancePreferences.dialogStyle(activity))
     fun show(){
         builder().setTitle("Quick menu shortcut")
             .setItems(CoreRegistry.names.toTypedArray()){_,i->platform(systems[i])}

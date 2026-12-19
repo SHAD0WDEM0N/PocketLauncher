@@ -1,12 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="PocketMenuDialog" parent="@android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#9DDFFF</item>
-        <item name="android:colorBackground">#1D2B46</item>
-        <item name="android:colorForeground">#F2F5FC</item>
-        <item name="android:textColorPrimary">#F2F5FC</item>
-        <item name="android:textColorSecondary">#C0CDE2</item>
-        <item name="android:colorControlHighlight">#304E7B</item>
+        <item name="android:colorAccent">#A7D5FF</item>
+        <item name="android:colorBackground">#17191F</item>
+        <item name="android:colorForeground">#F4F5F8</item>
+        <item name="android:textColorPrimary">#F4F5F8</item>
+        <item name="android:textColorSecondary">#C6CCD5</item>
+        <item name="android:colorControlHighlight">#304967</item>
         <item name="android:windowBackground">@drawable/pocket_dialog_background</item>
+    </style>
+    <style name="PocketMenuDialogLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#244B91</item>
+        <item name="android:colorBackground">#F1F3F6</item>
+        <item name="android:colorForeground">#161C29</item>
+        <item name="android:textColorPrimary">#161C29</item>
+        <item name="android:textColorSecondary">#3F4958</item>
+        <item name="android:colorControlHighlight">#C9D7F0</item>
+        <item name="android:windowBackground">@drawable/pocket_dialog_background_light</item>
     </style>
 </resources>

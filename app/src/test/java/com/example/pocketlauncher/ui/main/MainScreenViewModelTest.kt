@@ -59,6 +59,30 @@ class MainScreenViewModelTest {
         assertEquals(com.example.pocketlauncher.LibraryAction.BIOS,kotlinx.coroutines.withTimeout(1000){vm.actions.first()})
         assertEquals(Screen.SETTINGS,vm.uiState.value.screen)
     }
+    @Test fun appearanceMenuAppliesAndRetainsSelectedMode(){
+        val vm=MainViewModel()
+        val changes=mutableListOf<com.example.pocketlauncher.theme.PocketAppearance>()
+        val black=com.example.pocketlauncher.theme.PocketAppearance.BLACK
+        val white=com.example.pocketlauncher.theme.PocketAppearance.WHITE
+        vm.attachAppearance(black){changes.add(it)}
+        vm.onButton(PocketButton.START)
+        val row=com.example.pocketlauncher.ui.home.settingsItems.indexOf("Appearance")
+        repeat(row){vm.onButton(PocketButton.DOWN)}
+        vm.onButton(PocketButton.A)
+        assertEquals(Screen.APPEARANCE,vm.uiState.value.screen)
+        vm.onButton(PocketButton.RIGHT)
+        assertEquals(black,vm.uiState.value.appearance)
+        assertTrue(changes.isEmpty())
+        vm.onButton(PocketButton.A)
+        assertEquals(white,vm.uiState.value.appearance)
+        assertEquals(listOf(white),changes)
+        vm.onButton(PocketButton.B)
+        assertEquals(Screen.SETTINGS,vm.uiState.value.screen)
+        vm.onButton(PocketButton.B)
+        assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
+        assertEquals(white,vm.uiState.value.appearance)
+        assertEquals(black,com.example.pocketlauncher.theme.PocketAppearance.fromStored("unknown"))
+    }
     @Test fun systemsAndRememberedSelection() {
         val vm = model()
         vm.onButton(PocketButton.A)

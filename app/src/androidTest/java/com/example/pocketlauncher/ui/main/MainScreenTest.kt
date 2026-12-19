@@ -27,6 +27,16 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("FAVOURITES").assertExists()
         composeTestRule.onNodeWithText("NO RECENT GAMES").assertExists()
     }
+    @Test fun appearanceShowsBothBackgroundChoices(){
+        val white=com.example.pocketlauncher.theme.PocketAppearance.WHITE
+        composeTestRule.setContent{PocketLauncherTheme(white){
+            CollectionScreen(PocketUiState(screen=Screen.APPEARANCE,appearance=white,appearanceIndex=white.ordinal))
+        }}
+        composeTestRule.onNodeWithText("APPEARANCE").assertExists()
+        composeTestRule.onNodeWithText("JET BLACK").assertExists()
+        composeTestRule.onNodeWithText("PEARL WHITE").assertExists()
+        composeTestRule.onNodeWithText("ACTIVE").assertExists()
+    }
     @Test fun settingsVisible() {
         composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState(screen = Screen.SETTINGS)) } }
         composeTestRule.onNodeWithText("SETTINGS").assertExists()

@@ -14,12 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.pocketlauncher.input.PocketButton
-import com.example.pocketlauncher.theme.PocketAccent
-import com.example.pocketlauncher.theme.PocketBorder
-import com.example.pocketlauncher.theme.PocketGreen
-import com.example.pocketlauncher.theme.PocketSurface
-import com.example.pocketlauncher.theme.PocketWhiteDim
-import com.example.pocketlauncher.theme.PocketWhiteMuted
+import com.example.pocketlauncher.theme.LocalPocketPalette
 
 // ─────────────────────────────────────────────────────────────────────────────
 // InputTestScreen — Phase 0 controller diagnostic
@@ -42,6 +37,7 @@ fun InputTestScreen(
     currentlyHeld: Set<PocketButton>,
     rawInput: String = "",
 ) {
+    val palette=LocalPocketPalette.current
     val listState = rememberLazyListState()
 
     // Auto-scroll to latest event
@@ -67,32 +63,32 @@ fun InputTestScreen(
         Text(
             text  = rawInput.ifBlank { "Press any button on the controller" },
             style = MaterialTheme.typography.bodySmall,
-            color = PocketWhiteDim,
+            color = palette.muted,
         )
 
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = PocketBorder, thickness = 1.dp)
+        HorizontalDivider(color = palette.border, thickness = 1.dp)
         Spacer(Modifier.height(8.dp))
 
         // ── Live button state grid ────────────────────────────────────────────
         Text(
             text  = "CURRENTLY HELD",
             style = MaterialTheme.typography.headlineMedium,
-            color = PocketWhiteMuted,
+            color = palette.subtle,
         )
         Spacer(Modifier.height(12.dp))
 
         ButtonGrid(currentlyHeld = currentlyHeld)
 
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = PocketBorder, thickness = 1.dp)
+        HorizontalDivider(color = palette.border, thickness = 1.dp)
         Spacer(Modifier.height(16.dp))
 
         // ── Event log ─────────────────────────────────────────────────────────
         Text(
             text  = "EVENT LOG",
             style = MaterialTheme.typography.headlineMedium,
-            color = PocketWhiteMuted,
+            color = palette.subtle,
         )
         Spacer(Modifier.height(8.dp))
 
@@ -109,7 +105,7 @@ fun InputTestScreen(
         Text(
             text  = "B  BACK",
             style = MaterialTheme.typography.labelSmall,
-            color = PocketWhiteMuted,
+            color = palette.subtle,
         )
         Spacer(Modifier.height(8.dp))
     }
@@ -119,6 +115,7 @@ fun InputTestScreen(
 
 @Composable
 private fun ButtonGrid(currentlyHeld: Set<PocketButton>) {
+    val palette=LocalPocketPalette.current
     val rows = listOf(
         listOf(PocketButton.UP, PocketButton.DOWN, PocketButton.LEFT, PocketButton.RIGHT),
         listOf(PocketButton.A, PocketButton.B, PocketButton.X, PocketButton.Y),
@@ -135,12 +132,12 @@ private fun ButtonGrid(currentlyHeld: Set<PocketButton>) {
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .background(
-                                color = if (held) PocketAccent else PocketSurface,
+                                color = if (held) palette.accent else palette.surface,
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (held) PocketAccent else PocketBorder,
+                                color = if (held) palette.accent else palette.border,
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
                             )
                             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -149,7 +146,7 @@ private fun ButtonGrid(currentlyHeld: Set<PocketButton>) {
                             text  = button.name,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (held) MaterialTheme.colorScheme.onPrimary
-                                    else PocketWhiteDim,
+                                    else palette.muted,
                         )
                     }
                 }
@@ -162,8 +159,9 @@ private fun ButtonGrid(currentlyHeld: Set<PocketButton>) {
 
 @Composable
 private fun EventLogRow(event: ButtonEvent) {
+    val palette=LocalPocketPalette.current
     val stateLabel = if (event.pressed) "DOWN" else "UP  "
-    val stateColor = if (event.pressed) PocketGreen else PocketWhiteDim
+    val stateColor = if (event.pressed) palette.success else palette.muted
 
     Row(
         verticalAlignment = Alignment.CenterVertically,

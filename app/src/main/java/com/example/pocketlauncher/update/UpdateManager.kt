@@ -1,6 +1,7 @@
 package com.example.pocketlauncher.update
 
 import android.app.AlertDialog
+import com.example.pocketlauncher.theme.AppearancePreferences
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -38,7 +39,7 @@ class UpdateManager(private val activity:MainActivity){
     private val folder=File(activity.cacheDir,"updates").apply{mkdirs()}
     private val pending=File(folder,APK)
     private var busy=false
-    private fun dialog()=AlertDialog.Builder(activity,R.style.PocketMenuDialog)
+    private fun dialog()=AlertDialog.Builder(activity,AppearancePreferences.dialogStyle(activity))
     private fun message(title:String,text:String){
         if(!activity.isFinishing&&!activity.isDestroyed)dialog().setTitle(title).setMessage(text).setPositiveButton("OK",null).show()
     }
@@ -170,7 +171,7 @@ class UpdateManager(private val activity:MainActivity){
     private fun download(release:Release){
         if(busy)return
         busy=true
-        val progress=android.widget.ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
+        val progress=android.widget.ProgressBar(android.view.ContextThemeWrapper(activity,AppearancePreferences.dialogStyle(activity)),null,android.R.attr.progressBarStyleHorizontal).apply{max=100}
         val box=dialog().setTitle("Downloading "+release.tag).setView(progress).setCancelable(false).create()
         box.show()
         activity.lifecycleScope.launch{

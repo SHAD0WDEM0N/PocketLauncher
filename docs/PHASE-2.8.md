@@ -27,3 +27,11 @@ The permanent signing workflow and master are unchanged. Phase 2.8 is built on d
 - KPA visual checks: contrast on selected/unselected cards, game art, small-screen footer, scrolling lists, native dialogues, quick menu and gameplay rendering. Original v0.18.0 source remains preserved.
 
 [Illustrative Cobalt system-selector mock-up](images/cobalt-preview.png) (palette and existing sprites, not a device screenshot).
+
+## Phase 2.8.2 — Jet Black and Pearl White (v0.18.2)
+- Pure neutral black (default) / white backgrounds. Grey/chrome panel gradients, early-2000s blue selection accents, per-console jewel-colour inserts, original pixel system art and headings supply the retro identity. No launcher-wide colour wash or scanlines.
+- Settings > Appearance displays both miniature theme previews. D-pad chooses, A applies immediately, B returns to Settings. The global preference is saved independently of per-platform graphics and library data.
+- Both themes propagate to the system carousel, game shelf/inspect, game library, scan progress, diagnostics, native BIOS/scraper/update/hotkey dialogs and quick menu. Emulator video, aspect, shaders, save states and audio remain unchanged.
+- Check visibility on the KPA panel and verify the choice survives exiting/restarting, navigating to all menus, playing games, and app updates with compatible signing. Check API key input and the quick menu in both themes, plus white text contrast on dark and dark text contrast on light.
+
+[Illustrative side-by-side appearance preview](images/neutral-preview.png) (mock-up, not an Android screenshot).

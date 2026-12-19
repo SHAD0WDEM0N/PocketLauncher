@@ -54,7 +54,7 @@ Original GPU/Canvas rendering, artwork and save files remain supported. See [Pha
 
 ## ✨ Features
 
-- **Console Operating System Feel**: Midnight indigo (`#111A30`), slate panels and ice-blue focus (`#9DDFFF`), crisp status bar (clock, battery, Wi-Fi), and contextual bottom button legend (`A` Select, `B` Back, `X` Search, `Y` System).
+- **Console Operating System Feel**: Choose Jet Black or Pearl White, with silver-edged panels and blue focus, crisp status bar (clock, battery, Wi-Fi), and contextual bottom button legend (`A` Select, `B` Back, `X` Search, `Y` System).
 - **Controller-First Navigation**: 100% operable via physical D-pad, face buttons (A/B/X/Y), bumpers/triggers (L1/R1/L2/R2), and Start/Select. Zero touch required.
 - **Hardware Input Diagnostic**: Built-in visual hardware controller test screen displaying real-time button actuation, stick deflection, and keycodes.
 - **Native JNI Engine**: C++20 / C++17 foundation (`libpocketlauncher.so`) built with CMake and Android NDK for minimal input latency and high frame pacing consistency.
@@ -146,3 +146,7 @@ Controller-first Recently played and Favourites accessible via SELECT on the sys
 ### Phase 2.8.1 — Cobalt (v0.18.1)
 
 An early-2000s-inspired indigo and ice-blue colour direction with cool metallic panels, original pixel console art and the existing slimline layout. The updated palette extends through launcher screens, native menus and the quick menu without affecting emulation shaders.
+
+### Phase 2.8.2 — Neutral / chrome appearance (v0.18.2)
+
+Settings > Appearance offers Jet Black and Pearl White with actual black/white backdrops, chrome-edged hardware cards and console-specific colour inserts. The choice persists across restarts and applies to system navigation, library, settings, native dialogs and the quick menu. Gameplay rendering settings do not change.
