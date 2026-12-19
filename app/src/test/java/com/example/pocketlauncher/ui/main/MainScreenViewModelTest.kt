@@ -7,6 +7,7 @@ import com.example.pocketlauncher.ui.home.SampleGame
 import org.junit.Assert.*
 import com.example.pocketlauncher.input.StickDirection
 import org.junit.Test
+import kotlinx.coroutines.flow.first
 
 class MainScreenViewModelTest {
     private val fixtures=emptySystems.map{sys->sys.copy(games=List(5){i->SampleGame("Test $i","Test",0xFF687C51,sha1=sys.shortName+i)})}
@@ -46,6 +47,17 @@ class MainScreenViewModelTest {
         assertEquals(Screen.SETTINGS, vm.uiState.value.screen)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.SYSTEMS, vm.uiState.value.screen)
+    }
+    @Test fun biosSettingsActionAvailableWithoutGames() = kotlinx.coroutines.test.runTest {
+        val vm=MainViewModel()
+        val biosIndex=com.example.pocketlauncher.ui.home.settingsItems.indexOf("BIOS")
+        assertTrue(biosIndex>=0)
+        assertFalse(vm.uiState.value.hasVisibleSystems)
+        vm.onButton(PocketButton.START)
+        repeat(biosIndex){vm.onButton(PocketButton.DOWN)}
+        vm.onButton(PocketButton.A)
+        assertEquals(com.example.pocketlauncher.LibraryAction.BIOS,kotlinx.coroutines.withTimeout(1000){vm.actions.first()})
+        assertEquals(Screen.SETTINGS,vm.uiState.value.screen)
     }
     @Test fun systemsAndRememberedSelection() {
         val vm = model()

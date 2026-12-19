@@ -89,23 +89,97 @@ class MainActivity : ComponentActivity() {
     }
     fun exportGameSaves(){if(!transferBusy&&!gameRunning)exportPicker.launch("PocketLauncher-saves.zip")}
     fun importGameSaves(){if(!transferBusy&&!gameRunning)importPicker.launch(arrayOf("application/zip","application/octet-stream"))}
+    // Register only platforms with implemented, validated BIOS importers.
+    // This catalog is independent of the visible ROM collection.
+    private enum class BiosPlatform(
+        val title:String,
+        val instructions:String,
+        val emptyStatus:String,
+        val installed:(android.content.Context)->List<String>,
+        val importBios:(android.content.Context,Uri)->String
+    ){
+        PS1("PlayStation",
+            "Import your own verified SCPH-5500, 5501, 5502 or 1001 BIOS dump. No BIOS is bundled.",
+            "No BIOS installed. HLE fallback may have limited compatibility.",
+            com.example.pocketlauncher.engine.PsxBios::installed,
+            com.example.pocketlauncher.engine.PsxBios::import)
+    }
+    private var pendingBiosPlatform:BiosPlatform?=null
     private val biosPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-        pickingFolder=false
-        if(uri!=null)lifecycleScope.launch{
-            try{
-                val name=withContext(Dispatchers.IO){com.example.pocketlauncher.engine.PsxBios.import(this@MainActivity,uri)}
-                biosMessage("Imported $name")
-            }catch(e:CancellationException){throw e}catch(e:Exception){biosMessage("Import failed: "+e.message)}
+        val platform=pendingBiosPlatform
+        pendingBiosPlatform=null
+        if(platform==null){
+            pickingFolder=false
+        }else if(uri==null){
+            pickingFolder=false
+            biosPlatformMenu(platform)
+        }else lifecycleScope.launch{
+            val message=try{
+                val name=withContext(Dispatchers.IO){platform.importBios(this@MainActivity,uri)}
+                "Imported $name"
+            }catch(e:CancellationException){throw e}catch(e:Exception){"Import failed: "+e.message}
+            finally{pickingFolder=false}
+            biosPlatformMenu(platform,message)
         }
     }
-    private fun biosMessage(message:String?=null){
+    private fun biosMenu(){
         if(isFinishing||isDestroyed||gameRunning)return
-        val installed=com.example.pocketlauncher.engine.PsxBios.installed(this)
-        val status=if(installed.isEmpty())"No BIOS installed. HLE fallback may have limited compatibility." else "Installed: "+installed.joinToString(", ")
-        android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("PlayStation BIOS")
-            .setMessage(listOfNotNull(message,status,"Import your own verified SCPH-5500, 5501, 5502 or 1001 BIOS dump. No BIOS is bundled.").joinToString("\n\n"))
-            .setPositiveButton("Import BIOS"){_,_->pickingFolder=true;biosPicker.launch(arrayOf("*/*"))}
-            .setNegativeButton("Back",null).show()
+        val platforms=BiosPlatform.entries
+        val rows=platforms.map{platform->
+            val count=platform.installed(this).size
+            platform.title+"  •  "+(if(count==0)"Not installed" else "$count installed")
+        }
+        val dialog=android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("BIOS")
+            .setItems(rows.toTypedArray()){_,index->biosPlatformMenu(platforms[index])}
+            .setNegativeButton("Back",null).create()
+        showBiosDialog(dialog)
+    }
+    private fun biosPlatformMenu(platform:BiosPlatform,message:String?=null){
+        if(isFinishing||isDestroyed||gameRunning)return
+        val installed=platform.installed(this)
+        val status=if(installed.isEmpty())platform.emptyStatus else "Installed: "+installed.joinToString(", ")
+        val dialog=android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle(platform.title+" BIOS")
+            .setMessage(listOfNotNull(message,status,platform.instructions).joinToString("\n\n"))
+            .setPositiveButton("Import BIOS"){_,_->
+                pendingBiosPlatform=platform
+                pickingFolder=true
+                biosPicker.launch(arrayOf("*/*"))
+            }
+            .setNegativeButton("Back"){_,_->biosMenu()}
+            .setOnCancelListener{biosMenu()}.create()
+        showBiosDialog(dialog)
+    }
+    private fun showBiosDialog(dialog:android.app.AlertDialog){
+        // Keep hardware B as Back, and A as the focused row/button's confirmation.
+        var aPressed=false
+        var bPressed=false
+        dialog.setOnKeyListener{_,key,event->
+            when(key){
+                KeyEvent.KEYCODE_BUTTON_B->{
+                    if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0)bPressed=true
+                    if(event.action==KeyEvent.ACTION_UP&&bPressed){bPressed=false;dialog.cancel()}
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_A->{
+                    if(event.action==KeyEvent.ACTION_DOWN&&event.repeatCount==0)aPressed=true
+                    if(event.action==KeyEvent.ACTION_UP&&aPressed){
+                        aPressed=false
+                        val focused=dialog.currentFocus
+                        val list=dialog.listView
+                        if(focused is android.widget.Button)focused.performClick()
+                        else if(list!=null&&list.count>0){
+                            val index=list.selectedItemPosition.takeIf{it in 0 until list.count}?:0
+                            list.performItemClick(list.getChildAt(index-list.firstVisiblePosition),index,list.getItemIdAtPosition(index))
+                        }else dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.performClick()
+                    }
+                    true
+                }
+                else->false
+            }
+        }
+        dialog.show()
+        dialog.listView?.let{list->list.requestFocus();list.setSelection(0)}
+            ?:dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.requestFocus()
     }
     private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){gameRunning=false;resetOnResume=false}
     private val manualFolderPicker=registerForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
@@ -249,6 +323,11 @@ class MainActivity : ComponentActivity() {
     }
     override fun onResume(){super.onResume();if(resetOnResume&&!gameRunning&&!pickingFolder){viewModel.goHome();resetOnResume=false}}
 
+    override fun onSaveInstanceState(outState:Bundle){
+        super.onSaveInstanceState(outState)
+        pendingBiosPlatform?.let{outState.putString("pending_bios_platform",it.name)}
+    }
+
     override fun onDestroy() {
         stickHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
@@ -256,6 +335,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingBiosPlatform=BiosPlatform.entries.firstOrNull{it.name==savedInstanceState?.getString("pending_bios_platform")}
+        if(pendingBiosPlatform!=null)pickingFolder=true
         enableEdgeToEdge()
         hideSystemUI()
         if (com.example.pocketlauncher.engine.PocketEngine.getStatus() == "READY") viewModel.onEngineReady()
@@ -289,7 +370,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else if(action==LibraryAction.CORE_DIAGNOSTIC){transferMessage("Wait for save transfer to finish before playing.")}
                         else if(action==LibraryAction.UPDATE){updater.show()}
-                        else if(action==LibraryAction.BIOS){biosMessage()}
+                        else if(action==LibraryAction.BIOS){biosMenu()}
                         else if(action==LibraryAction.MANAGE_SYSTEMS){manageSystems()}
                         else if(action==LibraryAction.HOTKEYS){com.example.pocketlauncher.engine.HotkeyDialogs(this@MainActivity).show()}
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}

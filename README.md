@@ -130,3 +130,7 @@ Adds PCSX-ReARMed, CHD/PBP/BIN-CUE/M3U disc loading, BIOS import, virtual memory
 ### Phase 2.7 — Pocket Retro (v0.17.0)
 
 Original 64×48 pixel console artwork, Silkscreen display typography, phosphor-green focus, clean square selection panels, and the existing 3D collection carousel. The launcher now shows only detected or manually pinned systems; Manage systems can link a dedicated ROM folder to a supported console. See [Phase 2.7 notes](docs/PHASE-2.7.md).
+
+### Phase 2.7.1 — BIOS management (v0.17.1)
+
+Settings > BIOS > PlayStation shows installed BIOS files and the existing verified importer. This platform selection is independent of the visible library and can be extended as future BIOS importers are implemented.

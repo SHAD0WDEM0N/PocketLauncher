@@ -21,3 +21,9 @@
 - Link a dedicated GB/GBC folder, confirm forced system assignment, duplicate removal, and persistence after restart.
 - Unpin, unlink and rescan; confirm only detected/pinned systems appear, and no files/saves are deleted.
 - Check existing quick menu, display settings, PS1, Sega and Nintendo gameplay, and scraper operations.
+
+## Phase 2.7.1 — BIOS management (v0.17.1)
+- Settings > BIOS opens a list of platforms with validated BIOS import support. PlayStation is currently the only importer; additional platforms can be added independently of ROM detection.
+- The platform list shows the installed BIOS count even if no games have been detected. Select PlayStation to see existing BIOS filenames and import a verified dump.
+- Existing files, checksum validation and HLE fallback have not changed. Back returns to the platform list; cancelling the file picker returns to the selected platform. D-pad and A/B navigation supported by the dialogs.
+- KPA checks: open the BIOS menu with no PS1 games, select PlayStation, confirm existing BIOS, cancel the picker, import a valid owned BIOS or reject an invalid file, return to Settings, and launch a PS1 game.

@@ -53,13 +53,13 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.7-DEV-ARM64
+          name: PocketLauncher-Phase2.7.1-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.7-core-sources
+          name: PocketLauncher-Phase2.7.1-core-sources
           path: |
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh
