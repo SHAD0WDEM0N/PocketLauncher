@@ -3,16 +3,19 @@ package com.example.pocketlauncher.update
 import android.content.Context
 import android.net.Uri
 import android.util.AtomicFile
+import com.example.pocketlauncher.library.GameHistory
+import com.example.pocketlauncher.library.GameHistoryStore
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/** Transfer only known save/RTC/state files; no ROMs, keys, or arbitrary paths. */
+/** Transfer only known save/RTC/state files and validated game history; no ROMs, BIOS, keys, or arbitrary paths. */
 object SaveTransfer{
     private const val MAX_ENTRY=16*1024*1024
     private const val MAX_TOTAL=256L*1024*1024
+    private const val HISTORY_ENTRY="pocketlauncher/game-history.tsv"
     private val allowed=Regex("(?:saves/[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|pcsx-e18c574)/[0-9a-f]{40}/slot-(?:[1-9]|10)\\.state|psx/cards/pcsx-card2\\.mcd)")
     private fun relative(name:String)=name.removePrefix("files/").removePrefix("libretro/")
     fun export(context:Context,uri:Uri):Int{
@@ -20,6 +23,12 @@ object SaveTransfer{
         var count=0
         val stream=context.contentResolver.openOutputStream(uri,"w")?:throw IOException("Cannot create backup")
         ZipOutputStream(stream).use{zip->
+            val records=GameHistoryStore(context).snapshot()
+            if(records.isNotEmpty()){
+                val bytes=records.entries.sortedBy{it.key}.joinToString("\n","", "\n"){(key,value)->key+"\t"+value.encode()}.toByteArray(Charsets.UTF_8)
+                if(bytes.size>MAX_ENTRY)throw IOException("Game history backup exceeds size limit")
+                zip.putNextEntry(ZipEntry(HISTORY_ENTRY));zip.write(bytes);zip.closeEntry();count++
+            }
             root.walkTopDown().filter{it.isFile}.forEach{f->
                 val name=f.relativeTo(root).invariantSeparatorsPath
                 if(allowed.matches(name)){
@@ -39,12 +48,25 @@ object SaveTransfer{
                 if(++entries>4096)throw IOException("Too many backup entries")
                 val name=relative(entry.name)
                 if(entry.isDirectory){zip.closeEntry();continue}
-                if(!allowed.matches(name))throw IOException("Unexpected backup entry: "+entry.name.take(100))
+                if(name!=HISTORY_ENTRY&&!allowed.matches(name))throw IOException("Unexpected backup entry: "+entry.name.take(100))
                 val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
                 while(true){val n=zip.read(buffer);if(n<0)break
                     total+=n
                     if(out.size()+n>MAX_ENTRY||total>MAX_TOTAL)throw IOException("Backup size limit exceeded")
                     out.write(buffer,0,n)
+                }
+                if(name==HISTORY_ENTRY){
+                    val records=linkedMapOf<String,GameHistory>()
+                    for(line in out.toString("UTF-8").lineSequence().filter{it.isNotBlank()}){
+                        val parts=line.split('\t')
+                        if(parts.size!=2)throw IOException("Invalid history backup row")
+                        val key=parts[0]
+                        val record=GameHistory.decode(parts[1])?:throw IOException("Invalid history record")
+                        if(GameHistory.key(key.substringBefore(':'),key.substringAfter(':',""))!=key)throw IOException("Invalid history identity")
+                        if(records.put(key,record)!=null)throw IOException("Duplicate history identity")
+                    }
+                    if(GameHistoryStore(context).restoreMissing(records)>0)imported++ else skipped++
+                    zip.closeEntry();continue
                 }
                 val file=File(root,name)
                 if(file.exists()||File(file.path+".bak").exists()){skipped++}

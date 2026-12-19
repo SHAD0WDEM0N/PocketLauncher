@@ -18,6 +18,15 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("NO SYSTEMS FOUND").assertExists()
         composeTestRule.onNodeWithText("GAME BOY").assertDoesNotExist()
     }
+    @Test fun gameLibraryEmptyState(){
+        composeTestRule.setContent{PocketLauncherTheme{
+            CollectionScreen(PocketUiState(screen=Screen.GAME_LIBRARY))
+        }}
+        composeTestRule.onNodeWithText("GAME LIBRARY").assertExists()
+        composeTestRule.onNodeWithText("RECENTLY PLAYED").assertExists()
+        composeTestRule.onNodeWithText("FAVOURITES").assertExists()
+        composeTestRule.onNodeWithText("NO RECENT GAMES").assertExists()
+    }
     @Test fun settingsVisible() {
         composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState(screen = Screen.SETTINGS)) } }
         composeTestRule.onNodeWithText("SETTINGS").assertExists()

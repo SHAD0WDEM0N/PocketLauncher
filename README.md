@@ -138,3 +138,7 @@ Settings > BIOS > PlayStation shows installed BIOS files and the existing verifi
 ### Phase 2.7.2 — permanent signing (v0.17.2)
 
 Master CI produces permanently signed ARM64 candidates using the same owner-controlled signing certificate on every build. See [one-time signing setup and migration](docs/SIGNING.md). Stable releases use the same key and can be installed through the in-app updater.
+
+### Phase 2.8 — Pocket Library (v0.18.0 development candidate)
+
+Controller-first Recently played and Favourites accessible via SELECT on the system selector, persistent per-game playtime, and game-history backup/restore. All supported platforms share the same library view; no changes to emulation cores or save formats. See [Phase 2.8 notes](docs/PHASE-2.8.md).

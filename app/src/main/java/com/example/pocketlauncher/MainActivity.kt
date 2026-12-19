@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private val library by lazy { RomLibrary(applicationContext) }
+    private val historyStore by lazy{com.example.pocketlauncher.library.GameHistoryStore(applicationContext)}
     private var libraryRoot: Uri? = null
     private val systemPreferences by lazy{getSharedPreferences("system_visibility",MODE_PRIVATE)}
     private fun pinnedSystems()=systemPreferences.getStringSet("pinned",emptySet()).orEmpty().toSet()
@@ -70,7 +71,7 @@ class MainActivity : ComponentActivity() {
             transferBusy=true
             lifecycleScope.launch{
                 try{val count=withContext(Dispatchers.IO){com.example.pocketlauncher.update.SaveTransfer.export(this@MainActivity,uri)}
-                    transferMessage("Exported "+count+" save/state files. Keep this ZIP somewhere safe.")
+                    transferMessage("Exported "+count+" backup entries (saves, states and game history). Keep this ZIP somewhere safe.")
                 }catch(e:CancellationException){throw e}catch(e:Exception){transferMessage("Export failed: "+e.message)}
                 finally{transferBusy=false}
             }
@@ -81,8 +82,9 @@ class MainActivity : ComponentActivity() {
             transferBusy=true
             lifecycleScope.launch{
                 try{val counts=withContext(Dispatchers.IO){com.example.pocketlauncher.update.SaveTransfer.importBackup(this@MainActivity,uri)}
-                    transferMessage("Imported "+counts.first+" files; "+counts.second+" existing files kept.")
-                }catch(e:CancellationException){throw e}catch(e:Exception){transferMessage("Import stopped: "+e.message+"; previously imported files were kept.")}
+                    viewModel.refreshHistory(historyStore.snapshot())
+                    transferMessage("Imported "+counts.first+" backup entries; "+counts.second+" existing entries kept.")
+                }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.refreshHistory(historyStore.snapshot());transferMessage("Import stopped: "+e.message+"; previously imported entries were kept.")}
                 finally{transferBusy=false}
             }
         }
@@ -181,7 +183,10 @@ class MainActivity : ComponentActivity() {
         dialog.listView?.let{list->list.requestFocus();list.setSelection(0)}
             ?:dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)?.requestFocus()
     }
-    private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){gameRunning=false;resetOnResume=false}
+    private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
+        gameRunning=false;resetOnResume=false
+        viewModel.refreshHistory(historyStore.snapshot())
+    }
     private val manualFolderPicker=registerForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
         pickingFolder=false
         val id=manualTarget;manualTarget=null
@@ -343,6 +348,7 @@ class MainActivity : ComponentActivity() {
 
         val preferences = getSharedPreferences("collection_selection", MODE_PRIVATE)
         viewModel.setPinnedSystems(pinnedSystems())
+        viewModel.attachHistory(historyStore.snapshot(),historyStore::setFavourite)
         viewModel.libraryProgress("Loading saved library…")
         lifecycleScope.launch {
             try {

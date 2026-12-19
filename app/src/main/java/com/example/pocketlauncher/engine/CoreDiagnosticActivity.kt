@@ -336,6 +336,23 @@ class CoreDiagnosticActivity:Activity(){
         var stagedRom:File?=null
         var stagedDirectory:File?=null
         var save:BatteryStore?=null
+        val playClock=com.example.pocketlauncher.library.PlaytimeClock()
+        val historyKey=com.example.pocketlauncher.library.GameHistory.key(platform,intent.getStringExtra("gameSha").orEmpty())
+        val history by lazy{com.example.pocketlauncher.library.GameHistoryStore(applicationContext)}
+        var playStarted=0L
+        var recorded=false
+        var lastCheckpoint=0L
+        fun checkpoint(now:Long,force:Boolean=false){
+            val key=historyKey?:return
+            if(playStarted==0L)return
+            if(!force&&lastCheckpoint!=0L&&now-lastCheckpoint<15_000_000_000L)return
+            val delta=playClock.pendingMillis()
+            if(delta==0L&&recorded)return
+            try{
+                history.addPlay(key,playStarted,delta)
+                playClock.committed(delta);recorded=true;lastCheckpoint=now
+            }catch(e:Exception){Log.w("PocketLibretro","Playtime checkpoint failed",e);lastCheckpoint=now}
+        }
         var frames=0L;var written=0L;var dropped=0L
         var peak=0;var audioError=""
         val manager=getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -420,6 +437,7 @@ class CoreDiagnosticActivity:Activity(){
             meter.reset(lastSave,frames,video.framesPresented())
             var measuredEpoch=overlayEpoch
             var previousFast=false
+            var historyPaused=false
             while(!stopped.get()){
                 command.getAndSet(null)?.let{(action,index)->
                     val message=try{
@@ -450,12 +468,15 @@ class CoreDiagnosticActivity:Activity(){
                     runOnUiThread{stateBusy=false;if(isMenuOpen()){if(page=="delete")page="states";rebuildMenu();menuNote.text=message} else if(!isFinishing&&!isDestroyed)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}
                 }
                 if(paused.get()){
+                    playClock.pause()
+                    if(!historyPaused){checkpoint(System.nanoTime(),force=true);historyPaused=true}
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
                     pending=ShortArray(0);pendingOffset=0;primed=0
                     deadline=System.nanoTime()
                     meter.reset(deadline,frames,video.framesPresented())
                     LockSupport.parkNanos(15_000_000);continue
                 }
+                historyPaused=false
                 val fast=fastForward.get()
                 val epoch=overlayEpoch
                 if(epoch!=measuredEpoch){
@@ -471,6 +492,10 @@ class CoreDiagnosticActivity:Activity(){
                 val axes=analog.get()
                 val frame=PocketEngine.nativeStep(mask,axes[0],axes[1],axes[2],axes[3])?:break
                 frames++
+                if(playStarted==0L)playStarted=System.currentTimeMillis()
+                val historyNow=System.nanoTime()
+                if(!paused.get()&&!stopped.get())playClock.frame(historyNow) else playClock.pause()
+                checkpoint(historyNow)
                 if(frame.size>2)video.offer(frame)
                 val samples=PocketEngine.nativeAudio()
                 if(samples.isNotEmpty()){
@@ -518,6 +543,7 @@ class CoreDiagnosticActivity:Activity(){
         }catch(e:Exception){if(!stopped.get())failure=e.message?:"Runtime error"}
         catch(e:UnsatisfiedLinkError){failure="Native bridge unavailable"}
         finally{
+            checkpoint(System.nanoTime(),force=true)
             if(frames>0)try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
             try{track?.stop()}catch(_:Exception){}
             try{track?.release()}catch(_:Exception){}

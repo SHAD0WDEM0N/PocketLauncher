@@ -1,7 +1,7 @@
 name: PocketLauncher Android CI
 on:
   push:
-    branches: [master, develop]
+    branches: [master, develop, 'dev/**']
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -82,7 +82,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
         with:
-          name: PocketLauncher-DEV-ARM64
+          name: PocketLauncher-Phase2.8-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

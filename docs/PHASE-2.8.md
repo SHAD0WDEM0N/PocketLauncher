@@ -1,0 +1,21 @@
+# Phase 2.8 — Pocket Library (v0.18.0 development candidate)
+
+## Controller-first collections
+- Home remains the detected/pinned system carousel. SELECT on the system selector opens a compact pixel-styled cross-system Game Library with Recently played and Favourites tabs.
+- Left/right (or L1/R1) switches tabs, up/down moves through the list, A opens the selected game's existing inspect page, X toggles favourite, B returns to the home screen. In inspect view, SELECT toggles favourite; B returns to the originating list.
+- The current title displays its favourite marker and cumulative playtime on the inspect view; existing artwork, metadata, cases, and controller shortcuts are retained.
+- History is private and keyed by canonical platform + ROM content SHA-1, never a metadata title or URI. Only currently indexed games appear in collections; removed games' history remains stored and reappears when the same ROM is found again.
+- Recents are recorded after the first successful emulated frame, not merely upon clicking a ROM. Playtime is elapsed real gameplay time, not emulated time; quick-menu pauses, ROM loading, background/long stalls and fast-forward multiplication are excluded. Checkpoints approximately every 15 seconds, at pause and on normal exit. Abrupt process death can lose the last uncheckpointed interval.
+- The existing save/state ZIP backup now also contains a validated game-history entry, if present. Old ZIPs import as before; new history entries can be imported by v0.18.0+, preserving existing records. No ROMs, BIOS, arbitrary settings, or artwork are included. Export before uninstalling a development build.
+
+## Development APK while signing is deferred
+The permanent signing workflow and master are unchanged. Phase 2.8 is built on dev/phase-2.8 from master; CI outputs a clearly labelled development APK. No signed or stable release is claimed. When the original permanent key is configured, merge the verified development changes into master and use the protected signing flow. Debug-to-debug and debug-to-release certificate differences may require a backup and reinstall.
+
+## KPA acceptance
+1. Install v0.18.0, confirm system selector remains the default home page and only detected/pinned systems show.
+2. Inspect a game and press SELECT; check favourite indicator. Back to systems > SELECT > right to Favourites, confirm title, correct platform and artwork when opened.
+3. Play two games on different platforms, exit normally, open Recently played and confirm newest first. Check playtime after a minute of real gameplay; pause in the quick menu and ensure paused time does not count. Fast-forward should still report elapsed real time.
+4. Confirm A opens the right game's inspect view, B returns to the same list, X unfavourites from the list. Check empty and single-entry views and long list scrolling.
+5. Restart the launcher; verify favourites/playtime persist. Rescan after artwork/metadata updates, and verify identity survives. If removing/re-adding a ROM, verify it disappears/reappears without losing history.
+6. Export saves/states/history ZIP. Reimport into a compatible development or permanently signed v0.18+ install before launching; verify existing saves and records are not overwritten.
+7. Check PS1 BIOS, graphics, quick menu, save states, audio, and scrapers as regression checks.

@@ -8,6 +8,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -47,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pocketlauncher.PocketUiState
 import com.example.pocketlauncher.Screen
+import com.example.pocketlauncher.GameLibraryTab
+import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.ui.museum.MuseumObject
 import com.example.pocketlauncher.ui.museum.MuseumMeshes
 import kotlinx.coroutines.delay
@@ -143,7 +148,7 @@ fun CollectionScreen(state: PocketUiState) {
                         ShelfCarousel(system, state.carouselPosition, unit)
                     }
                     Column(Modifier.fillMaxWidth().padding(vertical = (5 * unit).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(game.title, color = Paper, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text((if(state.currentGameHistory.favourite)"★  " else "")+game.title, color = Paper, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${game.subtitle}  •  ${state.menuIndex + 1} / ${system.games.size}", color = Muted, fontSize = (11 * unit).sp)
                     }
                     } else {
@@ -185,6 +190,7 @@ fun CollectionScreen(state: PocketUiState) {
                         }
                     }
                 }
+                Screen.GAME_LIBRARY -> GameLibraryPanel(state,unit,Modifier.weight(1f).fillMaxWidth())
                 Screen.SETTINGS -> {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("SETTINGS",color=Paper,fontSize=(19*unit).sp,fontFamily=PixelFontFamily)
@@ -224,7 +230,12 @@ fun CollectionScreen(state: PocketUiState) {
                             Spacer(Modifier.height((8 * unit).dp))
                             Text(listOf(game.region,game.year,game.developer,game.publisher).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{game.headerTitle.ifBlank{"Local ROM"}},color=Muted,fontSize=(10*unit).sp,maxLines=3,overflow=TextOverflow.Ellipsis)
                             Text(if(game.artPath.isNotEmpty()) (if(game.tgdbId>0) "Cached cover art" else "Libretro cover art") else "Artwork unavailable • generated cover",color=Muted,fontSize=(10*unit).sp)
-                            Text("A: Play game",color=Muted,fontSize=(10*unit).sp)
+                            if(state.currentGameHistoryKey!=null){
+                                Spacer(Modifier.height((5*unit).dp))
+                                Text(GameHistory.label(state.currentGameHistory.playMillis,state.currentGameHistory.lastPlayed>0),color=Mint,fontSize=(11*unit).sp)
+                                Text(if(state.currentGameHistory.favourite)"★ FAVOURITE  •  SELECT to remove" else "SELECT  •  Add to favourites",
+                                    color=if(state.currentGameHistory.favourite)Mint else Muted,fontSize=(10*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 } else Spacer(Modifier.weight(1f))
@@ -252,7 +263,8 @@ fun CollectionScreen(state: PocketUiState) {
             Row(Modifier.fillMaxWidth().padding(top = (7 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                 val hints = when (state.screen) {
                     Screen.HOME -> listOf("↔" to "Browse", "A" to (if(game==null) "Import" else "Inspect"), "B" to "Systems", "L1/R1" to "Switch")
-                    Screen.SYSTEMS -> if(state.hasVisibleSystems)listOf("↔" to "Browse","A" to "Open","X" to "Systems") else listOf("A" to "Import","X" to "Add system")
+                    Screen.SYSTEMS -> if(state.hasVisibleSystems)listOf("↔" to "Browse","A" to "Open","X" to "Systems","SELECT" to "Library") else listOf("A" to "Import","X" to "Add system","SELECT" to "Library")
+                    Screen.GAME_LIBRARY -> listOf("↔" to "Tabs","↕" to "Browse","A" to "Open","X" to "Favourite","B" to "Back")
                     Screen.SETTINGS -> listOf("↕" to "Navigate", "A" to "Select", "B" to "Back")
                     Screen.DETAILS -> listOf("A" to "Play", "↔↕" to "Rotate", "X" to "Match", "Y" to "Reset", "B" to "Back")
                     else -> listOf("B" to "Back")
@@ -267,6 +279,59 @@ fun CollectionScreen(state: PocketUiState) {
             }
         }
 
+    }
+}
+
+@Composable
+private fun GameLibraryPanel(state:PocketUiState,unit:Float,modifier:Modifier){
+    val entries=state.historyEntries
+    val listState=rememberLazyListState()
+    LaunchedEffect(state.libraryTab,state.libraryIndex,entries.map{it.key}){
+        if(entries.isNotEmpty()){
+            val index=state.libraryIndex.coerceIn(0,entries.lastIndex)
+            if(listState.layoutInfo.visibleItemsInfo.none{it.index==index})listState.scrollToItem(index)
+        }
+    }
+    Column(modifier.padding(top=(8*unit).dp,bottom=(5*unit).dp)){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Text("GAME LIBRARY",color=Paper,fontSize=(17*unit).sp,fontFamily=PixelFontFamily)
+            Spacer(Modifier.weight(1f))
+            Text("${entries.size} "+(if(entries.size==1)"GAME" else "GAMES"),color=Muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace)
+        }
+        Spacer(Modifier.height((6*unit).dp))
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy((6*unit).dp)){
+            GameLibraryTab.entries.forEach{tab->
+                val active=tab==state.libraryTab
+                Text(if(tab==GameLibraryTab.RECENT)"RECENTLY PLAYED" else "FAVOURITES",color=if(active)Mint else Muted,
+                    fontSize=(12*unit).sp,fontFamily=PixelFontFamily,textAlign=TextAlign.Center,
+                    maxLines=1,modifier=Modifier.weight(1f).pixelPanel(active).padding(vertical=(7*unit).dp))
+            }
+        }
+        Spacer(Modifier.height((6*unit).dp))
+        if(entries.isEmpty()){
+            Column(Modifier.fillMaxWidth().weight(1f).pixelPanel(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                Text(if(state.libraryTab==GameLibraryTab.RECENT)"NO RECENT GAMES" else "NO FAVOURITES",
+                    color=Paper,fontFamily=PixelFontFamily,fontSize=(15*unit).sp)
+                Spacer(Modifier.height((6*unit).dp))
+                Text(if(state.libraryTab==GameLibraryTab.RECENT)"Played games will appear here." else "Inspect a game and press SELECT to add it.",
+                    color=Muted,fontSize=(12*unit).sp,textAlign=TextAlign.Center,modifier=Modifier.padding(horizontal=(10*unit).dp))
+            }
+        }else LazyColumn(state=listState,modifier=Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement=Arrangement.spacedBy((4*unit).dp),contentPadding=PaddingValues(bottom=(2*unit).dp)){
+            itemsIndexed(entries,key={_,entry->entry.key}){index,entry->
+                val focused=index==state.libraryIndex
+                Row(Modifier.fillMaxWidth().pixelPanel(focused).padding(horizontal=(8*unit).dp,vertical=(5*unit).dp),
+                    verticalAlignment=Alignment.CenterVertically){
+                    ConsoleArt(entry.system.shortName,Modifier.size((44*unit).dp,(32*unit).dp))
+                    Spacer(Modifier.width((8*unit).dp))
+                    Column(Modifier.weight(1f)){
+                        Text(entry.game.title,color=if(focused)Mint else Paper,fontSize=(14*unit).sp,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text(entry.system.name+"  •  "+GameHistory.label(entry.record.playMillis,entry.record.lastPlayed>0),color=Muted,fontSize=(10*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    }
+                    if(entry.record.favourite)Text("★",color=Mint,fontSize=(18*unit).sp,modifier=Modifier.padding(start=(7*unit).dp))
+                }
+            }
+        }
     }
 }
 
