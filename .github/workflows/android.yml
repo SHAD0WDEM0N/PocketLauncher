@@ -18,6 +18,13 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Verify permanent signing key (master)
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        env:
+          KEYSTORE: ${{ secrets.POCKETLAUNCHER_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
+          SIGNER_SHA256: ${{ vars.POCKETLAUNCHER_SIGNER_SHA256 }}
+        run: bash scripts/sign-apk.sh --check
       - name: Install SDK and native toolchain
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
@@ -51,15 +58,37 @@ jobs:
               assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
               print("ARM64 host and all five cores verification PASS")
           PY
+      - name: Assemble release candidate (master)
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+      - name: Sign and verify ARM64 candidate (master)
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        env:
+          KEYSTORE: ${{ secrets.POCKETLAUNCHER_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
+          SIGNER_SHA256: ${{ vars.POCKETLAUNCHER_SIGNER_SHA256 }}
+        run: bash scripts/sign-apk.sh
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         with:
-          name: PocketLauncher-Phase2.7.1-DEV-ARM64
+          name: PocketLauncher-SIGNED-ARM64
+          path: |
+            dist/PocketLauncher-ARM64.apk
+            dist/PocketLauncher-ARM64.apk.sha256
+            dist/signing-certificate.txt
+            dist/version.txt
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
+        with:
+          name: PocketLauncher-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.7.1-core-sources
+          name: PocketLauncher-core-sources
           path: |
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh

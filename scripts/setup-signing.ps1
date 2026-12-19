@@ -1,19 +1,77 @@
-# Run once on a trusted Windows PC with Java keytool and GitHub CLI installed.
-# The private key stays outside the repository. Do not upload it to chat or commit it.
+# Run once on a trusted Windows PC. Keep the key/password offline, never share in chat.
 $ErrorActionPreference = "Stop"
 $repo = "SHAD0WDEM0N/PocketLauncher"
 $dir = Join-Path $env:USERPROFILE ".pocketlauncher-signing"
-New-Item -ItemType Directory -Force $dir | Out-Null
 $key = Join-Path $dir "pocketlauncher.p12"
-if (-not (Test-Path $key)) {
-    & keytool -genkeypair -keystore $key -storetype PKCS12 -alias pocketlauncher -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=PocketLauncher, O=Upkite Studios, C=GB"
-    if ($LASTEXITCODE -ne 0) { throw "Key generation failed" }
+$gh = (Get-Command gh -ErrorAction Stop).Source
+$keytool = (Get-Command keytool -ErrorAction Stop).Source
+
+function Assert-Exit([string]$message) {
+    if ($LASTEXITCODE -ne 0) { throw $message }
 }
-& gh auth status
-if ($LASTEXITCODE -ne 0) { throw "Run gh auth login first" }
-[Convert]::ToBase64String([IO.File]::ReadAllBytes($key)) | & gh secret set POCKETLAUNCHER_KEYSTORE_BASE64 --repo $repo
-if ($LASTEXITCODE -ne 0) { throw "Keystore secret failed" }
-Write-Host "Enter the exact keystore password when GitHub CLI prompts:"
-& gh secret set POCKETLAUNCHER_KEYSTORE_PASSWORD --repo $repo
-if ($LASTEXITCODE -ne 0) { throw "Password secret failed" }
-Write-Host "Keep an offline backup of $key and the password. Never regenerate the key for an update."
+function Set-Secret([string]$name, [string]$value) {
+    # Send exactly the secret value through stdin, not via command-line arguments.
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $gh
+    $psi.Arguments = "secret set $name --repo $repo"
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $proc.StandardInput.Write($value)
+        $proc.StandardInput.Close()
+        $proc.WaitForExit()
+        if ($proc.ExitCode -ne 0) { throw "Could not set $name" }
+    } finally { $proc.Dispose() }
+}
+
+& $gh auth status
+Assert-Exit "Run gh auth login first."
+$secretNames = @(& $gh secret list --repo $repo --json name --jq '.[].name')
+Assert-Exit "Cannot inspect repository signing secrets. Use the repository owner account."
+$variables = @(& $gh variable list --repo $repo --json name,value --jq '.[] | select(.name == "POCKETLAUNCHER_SIGNER_SHA256") | .value')
+Assert-Exit "Cannot inspect repository signing variable."
+$pinned = ($variables -join "").Trim().ToLowerInvariant()
+$hasSigningSecrets = ($secretNames -contains "POCKETLAUNCHER_KEYSTORE_BASE64") -or ($secretNames -contains "POCKETLAUNCHER_KEYSTORE_PASSWORD")
+if (($hasSigningSecrets -or $pinned) -and !(Test-Path -LiteralPath $key)) {
+    throw "Signing is already configured or partially configured. Restore the ORIGINAL key to $key before continuing; do not generate a replacement."
+}
+if ($hasSigningSecrets -and !$pinned) {
+    $confirm = Read-Host "Signing secrets already exist. Only proceed if $key is the original key. Type ORIGINAL to continue"
+    if ($confirm -cne "ORIGINAL") { throw "Stopped without changing credentials." }
+}
+New-Item -ItemType Directory -Force $dir | Out-Null
+if (!(Test-Path -LiteralPath $key)) {
+    Write-Host "Choose a strong, unique keystore password and keep it in your password manager."
+    & $keytool -genkeypair -keystore $key -storetype PKCS12 -alias pocketlauncher -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=PocketLauncher, O=Upkite Studios, C=GB"
+    Assert-Exit "Key generation failed."
+}
+$secure = Read-Host "Enter the exact keystore password" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+$cert = Join-Path $dir "pocketlauncher-public-cert.der"
+try {
+    $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    $env:POCKETLAUNCHER_SETUP_PASSWORD = $password
+    & $keytool -exportcert -keystore $key -storetype PKCS12 -alias pocketlauncher -storepass:env POCKETLAUNCHER_SETUP_PASSWORD -file $cert
+    Assert-Exit "Keystore password or alias is invalid."
+    $fingerprint = (Get-FileHash -Algorithm SHA256 -LiteralPath $cert).Hash.ToLowerInvariant()
+    if ($pinned -and ($pinned -ne $fingerprint)) {
+        throw "The key does not match the repository's pinned signing certificate. No credentials changed."
+    }
+    if (!$pinned) {
+        & $gh variable set POCKETLAUNCHER_SIGNER_SHA256 --repo $repo --body $fingerprint
+        Assert-Exit "Could not pin the signing certificate."
+    }
+    Set-Secret "POCKETLAUNCHER_KEYSTORE_BASE64" ([Convert]::ToBase64String([IO.File]::ReadAllBytes($key)))
+    Set-Secret "POCKETLAUNCHER_KEYSTORE_PASSWORD" $password
+} finally {
+    Remove-Item Env:POCKETLAUNCHER_SETUP_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable password -ErrorAction SilentlyContinue
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    $secure.Dispose()
+}
+Write-Host "Signing configured. Public certificate SHA-256: $fingerprint"
+Write-Host "Keep an encrypted offline backup of $key and its password. NEVER regenerate it."
+& $gh workflow run android.yml --repo $repo --ref master
+Assert-Exit "Signing is configured; manually run PocketLauncher Android CI on master if dispatch failed."
+Write-Host "First signed build queued: https://github.com/$repo/actions"

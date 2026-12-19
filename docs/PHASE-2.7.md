@@ -27,3 +27,7 @@
 - The platform list shows the installed BIOS count even if no games have been detected. Select PlayStation to see existing BIOS filenames and import a verified dump.
 - Existing files, checksum validation and HLE fallback have not changed. Back returns to the platform list; cancelling the file picker returns to the selected platform. D-pad and A/B navigation supported by the dialogs.
 - KPA checks: open the BIOS menu with no PS1 games, select PlayStation, confirm existing BIOS, cancel the picker, import a valid owned BIOS or reject an invalid file, return to Settings, and launch a PS1 game.
+
+## Phase 2.7.2 — permanent APK signing (v0.17.2)
+KPA validation of v0.17.1: BIOS menu PASS; PlayStation games launch with imported BIOS PASS. The verified code is preserved in `verified/phase-2.7.1`.
+Master CI now checks the owner-provided permanent certificate, produces a signed ARM64 APK and does not publish an ephemeral debug candidate. See [Signing setup and migration](SIGNING.md). Signing requires the one-time owner setup before build; test one in-place upgrade on KPA before calling migration complete.

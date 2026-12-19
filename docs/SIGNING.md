@@ -1,32 +1,43 @@
 # Permanent signing and in-app updates
 
-The repository previously built debug APKs on ephemeral GitHub runners. Android updates require the same package name and signing certificate. A new permanent key cannot replace an old APK signed with a different debug key. Do not uninstall until backups are verified.
+Starting with v0.17.2, all master CI builds are permanently signed release candidates. Android requires a matching signing identity and package ID for in-place upgrades. Earlier CI APKs used ephemeral debug keys. A new permanent key cannot replace a differently signed installed APK. Keep the old APK installed until you have verified your backups and obtained the first signed APK.
 
 ## One-time key setup (repository owner)
 
-Install Java (keytool) and GitHub CLI on a trusted PC. Run gh auth login, then scripts/setup-signing.ps1 from the repository. It creates a PKCS12 key outside the repo and uploads the two GitHub Actions secrets, without printing the key or password. Do not share them. Preserve the original keystore and password offline; never regenerate for future updates. If the original installed debug signing key is available and you deliberately choose to migrate with it, contact the maintainer before creating a new key.
+On a trusted Windows PC, install Java (JDK 17 or later, with keytool on PATH) and GitHub CLI. Sign in with the repository owner account:
 
-Open Actions > PocketLauncher signed release > Run workflow on master. Leave publish unchecked to get the permanently signed candidate APK for testing. Once verified, run again with publish checked to publish stable release. Subsequent releases must increment both versionCode and versionName. Ordinary CI artifacts are development/debug APKs, not updates for the permanently signed version. No unsigned or debug APK is published automatically.
+```powershell
+gh auth login
+Invoke-WebRequest https://raw.githubusercontent.com/SHAD0WDEM0N/PocketLauncher/master/scripts/setup-signing.ps1 -OutFile "$env:TEMP\PocketLauncher-setup-signing.ps1"
+```
 
-## Preserve current game saves before first signed install
+Review the script before executing it. Run:
 
-Exit the game normally first. Existing v0.12.3 is a debug APK; with USB debugging authorized, use Windows PowerShell from a backup folder:
+```powershell
+& "$env:TEMP\PocketLauncher-setup-signing.ps1"
+```
+
+The script creates a PKCS12 key outside the repo if no signing credentials exist, validates the password, pins the SHA-256 public certificate in the repository variable `POCKETLAUNCHER_SIGNER_SHA256`, uploads the two encrypted GitHub Actions secrets `POCKETLAUNCHER_KEYSTORE_BASE64` and `POCKETLAUNCHER_KEYSTORE_PASSWORD`, and dispatches Android CI. Never paste credentials into chat, commit the keystore, or regenerate it. Keep the key in `%USERPROFILE%\.pocketlauncher-signing\pocketlauncher.p12` and its password in secure offline backups. If secrets already exist and you don't have the original key, the script stops rather than silently replacing it.
+
+Master builds verify the pinned identity before spending time compiling, sign and verify the APK, then upload `PocketLauncher-SIGNED-ARM64`. Missing or mismatched signing credentials fail the build; no debug APK is offered as a master update. PR/develop builds remain debug-only and must not be installed over the permanently signed app.
+
+## One-time migration from development APK
+
+1. Close any game normally so battery saves and memory cards flush.
+2. On v0.17.1, open Settings > PocketLauncher update > Export game saves / states, and save the ZIP to Downloads or an SD card. Check that it exists outside app-private storage; copy it to a PC as an extra backup and inspect the ZIP entries. **Do not uninstall** until your backup is verified.
+3. If available, make an additional full debug application-files backup with adb, e.g. Windows PowerShell from a backup directory:
 
     adb devices
-    cmd.exe /d /c "adb exec-out run-as com.example.pocketlauncher tar -cf - files/libretro > PocketLauncher-libretro.tar"
-    tar -tf PocketLauncher-libretro.tar
+    cmd.exe /d /c "adb exec-out run-as com.example.pocketlauncher tar -cf - files shared_prefs > PocketLauncher-debug-backup.tar"
+    tar -tf PocketLauncher-debug-backup.tar
 
-Verify the archive contains your battery.sav and slot-*.state files; do not uninstall if adb/run-as or archive validation fails. Extract on PC and create a ZIP containing only saves/ and states/ directories (retain all hash subfolders). For example:
+   Verify the tar contents. Keep it private; it may include BIOS, metadata, artwork and settings. It is a reference/emergency backup, not a supported automatic restore into the release APK.
+4. Download the first `PocketLauncher-SIGNED-ARM64` artifact from Actions, unzip it, and try installing `PocketLauncher-ARM64.apk` normally. If Android reports a signing conflict, verify the backups again, then uninstall only PocketLauncher and install the signed APK once.
+5. Before launching ROMs, use Settings > PocketLauncher update > Import game saves / states and select the exported ZIP. Re-select the original ROM folder, relink manually mapped systems, and reimport your owned PlayStation BIOS if needed. Check state and battery saves. No external ROM files are deliberately removed by uninstalling this app, but private artwork/cache/settings/BIOS and storage permissions may need to be restored or recreated. The save export includes supported battery RAM, RTC, save states, and the shared PS1 card; it does not export BIOS or arbitrary app files.
+6. On future updates, install the new signed APK directly over the current signed app without uninstalling. Version codes must increase.
 
-    New-Item -ItemType Directory -Force .\migration | Out-Null
-    tar -xf PocketLauncher-libretro.tar -C .\migration
-    $folders = @(".\migration\files\libretro\saves", ".\migration\files\libretro\states") | Where-Object { Test-Path $_ }
-    if ($folders.Count -eq 0) { throw "No save folders found" }
-    Compress-Archive -Path $folders -DestinationPath .\PocketLauncher-saves.zip
-    adb push .\PocketLauncher-saves.zip /sdcard/Download/
+## Stable release & in-app updates
 
-Keep the original tar and ZIP somewhere safe. After installing the permanently signed APK, import the ZIP from Start > PocketLauncher update > Import game saves / states BEFORE launching any ROM. Select your original ROM folder again, then check your states. Existing saves are never overwritten by import. Artwork, metadata, library URI grants and settings may need to be recreated after the one-time signing migration. Your ROM files outside the app are not deleted by uninstalling the app. Subsequent same-key updates retain app data. The export/import feature handles mGBA, FCEUmm and Snes9x battery RAM, RTC and states only; no keys or ROMs.
+Every master CI build automatically produces a signed candidate; it does not automatically publish. After KPA testing, run Actions > PocketLauncher signed release on master, with publish checked, to publish a stable release using the same permanent key. Keep incrementing versionCode/versionName. The stable workflow checks the same pinned certificate and does not publish debug or unsigned APKs.
 
-## Updating
-
-Settings > PocketLauncher update > Check GitHub for updates. It checks the public latest stable release, downloads the named ARM64 APK, verifies package name, increasing version code, version name, same signing certificate and GitHub SHA-256 digest when available. Android still requires installation confirmation and may ask you to allow installs from PocketLauncher. Return to the updater and choose Install downloaded update if permission was needed. No silent update and no download from Actions ZIP artifacts.
+Settings > PocketLauncher update > Check GitHub for updates checks the public latest stable release, downloads the named ARM64 APK, verifies package name, increasing version code, version name, same signing certificate and GitHub SHA-256 digest when available. Android requires installation confirmation and may ask you to allow installs from PocketLauncher. Return to the updater and choose Install downloaded update if permission was needed. No silent update and no download from Actions ZIP artifacts.

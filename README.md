@@ -134,3 +134,7 @@ Original 64×48 pixel console artwork, Silkscreen display typography, phosphor-g
 ### Phase 2.7.1 — BIOS management (v0.17.1)
 
 Settings > BIOS > PlayStation shows installed BIOS files and the existing verified importer. This platform selection is independent of the visible library and can be extended as future BIOS importers are implemented.
+
+### Phase 2.7.2 — permanent signing (v0.17.2)
+
+Master CI produces permanently signed ARM64 candidates using the same owner-controlled signing certificate on every build. See [one-time signing setup and migration](docs/SIGNING.md). Stable releases use the same key and can be installed through the in-app updater.
