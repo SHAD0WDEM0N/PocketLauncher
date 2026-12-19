@@ -5,7 +5,8 @@ enum class CoreSpec(val id:String,val stateNamespace:String,val fileBacked:Boole
     MGBA("mgba","mgba-26b7884",false),
     FCEUMM("fceumm","fceumm-fb919fb",true),
     SNES9X("snes9x","snes9x-af870e0",false),
-    GENESIS("genesis","genesis-51348f6",true);
+    GENESIS("genesis","genesis-51348f6",true),
+    PCSX("pcsx","pcsx-e18c574",true);
 }
 
 object CoreRegistry {
@@ -14,6 +15,7 @@ object CoreRegistry {
         "NES"->CoreSpec.FCEUMM
         "SNES"->CoreSpec.SNES9X
         "MD","SMS","GG"->CoreSpec.GENESIS
+        "PS1"->CoreSpec.PCSX
         else->null
     }
     /** Canonical file suffixes keep the full-path core in the correct console mode. */
@@ -25,6 +27,6 @@ object CoreRegistry {
         "GG"->"gg"
         else->throw IllegalArgumentException("Not a file-backed platform")
     }
-    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG")
-    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear")
+    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1")
+    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear","PlayStation")
 }

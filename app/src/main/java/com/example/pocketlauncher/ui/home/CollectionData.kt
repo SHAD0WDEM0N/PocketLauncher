@@ -6,7 +6,8 @@ data class SampleGame(
     val headerTitle: String = "", val region: String = "", val year: String = "",
     val developer: String = "", val publisher: String = "", val artPath: String = "",
     val matched: Boolean = false, val canonicalName: String = "", val language: String = "",
-    val tgdbId: Int = 0, val overview: String = ""
+    val tgdbId: Int = 0, val overview: String = "",
+    val discPlan: com.example.pocketlauncher.library.DiscPlan? = null
 )
 data class SampleSystem(val name: String, val shortName: String, val games: List<SampleGame>)
 val emptySystems = listOf(
@@ -17,6 +18,7 @@ val emptySystems = listOf(
     SampleSystem("Super Nintendo", "SNES", emptyList()),
     SampleSystem("Mega Drive", "MD", emptyList()),
     SampleSystem("Master System", "SMS", emptyList()),
-    SampleSystem("Game Gear", "GG", emptyList())
+    SampleSystem("Game Gear", "GG", emptyList()),
+    SampleSystem("PlayStation", "PS1", emptyList())
 )
-val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "Return")
+val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "PlayStation BIOS", "Return")

@@ -122,3 +122,7 @@ All libretro cores remain the intellectual property of their respective authors 
 ### Phase 2.5 — Sega cartridges (v0.15.0)
 
 Mega Drive / Genesis, Master System and Game Gear join the existing five platforms using Genesis Plus GX. Original per-platform profiles, GPU and Canvas rendering, overlays and background library scraping are retained. See [Phase 2.5 notes](docs/PHASE-2.5.md). Genesis Plus GX is non-commercial only; no game ROMs or BIOS are included.
+
+### Phase 2.6 — PlayStation (v0.16.0)
+
+Adds PCSX-ReARMed, CHD/PBP/BIN-CUE/M3U disc loading, BIOS import, virtual memory cards, digital/DualShock controls and in-game disc switching. See [Phase 2.6 notes](docs/PHASE-2.6.md) for supported formats, staging storage and testing. No BIOS or game images bundled.

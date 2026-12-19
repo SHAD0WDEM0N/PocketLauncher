@@ -6,8 +6,9 @@ import java.security.MessageDigest
 import java.io.IOException
 
 /** Private, ROM-content-keyed battery RAM and RTC. Never writes into the ROM folder. */
-class BatteryStore(root:File,rom:ByteArray){
-    private val hash=MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(it.toInt() and 255)}
+class BatteryStore(root:File,private val hash:String){
+    constructor(root:File,rom:ByteArray):this(root,MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(it.toInt() and 255)})
+    init{require(hash.matches(Regex("[0-9a-f]{40}")))}
     private val dir=File(root,hash).apply{mkdirs()}
     private val last=mutableMapOf<Int,ByteArray>()
     private val protected=mutableSetOf<Int>()

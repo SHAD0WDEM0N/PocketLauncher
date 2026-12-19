@@ -17,6 +17,11 @@ build_core(){
     git -C "$src" checkout --detach FETCH_HEAD
   fi
   test "$(git -C "$src" rev-parse HEAD)" = "$pin"
+  if [[ "$id" == pcsx ]]; then
+    git -C "$src" submodule update --init --depth=1 frontend/libpicofe
+    test "$(git -C "$src/frontend/libpicofe" rev-parse HEAD)" = a2697389e76744cfa0c56c13a172845c45ede719
+    git -C "$src/frontend/libpicofe" archive --prefix=pcsx/frontend/libpicofe/ --format=tar.gz HEAD > "$ROOT/build/core-sources/pcsx-libpicofe-a269738.tar.gz"
+  fi
   "$NDK/ndk-build" -C "$src" -j2 \
     NDK_PROJECT_PATH="$src" APP_ABI=arm64-v8a APP_PLATFORM=android-26 \
     APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true \
@@ -38,3 +43,7 @@ build_core snes9x libretro/snes9x af870e0e46e02c64818d02db221040cc06d4aafc libre
 cp third_party/snes9x/LICENSE "$LICENSES/snes9x-LICENSE.txt"
 build_core genesis libretro/Genesis-Plus-GX 51348f65738b0c75f4b8b4488fbc67645e3769af libretro/jni
 cp third_party/genesis/LICENSE.txt "$LICENSES/genesis-LICENSE.txt"
+build_core pcsx libretro/pcsx_rearmed e18c57469424764a191275868fa292da5899cb42 jni
+cp third_party/pcsx/COPYING "$LICENSES/pcsx-GPL-2.0.txt"
+cp third_party/pcsx/deps/libchdr/LICENSE.txt "$LICENSES/pcsx-libchdr-LICENSE.txt"
+cp third_party/pcsx/deps/libchdr/deps/lzma-26.02/LICENSE "$LICENSES/pcsx-lzma-LICENSE.txt"

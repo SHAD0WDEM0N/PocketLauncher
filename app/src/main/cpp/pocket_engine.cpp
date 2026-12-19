@@ -16,7 +16,10 @@ namespace {
 std::mutex mutex;
 bool ready=false, initialized=false, loaded=false, stopRequested=false;
 void* handle=nullptr;
-std::string directory, error, coreName, contentPath;
+std::string directory, saveDirectory, error, coreName, contentPath;
+bool isPsx=false;
+retro_disk_control_callback disk{};
+int16_t analogAxes[4]={};
 bool needFullpath=false;
 std::unordered_map<std::string,std::string> variables;
 std::vector<uint8_t> rom;
@@ -44,8 +47,15 @@ bool environment(unsigned cmd,void* data){
         format=*static_cast<retro_pixel_format*>(data);
         return format==RETRO_PIXEL_FORMAT_RGB565||format==RETRO_PIXEL_FORMAT_XRGB8888||format==RETRO_PIXEL_FORMAT_0RGB1555;
     case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
-    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
         if(data)*static_cast<const char**>(data)=directory.c_str();return data!=nullptr;
+    case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        if(data)*static_cast<const char**>(data)=saveDirectory.c_str();return data!=nullptr;
+    case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION:
+        if(data)*static_cast<unsigned*>(data)=0;return data!=nullptr;
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
+        if(!data)return false;disk=*static_cast<const retro_disk_control_callback*>(data);return true;
+    case RETRO_ENVIRONMENT_SET_GEOMETRY:
+        if(!data)return false;av.geometry=*static_cast<const retro_game_geometry*>(data);return true;
     case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
         if(data)static_cast<retro_log_callback*>(data)->log=logger;return data!=nullptr;
     case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
@@ -60,6 +70,11 @@ bool environment(unsigned cmd,void* data){
     case RETRO_ENVIRONMENT_GET_VARIABLE:{
         if(!data)return false;
         auto* v=static_cast<retro_variable*>(data);
+        if(isPsx && v->key){
+            if(!strcmp(v->key,"pcsx_rearmed_memcard1")){v->value="libretro";return true;}
+            if(!strcmp(v->key,"pcsx_rearmed_memcard2")){v->value="shared";return true;}
+            if(!strcmp(v->key,"pcsx_rearmed_drc")){v->value="enabled";return true;}
+        }
         auto it=variables.find(v->key?v->key:"");
         v->value=it==variables.end()?nullptr:it->second.c_str();return it!=variables.end();
     }
@@ -108,7 +123,9 @@ void sample(int16_t l,int16_t r){const int16_t samples[]={l,r};batch(samples,1);
 void poll(){++inputPolls;}
 int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     ++inputReads;
-    if(port||index||device!=RETRO_DEVICE_JOYPAD)return 0;
+    if(port)return 0;
+    if(device==RETRO_DEVICE_ANALOG&&isPsx&&index<=1&&id<=1)return analogAxes[index*2+id];
+    if(index||device!=RETRO_DEVICE_JOYPAD)return 0;
     int16_t value=id==RETRO_DEVICE_ID_JOYPAD_MASK?static_cast<int16_t>(pad):(id<16?((pad>>id)&1):0);
     if(value)++activeReads;
     return value;
@@ -124,9 +141,10 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();audio.clear();variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
+    disk={};isPsx=false;std::fill(analogAxes,analogAxes+4,0);
 }
-bool openCore(const std::string& dir,const std::string& id){
-    closeCore();directory=dir;error.clear();stopRequested=false;
+bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
+    closeCore();directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -134,6 +152,7 @@ bool openCore(const std::string& dir,const std::string& id){
     else if(id=="fceumm")library="libfceumm_libretro.so";
     else if(id=="snes9x")library="libsnes9x_libretro.so";
     else if(id=="genesis")library="libgenesis_libretro.so";
+    else if(id=="pcsx")library="libpcsx_libretro.so";
     else{error="Unsupported core";return false;}
     handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
     if(!handle){const char* why=dlerror();error=why?why:"dlopen failed";return false;}
@@ -158,15 +177,17 @@ std::string str(JNIEnv* env,jstring value){
 }
 #define JNI_METHOD(name) Java_com_example_pocketlauncher_engine_PocketEngine_##name
 extern "C" {
-JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.15.0-libretro");}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.16.0-libretro");}
 JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGetStatus)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(ready?"READY":"NOT_INIT");}
-JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir,jbyteArray bytes,jstring coreId,jstring path){
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir,jbyteArray bytes,jstring coreId,jstring path,jstring saves){
     std::lock_guard<std::mutex> l(mutex);
     if(!ready)return env->NewStringUTF("Engine not initialized");
     if(!bytes)return env->NewStringUTF("Missing ROM");
-    jsize n=env->GetArrayLength(bytes);if(n<=0||n>64*1024*1024)return env->NewStringUTF("ROM size invalid");
-    if(!openCore(str(env,dir),str(env,coreId)))return env->NewStringUTF(error.c_str());
+    const std::string id=str(env,coreId);
+    jsize n=env->GetArrayLength(bytes);
+    if(n>64*1024*1024||(n<=0&&id!="pcsx"))return env->NewStringUTF("ROM size invalid");
+    if(!openCore(str(env,dir),str(env,saves),id))return env->NewStringUTF(error.c_str());
     contentPath=str(env,path);
     retro_game_info info{};
     if(needFullpath){
@@ -180,7 +201,7 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     if(!fn_retro_load_game(&info)){closeCore();return env->NewStringUTF("Core rejected ROM");}
     loaded=true;
     // Explicit player 1 joypad; preserve mGBA's previously tested controller setup.
-    if(str(env,coreId)!="mgba")fn_retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    if(id!="mgba")fn_retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
     fn_retro_get_system_av_info(&av);
     if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
        !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
@@ -197,9 +218,11 @@ JNIEXPORT jdoubleArray JNICALL JNI_METHOD(nativeTiming)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);jdouble v[]={av.timing.fps,av.timing.sample_rate};
     auto result=env->NewDoubleArray(2);if(result)env->SetDoubleArrayRegion(result,0,2,v);return result;
 }
-JNIEXPORT jintArray JNICALL JNI_METHOD(nativeStep)(JNIEnv* env,jobject,jint mask){
+JNIEXPORT jintArray JNICALL JNI_METHOD(nativeStep)(JNIEnv* env,jobject,jint mask,jint lx,jint ly,jint rx,jint ry){
     std::lock_guard<std::mutex> l(mutex);if(!loaded||stopRequested)return nullptr;
-    pad=static_cast<uint16_t>(mask);audio.clear();fn_retro_run();++runs;
+    pad=static_cast<uint16_t>(mask);
+    const jint axes[]={lx,ly,rx,ry};for(int i=0;i<4;i++)analogAxes[i]=static_cast<int16_t>(std::clamp(axes[i],-32767,32767));
+    audio.clear();fn_retro_run();++runs;
     if(pixels.empty())return env->NewIntArray(0);
     auto arr=env->NewIntArray(static_cast<jsize>(pixels.size()+2));if(!arr)return nullptr;
     jint dims[]={static_cast<jint>(width),static_cast<jint>(height)};
@@ -251,6 +274,32 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyte
     env->GetByteArrayRegion(state,0,size,reinterpret_cast<jbyte*>(bytes.data()));
     if(env->ExceptionCheck())return JNI_FALSE;
     return fn_retro_unserialize(bytes.data(),bytes.size())?JNI_TRUE:JNI_FALSE;
+}
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSetPsxController)(JNIEnv*,jobject,jboolean dualshock){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!loaded||!isPsx)return JNI_FALSE;
+    fn_retro_set_controller_port_device(0,dualshock?RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG,1):RETRO_DEVICE_JOYPAD);
+    return JNI_TRUE;
+}
+JNIEXPORT jintArray JNICALL JNI_METHOD(nativeDiskInfo)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(mutex);
+    jint info[]={0,-1};
+    if(loaded&&isPsx&&disk.get_num_images&&disk.get_image_index){
+        info[0]=static_cast<jint>(disk.get_num_images());info[1]=static_cast<jint>(disk.get_image_index());
+    }
+    auto arr=env->NewIntArray(2);if(arr)env->SetIntArrayRegion(arr,0,2,info);return arr;
+}
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSwitchDisk)(JNIEnv*,jobject,jint index){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!loaded||!isPsx||!disk.set_eject_state||!disk.set_image_index||!disk.get_num_images||
+       !disk.get_image_index||index<0||static_cast<unsigned>(index)>=disk.get_num_images())return JNI_FALSE;
+    unsigned old=disk.get_image_index();
+    if(old==static_cast<unsigned>(index))return JNI_TRUE;
+    if(!disk.set_eject_state(true))return JNI_FALSE;
+    bool ok=disk.set_image_index(static_cast<unsigned>(index));
+    if(!ok)disk.set_image_index(old);
+    bool closed=disk.set_eject_state(false);
+    return ok&&closed?JNI_TRUE:JNI_FALSE;
 }
 JNIEXPORT void JNICALL JNI_METHOD(nativeClose)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();}
 }

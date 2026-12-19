@@ -78,6 +78,24 @@ class MainActivity : ComponentActivity() {
     }
     fun exportGameSaves(){if(!transferBusy&&!gameRunning)exportPicker.launch("PocketLauncher-saves.zip")}
     fun importGameSaves(){if(!transferBusy&&!gameRunning)importPicker.launch(arrayOf("application/zip","application/octet-stream"))}
+    private val biosPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+        pickingFolder=false
+        if(uri!=null)lifecycleScope.launch{
+            try{
+                val name=withContext(Dispatchers.IO){com.example.pocketlauncher.engine.PsxBios.import(this@MainActivity,uri)}
+                biosMessage("Imported $name")
+            }catch(e:CancellationException){throw e}catch(e:Exception){biosMessage("Import failed: "+e.message)}
+        }
+    }
+    private fun biosMessage(message:String?=null){
+        if(isFinishing||isDestroyed||gameRunning)return
+        val installed=com.example.pocketlauncher.engine.PsxBios.installed(this)
+        val status=if(installed.isEmpty())"No BIOS installed. HLE fallback may have limited compatibility." else "Installed: "+installed.joinToString(", ")
+        android.app.AlertDialog.Builder(this,R.style.PocketMenuDialog).setTitle("PlayStation BIOS")
+            .setMessage(listOfNotNull(message,status,"Import your own verified SCPH-5500, 5501, 5502 or 1001 BIOS dump. No BIOS is bundled.").joinToString("\n\n"))
+            .setPositiveButton("Import BIOS"){_,_->pickingFolder=true;biosPicker.launch(arrayOf("*/*"))}
+            .setNegativeButton("Back",null).show()
+    }
     private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){gameRunning=false;resetOnResume=false}
     private val folderPicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         pickingFolder=false
@@ -196,7 +214,7 @@ class MainActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
             launch {
                 viewModel.actions.collect { action ->
-                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.STOP_ENRICHMENT))) {
+                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT))) {
                         if(action==LibraryAction.STOP_ENRICHMENT){
                             if(viewModel.uiState.value.onlineEnrichment){
                                 viewModel.scrapeProgress("Stopping online matching",0,1,"Keeping imported games…",online=true)
@@ -207,11 +225,12 @@ class MainActivity : ComponentActivity() {
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
                                 gameRunning=true
-                                gameLauncher.launch(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("fileName",game.fileName).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
+                                gameLauncher.launch(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("fileName",game.fileName).putExtra("gameSha",game.sha1).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
                             }
                         }
                         else if(action==LibraryAction.CORE_DIAGNOSTIC){transferMessage("Wait for save transfer to finish before playing.")}
                         else if(action==LibraryAction.UPDATE){updater.show()}
+                        else if(action==LibraryAction.BIOS){biosMessage()}
                         else if(action==LibraryAction.HOTKEYS){com.example.pocketlauncher.engine.HotkeyDialogs(this@MainActivity).show()}
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}
                         else if(action==LibraryAction.MANUAL){scraper.manual()}

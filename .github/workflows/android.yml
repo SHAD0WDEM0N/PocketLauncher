@@ -23,7 +23,7 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Build pinned mGBA, FCEUmm, Snes9x and Genesis Plus GX cores
+      - name: Build pinned mGBA, FCEUmm, Snes9x, Genesis Plus GX and PCSX-ReARMed cores
         run: |
           bash scripts/build_mgba_android.sh
           bash scripts/build_console_cores_android.sh
@@ -42,21 +42,23 @@ jobs:
               assert "lib/arm64-v8a/libfceumm_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libsnes9x_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libgenesis_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libpcsx_libretro.so" in libs, libs
               assert "assets/licenses/mgba-MPL-2.0.txt" in apk.namelist()
               assert "assets/licenses/fceumm-Copying.txt" in apk.namelist()
               assert "assets/licenses/snes9x-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/genesis-LICENSE.txt" in apk.namelist()
-              print("ARM64 host and all four cores verification PASS")
+              assert "assets/licenses/pcsx-GPL-2.0.txt" in apk.namelist()
+              print("ARM64 host and all five cores verification PASS")
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.5-DEV-ARM64
+          name: PocketLauncher-Phase2.6-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketLauncher-Phase2.5-core-sources
+          name: PocketLauncher-Phase2.6-core-sources
           path: |
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh

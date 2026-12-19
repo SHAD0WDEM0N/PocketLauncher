@@ -5,7 +5,7 @@ import java.util.Locale
 
 object ScraperMatching {
     fun clean(name:String):String {
-        var text=name.replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg)$"""),"")
+        var text=name.replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|chd|pbp|m3u)$"""),"")
             .replace(Regex("""\s*\([^()]*\)|\s*\[[^\[\]]*\]""")," ").replace('_',' ').trim()
         val article=Regex("""(?i)^(.+), (The|A|An)$""").matchEntire(text)
         if(article!=null)text=article.groupValues[2]+" "+article.groupValues[1]
@@ -14,5 +14,5 @@ object ScraperMatching {
     fun normalized(name:String)=Normalizer.normalize(clean(name),Normalizer.Form.NFKD)
         .replace(Regex("""\p{M}"""),"").lowercase(Locale.ROOT).replace("&","and")
         .replace(Regex("""[^\p{L}\p{N}]"""),"")
-    fun platform(system:String)=when(system){"GB"->4;"GBC"->41;"GBA"->5;"NES"->7;"SNES"->6;"MD"->18;"SMS"->35;"GG"->20;else->0}
+    fun platform(system:String)=when(system){"GB"->4;"GBC"->41;"GBA"->5;"NES"->7;"SNES"->6;"MD"->18;"SMS"->35;"GG"->20;"PS1"->10;else->0}
 }

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, STOP_ENRICHMENT }
+enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, STOP_ENRICHMENT }
 enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS }
 data class PocketUiState(
     val screen: Screen = Screen.SYSTEMS,
@@ -73,6 +73,7 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS && current.settingsIndex==3 && button==PocketButton.A){if(!current.scanning)actionsChannel.trySend(LibraryAction.SCRAPER);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==4 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.HOTKEYS);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==5 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.UPDATE);return true}
+        if(current.screen==Screen.SETTINGS && current.settingsIndex==6 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.BIOS);return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.A){actionsChannel.trySend(LibraryAction.CORE_DIAGNOSTIC);return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.X){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANUAL);return true}
         _uiState.update { s ->

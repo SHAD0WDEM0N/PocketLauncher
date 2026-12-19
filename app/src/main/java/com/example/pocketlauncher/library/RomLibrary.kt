@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -45,7 +45,8 @@ class RomLibrary(private val context:Context) {
             groups[system]?.add(SampleGame(j.getString("title"),j.optString("subtitle"),j.getLong("color"),
                 j.getString("uri"),j.getString("fileName"),sha,j.getString("crc"),j.optString("headerTitle"),
                 j.optString("region"),j.optString("year"),j.optString("developer"),j.optString("publisher"),art,
-                j.optBoolean("matched"),j.optString("canonicalName"),j.optString("language"),j.optInt("tgdbId"),j.optString("overview")))
+                j.optBoolean("matched"),j.optString("canonicalName"),j.optString("language"),j.optInt("tgdbId"),j.optString("overview"),
+                j.optJSONObject("discPlan")?.let{runCatching{DiscStorage.decode(it)}.getOrNull()}))
         }
         return LibrarySnapshot(json.getString("root"),emptySystems.map{it.copy(games=groups[it.shortName].orEmpty())})
     }
@@ -56,29 +57,32 @@ class RomLibrary(private val context:Context) {
                 .put("color",g.color).put("uri",g.uri).put("fileName",g.fileName).put("sha1",g.sha1).put("crc",g.crc)
                 .put("headerTitle",g.headerTitle).put("region",g.region).put("year",g.year).put("developer",g.developer)
                 .put("publisher",g.publisher).put("matched",g.matched).put("canonicalName",g.canonicalName).put("language",g.language).put("tgdbId",g.tgdbId).put("overview",g.overview)
-                .put("artFile",File(g.artPath).name.ifBlank{g.sha1+".png"}))
+                .put("artFile",File(g.artPath).name.ifBlank{g.sha1+".png"})
+                .apply{g.discPlan?.let{put("discPlan",DiscStorage.encode(it))}})
         }}
         atomicWrite(database,JSONObject().put("root",snapshot.root).put("games",array).toString().toByteArray())
     }
-    private data class Candidate(val uri:Uri,val name:String)
+    private data class Candidate(val uri:Uri,val name:String,val path:String,val size:Long)
     private suspend fun walk(root:Uri): List<Candidate> {
         val results=mutableListOf<Candidate>()
-        val pending=ArrayDeque<String>()
+        val pending=ArrayDeque<Pair<String,String>>()
         val seen=mutableSetOf<String>()
-        pending.add(Docs.getTreeDocumentId(root))
-        val columns=arrayOf(Docs.Document.COLUMN_DOCUMENT_ID,Docs.Document.COLUMN_DISPLAY_NAME,Docs.Document.COLUMN_MIME_TYPE)
+        pending.add(Docs.getTreeDocumentId(root) to "")
+        val columns=arrayOf(Docs.Document.COLUMN_DOCUMENT_ID,Docs.Document.COLUMN_DISPLAY_NAME,Docs.Document.COLUMN_MIME_TYPE,Docs.Document.COLUMN_SIZE)
         while(pending.isNotEmpty()){
             coroutineContext.ensureActive()
-            val id=pending.removeFirst()
+            val (id,parent)=pending.removeFirst()
             if(!seen.add(id))continue
             val children=Docs.buildChildDocumentsUriUsingTree(root,id)
             val cursor=resolver.query(children,columns,null,null,null)?:throw IOException("Cannot read selected folder")
             cursor.use {
                 while(it.moveToNext()){
                     val child=it.getString(0);val name=it.getString(1);val mime=it.getString(2)
-                    if(mime==Docs.Document.MIME_TYPE_DIR)pending.add(child)
-                    else if(name.substringAfterLast('.',"").lowercase(Locale.ROOT) in RomIdentity.extensions)
-                        results.add(Candidate(Docs.buildDocumentUriUsingTree(root,child),name))
+                    if(name.isBlank()||name.contains('/')||name.contains('\\'))continue
+                    val path=if(parent.isEmpty())name else "$parent/$name"
+                    if(mime==Docs.Document.MIME_TYPE_DIR)pending.add(child to path)
+                    else if(DiscLayout.extension(name) in RomIdentity.extensions+DiscLayout.extensions)
+                        results.add(Candidate(Docs.buildDocumentUriUsingTree(root,child),name,path,if(it.isNull(3))-1 else it.getLong(3)))
                 }
             }
         }
@@ -131,6 +135,7 @@ class RomLibrary(private val context:Context) {
         "MD"->"Sega - Mega Drive - Genesis"
         "SMS"->"Sega - Master System - Mark III"
         "GG"->"Sega - Game Gear"
+        "PS1"->"Sony - PlayStation"
         else->"Nintendo - "+emptySystems.first{it.shortName==system}.name
     }
     private suspend fun dat(system:String,category:String,allowNetwork:Boolean=true):List<DatRecord>{
@@ -141,7 +146,7 @@ class RomLibrary(private val context:Context) {
             if(data!=null && data.toString(Charsets.UTF_8).startsWith("clrmamepro"))
                 atomicWrite(AtomicFile(file),data)
         }
-        return if(file.isFile)LibretroDat.parse(file.readText(),if(category=="no-intro") "" else category) else emptyList()
+        return if(file.isFile)LibretroDat.parse(file.readText(),if(category=="no-intro"||category=="redump") "" else category) else emptyList()
     }
     private suspend fun cover(system:String,game:SampleGame,timeoutMs:Int=12000):String {
         val file=File(artwork,game.sha1+".png")
@@ -243,12 +248,32 @@ class RomLibrary(private val context:Context) {
         onProgress("Finding ROMs…")
         val previous=try{load().systems.flatMap{it.games}.associateBy{it.sha1}}catch(e:Exception){emptyMap()}
         val candidates=walk(root)
+        val sources=DiscLayout.index(candidates.filter{DiscLayout.extension(it.name) in DiscLayout.extensions}.map{DiscSource(it.path,it.uri.toString(),it.size)})
+        val usedDiscFiles=mutableSetOf<String>()
+        val contextJob=coroutineContext
         val grouped=emptySystems.associate{it.shortName to mutableListOf<SampleGame>()}
         var duplicates=0;var skipped=0
         val seen=mutableSetOf<String>()
-        candidates.forEachIndexed { index,candidate ->
+        // Playlists first, then CUEs, then single discs. Valid playlists hide their component discs.
+        val ordered=candidates.sortedBy{when(DiscLayout.extension(it.name)){"m3u"->0;"cue"->1;"chd","pbp"->2;else->3}}
+        ordered.forEachIndexed { index,candidate ->
             coroutineContext.ensureActive()
             onProgress("Reading "+(index+1)+"/"+candidates.size+": "+candidate.name)
+            if(candidate.path in usedDiscFiles)return@forEachIndexed
+            if(DiscLayout.extension(candidate.name) in DiscLayout.entryExtensions){
+                try{
+                    val source=DiscSource(candidate.path,candidate.uri.toString(),candidate.size)
+                    val plan=DiscLayout.plan(source,sources){DiscStorage.descriptor(context,it)}
+                    val identity=DiscStorage.identity(context,plan){contextJob.ensureActive()}
+                    usedDiscFiles.addAll(plan.members.map{it.source.path})
+                    if(!seen.add(identity)){duplicates++;return@forEachIndexed}
+                    val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PlayStation disc",colors.last(),
+                        candidate.uri.toString(),candidate.name,identity,"",discPlan=plan)
+                    val old=previous[identity]
+                    grouped.getValue("PS1").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan)?:fresh)
+                }catch(e:IOException){skipped++}
+                return@forEachIndexed
+            }
             val info=try{fingerprint(candidate)}catch(e:IOException){null}
             if(info==null){skipped++;return@forEachIndexed}
             val (header,hashes)=info
@@ -289,7 +314,7 @@ class RomLibrary(private val context:Context) {
             coroutineContext.ensureActive()
             // Only the essential No-Intro catalog is fetched automatically.
             // Optional fields use any already-cached catalogs, avoiding four extra slow network requests.
-            val catalog=try{dat(system.shortName,"no-intro").filter{it.sha1.isNotEmpty()}}catch(e:IOException){emptyList()}
+            val catalog=try{dat(system.shortName,if(system.shortName=="PS1")"redump" else "no-intro").filter{if(system.shortName=="PS1")it.name.isNotBlank() else it.sha1.isNotEmpty()}}catch(e:IOException){emptyList()}
             coroutineContext.ensureActive()
             if(catalog.isEmpty())continue
             val records=catalog.associateBy{it.sha1}
@@ -300,7 +325,7 @@ class RomLibrary(private val context:Context) {
             val updated=system.games.map{g->
                 coroutineContext.ensureActive()
                 if(g.tgdbId>0 || g.matched)return@map g
-                val exact=records[g.sha1]
+                val exact=if(system.shortName=="PS1")null else records[g.sha1]
                 val named=byName[ScraperMatching.normalized(g.fileName)].orEmpty()
                 val match=exact ?: named.firstOrNull{it.name.equals(g.fileName.substringBeforeLast('.'),true)} ?: named.singleOrNull()
                 if(match==null)g else g.copy(title=RomIdentity.displayName(match.name+".rom"),

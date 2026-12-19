@@ -8,8 +8,9 @@ import java.text.DateFormat
 import java.util.Date
 
 /** State files are specific to ROM content and the pinned emulator build. */
-class StateStore(root:File,rom:ByteArray,core:CoreSpec=CoreSpec.MGBA){
-    private val hash=MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(it.toInt() and 255)}
+class StateStore(root:File,private val hash:String,core:CoreSpec=CoreSpec.MGBA){
+    constructor(root:File,rom:ByteArray,core:CoreSpec=CoreSpec.MGBA):this(root,MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(it.toInt() and 255)},core)
+    init{require(hash.matches(Regex("[0-9a-f]{40}")))}
     private val dir=File(root,core.stateNamespace+"/"+hash).apply{mkdirs()}
     private fun file(slot:Int):AtomicFile{
         require(slot in 1..10)

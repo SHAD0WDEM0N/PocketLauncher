@@ -11,6 +11,8 @@ object RetroInput {
         PocketButton.X->1 shl 9;PocketButton.L1->1 shl 10;PocketButton.R1->1 shl 11
         PocketButton.L2->1 shl 12;PocketButton.R2->1 shl 13;PocketButton.MENU->0
     }
+    fun analog(value:Float):Int=if(!value.isFinite()||kotlin.math.abs(value)<.15f)0
+        else (value.coerceIn(-1f,1f)*32767f).toInt()
     fun axes(x:Float,y:Float):Int =
         (if(x<-.55f)bit(PocketButton.LEFT) else if(x>.55f)bit(PocketButton.RIGHT) else 0) or
         (if(y<-.55f)bit(PocketButton.UP) else if(y>.55f)bit(PocketButton.DOWN) else 0)

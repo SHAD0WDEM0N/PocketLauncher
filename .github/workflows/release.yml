@@ -35,7 +35,7 @@ jobs:
       - name: Install Android toolchain
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Build pinned mGBA, FCEUmm, Snes9x and Genesis Plus GX
+      - name: Build pinned mGBA, FCEUmm, Snes9x, Genesis Plus GX and PCSX-ReARMed
         run: |
           bash scripts/build_mgba_android.sh
           bash scripts/build_console_cores_android.sh
@@ -76,7 +76,9 @@ jobs:
               assert "lib/arm64-v8a/libfceumm_libretro.so" in libs
               assert "lib/arm64-v8a/libsnes9x_libretro.so" in libs
               assert "lib/arm64-v8a/libgenesis_libretro.so" in libs
+              assert "lib/arm64-v8a/libpcsx_libretro.so" in libs
               assert "assets/licenses/genesis-LICENSE.txt" in z.namelist()
+              assert "assets/licenses/pcsx-GPL-2.0.txt" in z.namelist()
           PY
           (cd dist && sha256sum PocketLauncher-ARM64.apk > PocketLauncher-ARM64.apk.sha256)
       - uses: actions/upload-artifact@v4

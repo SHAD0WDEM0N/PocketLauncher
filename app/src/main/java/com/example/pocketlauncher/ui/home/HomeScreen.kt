@@ -134,7 +134,7 @@ fun CollectionScreen(state: PocketUiState) {
                         }
                         }
                         Spacer(Modifier.height((5 * unit).dp))
-                        Text(if (state.engineReady) "LIBRETRO HOST READY • 4 CORES" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
+                        Text(if (state.engineReady) "LIBRETRO HOST READY • 5 CORES" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
                     }
                 }
                 Screen.DETAILS -> if(game != null) {
@@ -321,6 +321,18 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
 @Composable
 private fun ConsoleArt(system: String, modifier: Modifier) {
     Canvas(modifier) {
+        if(system=="PS1"){
+            val h=size.height*.62f;val w=minOf(size.width*.92f,h*1.5f)
+            val x=(size.width-w)/2f;val y=(size.height-h)/2f
+            drawRoundRect(Color.Black.copy(alpha=.4f),Offset(x+3f,y+5f),Size(w,h),CornerRadius(h*.09f))
+            drawRoundRect(Color(0xFFADB3BC),Offset(x,y),Size(w,h),CornerRadius(h*.09f))
+            drawCircle(Color(0xFF888F99),h*.33f,Offset(x+w*.5f,y+h*.43f))
+            drawCircle(Color(0xFFC9CCD1),h*.27f,Offset(x+w*.5f,y+h*.43f))
+            drawCircle(Ink,h*.06f,Offset(x+w*.14f,y+h*.77f))
+            drawCircle(Ink,h*.06f,Offset(x+w*.86f,y+h*.77f))
+            drawRoundRect(Ink,Offset(x+w*.38f,y+h*.82f),Size(w*.24f,h*.09f),CornerRadius(2f))
+            return@Canvas
+        }
         if(system in setOf("NES","SNES","MD","SMS")){
             val h=size.height*.55f
             val w=minOf(size.width*.91f,h*1.8f)

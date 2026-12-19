@@ -13,7 +13,7 @@ import java.util.zip.ZipOutputStream
 object SaveTransfer{
     private const val MAX_ENTRY=16*1024*1024
     private const val MAX_TOTAL=256L*1024*1024
-    private val allowed=Regex("(?:saves/[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6)/[0-9a-f]{40}/slot-(?:[1-9]|10)\\.state)")
+    private val allowed=Regex("(?:saves/[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|pcsx-e18c574)/[0-9a-f]{40}/slot-(?:[1-9]|10)\\.state|psx/cards/pcsx-card2\\.mcd)")
     private fun relative(name:String)=name.removePrefix("files/").removePrefix("libretro/")
     fun export(context:Context,uri:Uri):Int{
         val root=File(context.filesDir,"libretro")

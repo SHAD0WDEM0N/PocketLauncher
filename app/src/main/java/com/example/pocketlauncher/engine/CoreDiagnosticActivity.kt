@@ -36,6 +36,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 import java.io.File
+import com.example.pocketlauncher.library.DiscStorage
+import com.example.pocketlauncher.library.RomLibrary
+import java.util.Locale
 import android.util.Log
 
 /** Fullscreen player; one core owner thread, no UI chrome during gameplay. */
@@ -43,6 +46,7 @@ class CoreDiagnosticActivity:Activity(){
     companion object {
         private val session=AtomicBoolean(false)
         const val MAX_ROM=64*1024*1024
+        private const val DiscLayoutLimit=16
     }
     private val stopped=AtomicBoolean(false)
     private val paused=AtomicBoolean(false)
@@ -50,6 +54,11 @@ class CoreDiagnosticActivity:Activity(){
     private val focusGranted=AtomicBoolean(true)
     private lateinit var video:GameVideoView
     private lateinit var statsView:TextView
+    private lateinit var loadingView:TextView
+    private val analog=AtomicReference(IntArray(4))
+    @Volatile private var discInfo=intArrayOf(0,-1)
+    private val psxDualshock by lazy{AtomicBoolean(prefs.getBoolean("psx_dualshock",false))}
+    private fun clearInput(){input.clear();analog.set(IntArray(4))}
     private lateinit var drawer:LinearLayout
     private lateinit var scrim:View
     private lateinit var menuList:LinearLayout
@@ -156,9 +165,17 @@ class CoreDiagnosticActivity:Activity(){
             isClickable=false;isFocusable=false
             visibility=View.GONE
         }
+        loadingView=TextView(this).apply{
+            setTextColor(Color.WHITE);textSize=16f;gravity=Gravity.CENTER
+            setPadding(dp(16),dp(10),dp(16),dp(10))
+            setBackgroundColor(0xDD121918.toInt())
+            text="Preparing PlayStation disc…\nB Cancel"
+            visibility=if(platform=="PS1")View.VISIBLE else View.GONE
+        }
         val layout=FrameLayout(this).apply{
             setBackgroundColor(Color.BLACK)
             addView(video,FrameLayout.LayoutParams(-1,-1))
+            addView(loadingView,FrameLayout.LayoutParams(-2,-2,Gravity.CENTER))
             addView(statsView,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END).apply{
                 topMargin=dp(5);marginEnd=dp(5)
             })
@@ -192,8 +209,8 @@ class CoreDiagnosticActivity:Activity(){
     }}
     private fun isMenuOpen()=::drawer.isInitialized&&drawer.visibility==View.VISIBLE
     private fun openMenu(){
-        if(stopped.get()||isMenuOpen())return
-        paused.set(true);input.clear();menuAxis=0;hotkeys.cancelCandidate()
+        if(stopped.get()||isMenuOpen()||loadingView.visibility==View.VISIBLE)return
+        paused.set(true);clearInput();menuAxis=0;hotkeys.cancelCandidate()
         page="main";selected=0
         scrim.visibility=View.VISIBLE;drawer.visibility=View.VISIBLE
         resetOverlaySample()
@@ -204,15 +221,15 @@ class CoreDiagnosticActivity:Activity(){
     private fun closeMenu(){
         if(stateBusy)return
         drawer.visibility=View.GONE;scrim.visibility=View.GONE
-        input.clear();menuAxis=0;hotkeys.cancelCandidate()
+        clearInput();menuAxis=0;hotkeys.cancelCandidate()
         resetOverlaySample()
         if(!stopped.get())paused.set(false)
         immersive();video.requestFocus()
     }
     private fun go(target:String){page=target;selected=0;rebuildMenu()}
-    private fun enqueue(action:String){
+    private fun enqueue(action:String,index:Int=slot){
         if(stateBusy||stateStore==null){if(isMenuOpen())menuNote.text="Game not ready" else Toast.makeText(this,"Game not ready",Toast.LENGTH_SHORT).show();return}
-        if(command.compareAndSet(null,action to slot)){stateBusy=true;if(isMenuOpen())menuNote.text="Working…"}
+        if(command.compareAndSet(null,action to index)){stateBusy=true;if(isMenuOpen())menuNote.text="Working…"}
     }
     private fun rebuildMenu(){
         val displayNames=listOf("Fullscreen stretch","Original aspect","Crop to fill","Integer scale")
@@ -248,23 +265,39 @@ class CoreDiagnosticActivity:Activity(){
                 ("Rendered FPS: "+if(overlayOptions.presented)"On" else "Off") to {changeOverlay(overlayOptions.copy(presented=!overlayOptions.presented))},
                 ("Detailed diagnostics: "+if(overlayOptions.diagnostics)"On" else "Off") to {changeOverlay(overlayOptions.copy(diagnostics=!overlayOptions.diagnostics))},
                 "Back" to {go("display")})
-            "controls"->listOf(
-                "Face buttons: "+ControllerProfile.labels[controllerPreset.get()] to {
+            "controls"->buildList {
+                add("Face buttons: "+ControllerProfile.labels[controllerPreset.get()] to {
                     val next=(controllerPreset.get()+1)%ControllerProfile.labels.size
                     controllerPreset.set(next);prefs.edit().putInt("controller_preset",next).apply();rebuildMenu()
-                },
-                "Back" to {go("main")})
+                })
+                if(platform=="PS1")add(("Controller: "+if(psxDualshock.get())"DualShock" else "Digital pad") to {
+                    enqueue("controller",if(psxDualshock.get())0 else 1)
+                })
+                add("Back" to {go("main")})
+            }
+            "discs"->buildList {
+                val count=discInfo[0];val active=discInfo[1]
+                for(i in 0 until count.coerceIn(0,DiscLayoutLimit)){
+                    add(("Disc ${i+1}"+if(i==active)" • Inserted" else "") to {if(i!=active)enqueue("disc",i)})
+                }
+                add("Back" to {go("main")})
+            }
             "audio"->listOf(
                 "Volume: "+volume.get()+"%" to {volume.set((volume.get()+25)%125);audioPrefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
                 "Mute / unmute" to {volume.set(if(volume.get()==0)100 else 0);audioPrefs.edit().putInt("volume",volume.get()).apply();rebuildMenu()},
                 "Back" to {go("main")})
-            else->listOf("Resume game" to {closeMenu()},"Save states" to {go("states")},
-                "Display & graphics" to {go("display")},"Audio" to {go("audio")},
-                "Controls" to {go("controls")},
-                ("Fast forward: "+if(fastForward.get())"2× (muted)" else "Off") to {fastForward.set(!fastForward.get());rebuildMenu()},
-                "Exit to collection" to {go("exit")})
+            else->buildList {
+                add("Resume game" to {closeMenu()})
+                add("Save states" to {go("states")})
+                if(platform=="PS1"&&discInfo[0]>1)add("Disc switch • ${discInfo[1]+1}/${discInfo[0]}" to {go("discs")})
+                add("Display & graphics" to {go("display")})
+                add("Audio" to {go("audio")})
+                add("Controls" to {go("controls")})
+                add(("Fast forward: "+if(fastForward.get())"2× (muted)" else "Off") to {fastForward.set(!fastForward.get());rebuildMenu()})
+                add("Exit to collection" to {go("exit")})
+            }
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"delete"->"DELETE STATE";"exit"->"EXIT GAME";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"delete"->"DELETE STATE";"discs"->"DISC SWITCH";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -301,6 +334,7 @@ class CoreDiagnosticActivity:Activity(){
         var track:AudioTrack?=null
         var nativeStarted=false
         var stagedRom:File?=null
+        var stagedDirectory:File?=null
         var save:BatteryStore?=null
         var frames=0L;var written=0L;var dropped=0L
         var peak=0;var audioError=""
@@ -310,25 +344,52 @@ class CoreDiagnosticActivity:Activity(){
             .setOnAudioFocusChangeListener{change->focusGranted.set(change>0)}.build()
         var failure:String?=null
         try{
-            val rom=loadRom(uri)
-            if(stopped.get())return
-            val directory=File(filesDir,"libretro/system").apply{mkdirs()}
-            if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
-            nativeStarted=true
             val spec=CoreRegistry.forSystem(platform)?:throw IOException("Unsupported platform")
-            // The Sega core selects console hardware from the real file extension. SAF is not a path.
-            if(rom.size.toLong()>com.example.pocketlauncher.library.RomIdentity.maxBytes(platform))
-                throw IOException("ROM exceeds platform size limit")
-            if(spec.fileBacked){
-                val extension=CoreRegistry.stagedExtension(platform,intent.getStringExtra("fileName"))
-                val temp=File.createTempFile("pocket-${spec.id}-", ".$extension", cacheDir)
-                stagedRom=temp
-                temp.writeBytes(rom)
+            val psx=spec==CoreSpec.PCSX
+            val rom=if(psx)ByteArray(0) else loadRom(uri)
+            if(stopped.get())return
+            val directory=if(psx)PsxBios.directory(this) else File(filesDir,"libretro/system").apply{mkdirs()}
+            val saveDirectory=if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else directory
+            if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
+            val discHash=if(psx){
+                val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
+                if(!hash.matches(Regex("[0-9a-f]{40}")))throw IOException("Disc not indexed; rescan the library")
+                val game=RomLibrary(this).load().systems.first{it.shortName=="PS1"}.games
+                    .firstOrNull{it.sha1.equals(hash,true)&&it.uri==uri.toString()}
+                    ?:throw IOException("Disc not found; rescan the library")
+                val plan=game.discPlan?:throw IOException("Disc layout missing; rescan the library")
+                // A previous process may have died while staging; the session guard excludes concurrent players.
+                cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith("pocket-psx-")}?.forEach{it.deleteRecursively()}
+                val temp=File(cacheDir,"pocket-psx-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create disc staging folder")}
+                stagedDirectory=temp
+                stagedRom=DiscStorage.stage(this,plan,temp,{stopped.get()}){message->
+                    runOnUiThread{if(!isDestroyed)loadingView.text=message+"\nB Cancel"}
+                }
+                runOnUiThread{if(!isDestroyed)loadingView.text="Starting PlayStation…"}
+                hash
+            }else{
+                if(rom.size.toLong()>com.example.pocketlauncher.library.RomIdentity.maxBytes(platform))
+                    throw IOException("ROM exceeds platform size limit")
+                if(spec.fileBacked){
+                    val extension=CoreRegistry.stagedExtension(platform,intent.getStringExtra("fileName"))
+                    val temp=File.createTempFile("pocket-${spec.id}-", ".$extension", cacheDir)
+                    stagedRom=temp;temp.writeBytes(rom)
+                }
+                ""
             }
-            val err=PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,stagedRom?.absolutePath.orEmpty())
+            if(stopped.get())return
+            nativeStarted=true
+            val err=PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,stagedRom?.absolutePath.orEmpty(),saveDirectory.absolutePath)
             if(err.isNotBlank())throw IOException(err)
-            save=BatteryStore(File(filesDir,"libretro/saves"),rom).also{it.restore()}
-            stateStore=StateStore(File(filesDir,"libretro/states"),rom,spec)
+            if(psx){
+                PocketEngine.nativeSetPsxController(psxDualshock.get())
+                discInfo=PocketEngine.nativeDiskInfo()
+            }
+            val batteryRoot=File(filesDir,"libretro/saves")
+            val stateRoot=File(filesDir,"libretro/states")
+            save=(if(psx)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
+            stateStore=if(psx)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
+            runOnUiThread{if(!isDestroyed)loadingView.visibility=View.GONE}
             val core=PocketEngine.nativeCoreName()
             val timing=PocketEngine.nativeTiming()
             if(spec!=CoreSpec.MGBA){
@@ -362,10 +423,29 @@ class CoreDiagnosticActivity:Activity(){
             while(!stopped.get()){
                 command.getAndSet(null)?.let{(action,index)->
                     val message=try{
-                        val store=stateStore?:throw IOException("State store unavailable")
-                        when(action){"save"->store.save(index);"load"->store.load(index);"delete"->store.delete(index)}
-                        if(action=="load"){pending=ShortArray(0);pendingOffset=0;primed=0;if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}}
-                        "Slot $index • "+when(action){"save"->"Saved";"load"->"Loaded";else->"Deleted"}
+                        when(action){
+                            "controller"->{
+                                if(!PocketEngine.nativeSetPsxController(index==1))throw IOException("Controller change unavailable")
+                                psxDualshock.set(index==1);prefs.edit().putBoolean("psx_dualshock",index==1).apply()
+                                if(index==1)"DualShock enabled" else "Digital pad enabled"
+                            }
+                            "disc"->{
+                                save?.flush()
+                                if(!PocketEngine.nativeSwitchDisk(index))throw IOException("Disc switch failed")
+                                discInfo=PocketEngine.nativeDiskInfo()
+                                "Disc ${index+1} inserted"
+                            }
+                            else->{
+                                val store=stateStore?:throw IOException("State store unavailable")
+                                when(action){"save"->store.save(index);"load"->store.load(index);"delete"->store.delete(index)}
+                                if(action=="load"){
+                                    pending=ShortArray(0);pendingOffset=0;primed=0
+                                    if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
+                                    if(psx)discInfo=PocketEngine.nativeDiskInfo()
+                                }
+                                "Slot $index • "+when(action){"save"->"Saved";"load"->"Loaded";else->"Deleted"}
+                            }
+                        }
                     }catch(e:Exception){e.message?:"State operation failed"}
                     runOnUiThread{stateBusy=false;if(isMenuOpen()){if(page=="delete")page="states";rebuildMenu();menuNote.text=message} else if(!isFinishing&&!isDestroyed)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}
                 }
@@ -388,7 +468,8 @@ class CoreDiagnosticActivity:Activity(){
                     meter.reset(deadline,frames,video.framesPresented());peak=0
                 }
                 val mask=ControllerProfile.remap(input.mask() and suppressMask.inv(),controllerPreset.get())
-                val frame=PocketEngine.nativeStep(mask)?:break
+                val axes=analog.get()
+                val frame=PocketEngine.nativeStep(mask,axes[0],axes[1],axes[2],axes[3])?:break
                 frames++
                 if(frame.size>2)video.offer(frame)
                 val samples=PocketEngine.nativeAudio()
@@ -441,7 +522,7 @@ class CoreDiagnosticActivity:Activity(){
             try{track?.stop()}catch(_:Exception){}
             try{track?.release()}catch(_:Exception){}
             manager.abandonAudioFocusRequest(focus)
-            try{if(nativeStarted)PocketEngine.nativeClose()}finally{stagedRom?.delete();session.set(false)}
+            try{if(nativeStarted)PocketEngine.nativeClose()}finally{stagedRom?.delete();stagedDirectory?.deleteRecursively();session.set(false)}
             runOnUiThread{
                 running=false
                 if(!isFinishing&&!isDestroyed){
@@ -460,6 +541,10 @@ class CoreDiagnosticActivity:Activity(){
         val bit=padBit(event)
         val down=event.action==KeyEvent.ACTION_DOWN
         val up=event.action==KeyEvent.ACTION_UP
+        if(loadingView.visibility==View.VISIBLE){
+            if(down&&(code==KeyEvent.KEYCODE_BUTTON_B||code==KeyEvent.KEYCODE_BACK))stopped.set(true)
+            return true
+        }
         val wasOpen=isMenuOpen()
         val previouslySuppressed=suppressMask
         // Record physical releases even while the drawer is visible.
@@ -494,7 +579,17 @@ class CoreDiagnosticActivity:Activity(){
             val stick=RetroInput.axes(event.getAxisValue(MotionEvent.AXIS_X),event.getAxisValue(MotionEvent.AXIS_Y))
             val wasOpen=isMenuOpen()
             hotkeys.hat(event.deviceId,hat)
-            if(!wasOpen)input.axes(event.deviceId,hat,stick)
+            if(!wasOpen){
+                val dual=platform=="PS1"&&psxDualshock.get()
+                input.axes(event.deviceId,hat,if(dual)0 else stick)
+                if(dual){
+                    val device=event.device
+                    val rightX=if(device?.getMotionRange(MotionEvent.AXIS_Z,event.source)!=null)MotionEvent.AXIS_Z else MotionEvent.AXIS_RX
+                    val rightY=if(device?.getMotionRange(MotionEvent.AXIS_RZ,event.source)!=null)MotionEvent.AXIS_RZ else MotionEvent.AXIS_RY
+                    analog.set(intArrayOf(RetroInput.analog(event.getAxisValue(MotionEvent.AXIS_X)),
+                        RetroInput.analog(event.getAxisValue(MotionEvent.AXIS_Y)),RetroInput.analog(event.getAxisValue(rightX)),RetroInput.analog(event.getAxisValue(rightY))))
+                }else analog.set(IntArray(4))
+            }
             evaluateHotkeys()
             if(wasOpen&&isMenuOpen()){
                 val y=if(kotlin.math.abs(event.getAxisValue(MotionEvent.AXIS_HAT_Y))>.5f)event.getAxisValue(MotionEvent.AXIS_HAT_Y) else event.getAxisValue(MotionEvent.AXIS_Y)
@@ -506,8 +601,8 @@ class CoreDiagnosticActivity:Activity(){
         }
         return super.dispatchGenericMotionEvent(event)
     }
-    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus){input.clear();resetHotkeys()}else{immersive();video.requestFocus()}}
-    override fun onPause(){backgrounded=true;stopped.set(true);input.clear();resetHotkeys();super.onPause()}
+    override fun onWindowFocusChanged(hasFocus:Boolean){super.onWindowFocusChanged(hasFocus);if(!hasFocus){clearInput();resetHotkeys()}else{immersive();video.requestFocus()}}
+    override fun onPause(){backgrounded=true;stopped.set(true);clearInput();resetHotkeys();super.onPause()}
     override fun onResume(){super.onResume();if(backgrounded&&!running)finish()}
     override fun onDestroy(){stopped.set(true);resetHotkeys();if(::video.isInitialized)video.close();super.onDestroy()}
 }
