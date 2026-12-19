@@ -94,7 +94,34 @@ class CoreDiagnosticActivity:Activity(){
     private fun fireHotkey(action:HotkeyAction){
         when(action){HotkeyAction.MENU->openMenu()}
     }
-    private var showStats=false
+    private var overlayOptions=OverlayOptions()
+    private var overlaySample:PerformanceSample?=null
+    private var overlayReport=""
+    @Volatile private var overlayEpoch=0L
+    private fun loadOverlay()=OverlayOptions(
+        fps=prefs.getBoolean("overlay_fps",false),
+        speed=prefs.getBoolean("overlay_speed",false),
+        presented=prefs.getBoolean("overlay_presented",false),
+        diagnostics=prefs.getBoolean("overlay_diagnostics",false))
+    private fun changeOverlay(next:OverlayOptions){
+        overlayOptions=next
+        prefs.edit().putBoolean("overlay_fps",next.fps).putBoolean("overlay_speed",next.speed)
+            .putBoolean("overlay_presented",next.presented).putBoolean("overlay_diagnostics",next.diagnostics).apply()
+        refreshOverlay()
+        rebuildMenu()
+    }
+    private fun refreshOverlay(){
+        if(!::statsView.isInitialized)return
+        val visible=overlayOptions.enabled&&!isMenuOpen()
+        statsView.visibility=if(visible)View.VISIBLE else View.GONE
+        if(visible)statsView.text=overlayOptions.text(overlaySample,overlayReport)
+    }
+    private fun resetOverlaySample(){
+        overlayEpoch++
+        overlaySample=null
+        overlayReport=""
+        refreshOverlay()
+    }
     private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
     private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
     private val controllerPreset by lazy{java.util.concurrent.atomic.AtomicInteger(prefs.getInt("controller_preset",0).coerceIn(0,3))}
@@ -116,14 +143,25 @@ class CoreDiagnosticActivity:Activity(){
             isFocusable=true;isFocusableInTouchMode=true
             setOnLongClickListener{openMenu();true}
         }
+        overlayOptions=loadOverlay()
         statsView=TextView(this).apply{
-            setTextColor(Color.WHITE);setBackgroundColor(0x88000000.toInt());textSize=12f
+            setTextColor(Color.WHITE);textSize=12f
+            setTypeface(android.graphics.Typeface.MONOSPACE)
+            setPadding(dp(7),dp(3),dp(7),dp(3))
+            background=android.graphics.drawable.GradientDrawable().apply{
+                setColor(0xAA000000.toInt());cornerRadius=dp(5).toFloat()
+            }
+            maxWidth=(resources.displayMetrics.widthPixels*.84f).toInt()
+            gravity=Gravity.END
+            isClickable=false;isFocusable=false
             visibility=View.GONE
         }
         val layout=FrameLayout(this).apply{
             setBackgroundColor(Color.BLACK)
             addView(video,FrameLayout.LayoutParams(-1,-1))
-            addView(statsView,FrameLayout.LayoutParams(-2,-2,android.view.Gravity.TOP or android.view.Gravity.START))
+            addView(statsView,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END).apply{
+                topMargin=dp(5);marginEnd=dp(5)
+            })
         }
         scrim=View(this).apply{setBackgroundColor(0x66000000);visibility=View.GONE;setOnClickListener{closeMenu()}}
         layout.addView(scrim,FrameLayout.LayoutParams(-1,-1))
@@ -139,6 +177,7 @@ class CoreDiagnosticActivity:Activity(){
         layout.addView(drawer,FrameLayout.LayoutParams((resources.displayMetrics.widthPixels*.43f).toInt(),-1,Gravity.LEFT))
         volume.set(audioPrefs.getInt("volume",100).coerceIn(0,100))
         setContentView(layout);video.requestFocus()
+        refreshOverlay()
         video.onBackendChanged={if(isMenuOpen()&&page=="display"&&!stateBusy)rebuildMenu()}
         video.selectGpu(prefs.getBoolean("gpu_renderer",true))
         val uri=intent.getStringExtra("uri")
@@ -157,6 +196,7 @@ class CoreDiagnosticActivity:Activity(){
         paused.set(true);input.clear();menuAxis=0;hotkeys.cancelCandidate()
         page="main";selected=0
         scrim.visibility=View.VISIBLE;drawer.visibility=View.VISIBLE
+        resetOverlaySample()
         drawer.translationX=-drawer.layoutParams.width.toFloat()
         drawer.animate().translationX(0f).setDuration(180).start()
         rebuildMenu()
@@ -164,7 +204,9 @@ class CoreDiagnosticActivity:Activity(){
     private fun closeMenu(){
         if(stateBusy)return
         drawer.visibility=View.GONE;scrim.visibility=View.GONE
-        input.clear();menuAxis=0;hotkeys.cancelCandidate();if(!stopped.get())paused.set(false)
+        input.clear();menuAxis=0;hotkeys.cancelCandidate()
+        resetOverlaySample()
+        if(!stopped.get())paused.set(false)
         immersive();video.requestFocus()
     }
     private fun go(target:String){page=target;selected=0;rebuildMenu()}
@@ -190,14 +232,22 @@ class CoreDiagnosticActivity:Activity(){
                 "Shader intensity: "+video.intensity+"%" to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()},
                 "Renderer: "+video.backendLabel to {val next=!video.gpuRequested;prefs.edit().putBoolean("gpu_renderer",next).apply();video.selectGpu(next);rebuildMenu()},
                 ("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();video.invalidate();rebuildMenu()},
-                ("Diagnostics: "+if(showStats)"On" else "Off") to {showStats=!showStats;statsView.visibility=if(showStats)View.VISIBLE else View.GONE;rebuildMenu()},
+                ("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")},
                 "Reset "+platform+" display" to {
                     video.scaleMode=DisplayProfile.DEFAULT_SCALE;video.effect=0;video.smooth=false;video.intensity=100
-                    prefs.edit().remove("scale").remove("effect").remove("smooth").remove("shader_intensity").remove("gpu_renderer").apply()
+                    prefs.edit().remove("scale").remove("effect").remove("smooth").remove("shader_intensity").remove("gpu_renderer")
+                        .remove("overlay_fps").remove("overlay_speed").remove("overlay_presented").remove("overlay_diagnostics").apply()
+                    overlayOptions=OverlayOptions();refreshOverlay()
                     video.selectGpu(true)
                     video.invalidate();rebuildMenu()
                 },
                 "Back" to {go("main")})
+            "overlay"->listOf(
+                ("FPS counter: "+if(overlayOptions.fps)"On" else "Off") to {changeOverlay(overlayOptions.copy(fps=!overlayOptions.fps))},
+                ("Speed counter: "+if(overlayOptions.speed)"On" else "Off") to {changeOverlay(overlayOptions.copy(speed=!overlayOptions.speed))},
+                ("Rendered FPS: "+if(overlayOptions.presented)"On" else "Off") to {changeOverlay(overlayOptions.copy(presented=!overlayOptions.presented))},
+                ("Detailed diagnostics: "+if(overlayOptions.diagnostics)"On" else "Off") to {changeOverlay(overlayOptions.copy(diagnostics=!overlayOptions.diagnostics))},
+                "Back" to {go("display")})
             "controls"->listOf(
                 "Face buttons: "+ControllerProfile.labels[controllerPreset.get()] to {
                     val next=(controllerPreset.get()+1)%ControllerProfile.labels.size
@@ -214,7 +264,7 @@ class CoreDiagnosticActivity:Activity(){
                 ("Fast forward: "+if(fastForward.get())"2× (muted)" else "Off") to {fastForward.set(!fastForward.get());rebuildMenu()},
                 "Exit to collection" to {go("exit")})
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"delete"->"DELETE STATE";"exit"->"EXIT GAME";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"delete"->"DELETE STATE";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -227,10 +277,10 @@ class CoreDiagnosticActivity:Activity(){
             menuList.addView(row)
         }
         menuScroll.post{menuList.getChildAt(selected)?.let{menuScroll.smoothScrollTo(0,it.top)}}
-        menuNote.text="A Select  •  B Back"
+        menuNote.text=if(page=="overlay")"A Toggle  •  B Back  •  Shows in game" else "A Select  •  B Back"
     }
     private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
-    private fun menuBack(){if(stateBusy)return;if(page=="main")closeMenu() else go(if(page=="delete")"states" else "main")}
+    private fun menuBack(){if(stateBusy)return;if(page=="main")closeMenu() else go(when(page){"delete"->"states";"overlay"->"display";else->"main"})}
     private fun menuSelect(){if(!stateBusy)rows.getOrNull(selected)?.second?.invoke()}
     private fun loadRom(uri:Uri):ByteArray{
         if(uri.scheme!="content")throw IOException("Expected a selected library content URI")
@@ -302,9 +352,9 @@ class CoreDiagnosticActivity:Activity(){
             var pending=ShortArray(0);var pendingOffset=0;var primed=0
             var audioPlaying=false
             var lastSave=System.nanoTime()
-            var lastReport=lastSave
-            var reportFrames=0L
-            var reportPresented=0L
+            val meter=PerformanceMeter(fps)
+            meter.reset(lastSave,frames,video.framesPresented())
+            var measuredEpoch=overlayEpoch
             var previousFast=false
             while(!stopped.get()){
                 command.getAndSet(null)?.let{(action,index)->
@@ -320,12 +370,19 @@ class CoreDiagnosticActivity:Activity(){
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
                     pending=ShortArray(0);pendingOffset=0;primed=0
                     deadline=System.nanoTime()
+                    meter.reset(deadline,frames,video.framesPresented())
                     LockSupport.parkNanos(15_000_000);continue
                 }
                 val fast=fastForward.get()
+                val epoch=overlayEpoch
+                if(epoch!=measuredEpoch){
+                    meter.reset(System.nanoTime(),frames,video.framesPresented())
+                    peak=0;measuredEpoch=epoch
+                }
                 if(fast!=previousFast){
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
                     pending=ShortArray(0);pendingOffset=0;primed=0;deadline=System.nanoTime();previousFast=fast
+                    meter.reset(deadline,frames,video.framesPresented());peak=0
                 }
                 val mask=ControllerProfile.remap(input.mask() and suppressMask.inv(),controllerPreset.get())
                 val frame=PocketEngine.nativeStep(mask)?:break
@@ -356,15 +413,18 @@ class CoreDiagnosticActivity:Activity(){
                     try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Save failed",e)}
                     lastSave=now
                 }
-                if(now-lastReport>=1_000_000_000L){
-                    val measured=(frames-reportFrames)*1e9/(now-lastReport)
-                    val s=PocketEngine.nativeStats()
-                    val presented=video.framesPresented()
-                    val renderRate=(presented-reportPresented)*1e9/(now-lastReport)
-                    val report="$core | %.1f FPS".format(measured)+" | "+video.backendLabel+" | %.1f rendered/s".format(renderRate)+" | PCM ${s[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${s[5]} | "+(audioError.ifBlank{"audio OK"})
+                meter.sample(now,frames,video.framesPresented())?.let{sample->
+                    val stats=PocketEngine.nativeStats()
+                    val report="$core | %.1f FPS".format(sample.coreFps)+" | "+video.backendLabel+" | %.1f rendered/s".format(sample.presentedFps)+" | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
                     Log.i("PocketLibretro",report)
-                    runOnUiThread{if(!isDestroyed)statsView.text=report}
-                    peak=0;reportFrames=frames;reportPresented=presented;lastReport=now
+                    val reportEpoch=measuredEpoch
+                    runOnUiThread{
+                        if(!isDestroyed&&!isMenuOpen()&&reportEpoch==overlayEpoch&&overlayOptions.enabled){
+                            overlaySample=sample;overlayReport=report.replace(" | ","\n")
+                            refreshOverlay()
+                        }
+                    }
+                    peak=0
                 }
                 deadline+=if(fast)period/2 else period
                 val remaining=deadline-System.nanoTime()
