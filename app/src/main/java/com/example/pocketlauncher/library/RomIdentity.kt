@@ -44,13 +44,39 @@ object RomIdentity {
 }
 data class DatRecord(val name:String="", val sha1:String="",val crc:String="",val region:String="",val language:String="",val extra:String="")
 object LibretroDat {
-    private val blocks=Regex("""(?ms)^game\s*\(\s*(.*?)^\)""")
-    fun parse(source:String, field:String=""): List<DatRecord> {
-        fun quoted(block:String,key:String)=Regex("""(?m)^\s*"""+Regex.escape(key)+"""\s+"([^"]*)"""").find(block)?.groupValues?.get(1).orEmpty()
-        fun hash(block:String,key:String,len:Int)=Regex("""\b"""+key+"""\s+([A-Fa-f0-9]{"""+len+"""})\b""").find(block)?.groupValues?.get(1)?.uppercase(Locale.ROOT).orEmpty()
-        return blocks.findAll(source).map { m ->
-            val b=m.groupValues[1]
-            DatRecord(quoted(b,"name"),hash(b,"sha1",40),hash(b,"crc",8),quoted(b,"region"),quoted(b,"language"),if(field.isEmpty()) "" else quoted(b,field))
-        }.toList()
+    private val shaPattern=Regex("""\bsha1\s+([A-Fa-f0-9]{40})\b""",RegexOption.IGNORE_CASE)
+    private val crcPattern=Regex("""\bcrc\s+([A-Fa-f0-9]{8})\b""",RegexOption.IGNORE_CASE)
+    private fun quoted(line:String)=line.substringAfter('"',"").substringBeforeLast('"',"")
+    /** Single-pass line parsing: no regex over the entire multi-megabyte catalog. */
+    fun parse(source:String,field:String=""):List<DatRecord>{
+        val records=ArrayList<DatRecord>()
+        var inGame=false
+        var name="";var sha="";var crc="";var region="";var language="";var extra=""
+        for(raw in source.lineSequence()){
+            val line=raw.trim()
+            if(!inGame){
+                if(line.startsWith("game")&&line.substringAfter("game").trim()=="("){
+                    inGame=true;name="";sha="";crc="";region="";language="";extra=""
+                }
+                continue
+            }
+            if(line==")"){
+                if(name.isNotBlank())records.add(DatRecord(name,sha,crc,region,language,extra))
+                inGame=false
+                continue
+            }
+            val token=line.takeWhile{!it.isWhitespace()&&it!='('}
+            when(token){
+                "name"->name=quoted(line)
+                "region"->region=quoted(line)
+                "language"->language=quoted(line)
+                else->if(field.isNotBlank()&&token==field)extra=quoted(line)
+            }
+            if(token=="rom"||token=="sha1"||token=="crc"){
+                if(sha.isBlank())sha=shaPattern.find(line)?.groupValues?.get(1)?.uppercase(Locale.ROOT).orEmpty()
+                if(crc.isBlank())crc=crcPattern.find(line)?.groupValues?.get(1)?.uppercase(Locale.ROOT).orEmpty()
+            }
+        }
+        return records
     }
 }

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE }
+enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, STOP_ENRICHMENT }
 enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS }
 data class PocketUiState(
     val screen: Screen = Screen.SYSTEMS,
@@ -27,10 +27,12 @@ data class PocketUiState(
     val systems: List<SampleSystem> = emptySystems,
     val libraryStatus: String = "Choose your ROM folder to get started",
     val scanning: Boolean = false,
+    val onlineEnrichment: Boolean = false,
     val scanDone: Int = 0,
     val scanTotal: Int = 0,
     val scanTitle: String = "",
     val carouselPosition: Long = 0L,
+    val systemCarouselPosition: Long = 0L,
     val rawInput: String = "",
     val rememberedGames: List<Int> = List(emptySystems.size) { 0 },
     val settingsReturn: Screen = Screen.SYSTEMS,
@@ -59,6 +61,9 @@ class MainViewModel : ViewModel() {
         }
         if (!pressed) return true
         val current = _uiState.value
+        if(current.onlineEnrichment && button==PocketButton.Y && current.screen in listOf(Screen.SYSTEMS,Screen.HOME)){
+            actionsChannel.trySend(LibraryAction.STOP_ENRICHMENT);return true
+        }
         if (current.screen == Screen.HOME && current.systems[current.systemIndex].games.isEmpty() && button in listOf(PocketButton.A,PocketButton.X)) {
             if(!current.scanning)actionsChannel.trySend(LibraryAction.PICK); return true
         }
@@ -120,35 +125,41 @@ class MainViewModel : ViewModel() {
     }
     private fun moveSystem(s: PocketUiState, delta: Int): PocketUiState {
         val index = Math.floorMod(s.systemIndex + delta, s.systems.size)
-        return s.copy(systemIndex = index, menuIndex = s.rememberedGames[index],carouselPosition=s.rememberedGames[index].toLong())
+        return s.copy(systemIndex = index, systemCarouselPosition=s.systemCarouselPosition+delta, menuIndex = s.rememberedGames[index],carouselPosition=s.rememberedGames[index].toLong())
     }
     fun restoreSelection(system: Int, games: List<Int>) {
         _uiState.update { s ->
             val safeSystem = system.coerceIn(s.systems.indices)
             val safeGames = s.systems.mapIndexed { i, entry -> (games.getOrNull(i) ?: 0).coerceIn(0,(entry.games.size-1).coerceAtLeast(0)) }
-            s.copy(systemIndex = safeSystem, menuIndex = safeGames[safeSystem], rememberedGames = safeGames,carouselPosition=safeGames[safeSystem].toLong())
+            s.copy(systemIndex = safeSystem, systemCarouselPosition=safeSystem.toLong(), menuIndex = safeGames[safeSystem], rememberedGames = safeGames,carouselPosition=safeGames[safeSystem].toLong())
         }
     }
-    fun replaceLibrary(systems:List<SampleSystem>,status:String) {
+    fun replaceLibrary(systems:List<SampleSystem>,status:String,online:Boolean=false,preserveSelection:Boolean=false) {
         _uiState.update { s ->
             val remembered=systems.mapIndexed { i,sys ->
                 val old=s.systems[i].games.getOrNull(s.rememberedGames[i])?.sha1
                 val index=sys.games.indexOfFirst{it.sha1==old}
                 if(index>=0)index else s.rememberedGames[i].coerceIn(0,(sys.games.size-1).coerceAtLeast(0))
             }
-            val index=if(systems[s.systemIndex].games.isNotEmpty())s.systemIndex else systems.indexOfFirst{it.games.isNotEmpty()}.coerceAtLeast(0)
-            s.copy(systems=systems,systemIndex=index,menuIndex=remembered[index],rememberedGames=remembered,carouselPosition=remembered[index].toLong(),scanning=false,scanDone=0,scanTotal=0,scanTitle="",libraryStatus=status)
+            val index=if(preserveSelection||systems[s.systemIndex].games.isNotEmpty())s.systemIndex else systems.indexOfFirst{it.games.isNotEmpty()}.coerceAtLeast(0)
+            val selected=remembered[index]
+            val position=if(index==s.systemIndex && selected==s.menuIndex)s.carouselPosition else selected.toLong()
+            val systemPosition=if(index==s.systemIndex)s.systemCarouselPosition else index.toLong()
+            s.copy(systems=systems,systemIndex=index,systemCarouselPosition=systemPosition,menuIndex=selected,rememberedGames=remembered,carouselPosition=position,
+                screen=if(s.screen==Screen.DETAILS&&systems[index].games.isEmpty())Screen.HOME else s.screen,
+                scanning=online,onlineEnrichment=online,scanDone=if(online)s.scanDone else 0,scanTotal=if(online)s.scanTotal else 0,
+                scanTitle=if(online)s.scanTitle else "",libraryStatus=status)
         }
     }
     fun libraryProgress(status:String,busy:Boolean=true){
-        _uiState.update{it.copy(libraryStatus=status,scanning=busy,scanDone=0,scanTotal=0,scanTitle=status)}
+        _uiState.update{it.copy(libraryStatus=status,scanning=busy,onlineEnrichment=false,scanDone=0,scanTotal=0,scanTitle=status)}
     }
-    fun scrapeProgress(provider:String,index:Int,total:Int,title:String){
-        _uiState.update{it.copy(libraryStatus=provider+" • "+index+"/"+total,scanning=true,scanDone=index,scanTotal=total,scanTitle=title)}
+    fun scrapeProgress(provider:String,index:Int,total:Int,title:String,online:Boolean=false){
+        _uiState.update{it.copy(libraryStatus=provider+" • "+index+"/"+total,scanning=true,onlineEnrichment=online,scanDone=index,scanTotal=total,scanTitle=title)}
     }
     fun goHome(){_uiState.update{it.copy(screen=Screen.SYSTEMS,settingsReturn=Screen.SYSTEMS,currentlyHeld=emptySet())}}
     fun rawInput(value:String){if(_uiState.value.screen==Screen.INPUT_TEST)_uiState.update{it.copy(rawInput=value)}}
-    fun updateScrapedSystems(systems:List<SampleSystem>,status:String){_uiState.update{it.copy(systems=systems,libraryStatus=status,scanning=false,scanDone=0,scanTotal=0,scanTitle="")}}
+    fun updateScrapedSystems(systems:List<SampleSystem>,status:String){_uiState.update{it.copy(systems=systems,libraryStatus=status,scanning=false,onlineEnrichment=false,scanDone=0,scanTotal=0,scanTitle="")}}
     fun onEngineReady() { _uiState.update { it.copy(engineReady = true) } }
     fun clearHeld() { _uiState.update { it.copy(currentlyHeld = emptySet()) } }
 }

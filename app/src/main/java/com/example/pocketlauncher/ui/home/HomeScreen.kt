@@ -105,7 +105,7 @@ fun CollectionScreen(state: PocketUiState) {
                             Spacer(Modifier.height((9*unit).dp))
                             Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=Mint,fontSize=(14*unit).sp)
                             Text("GB / GBC / GBA / NES / SNES • Subfolders scanned automatically",color=Muted,fontSize=(10*unit).sp)
-                            Text("Public metadata and artwork downloaded automatically",color=Muted,fontSize=(10*unit).sp)
+                            Text("Online matches can be filled from Scraper settings",color=Muted,fontSize=(10*unit).sp)
                         }
                     }
                 }
@@ -113,23 +113,9 @@ fun CollectionScreen(state: PocketUiState) {
                     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.height((10 * unit).dp))
                         Text("Choose a system", color = Paper, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold)
-                        Text("YOUR RETRO COLLECTION", color = Muted, fontSize = (10 * unit).sp, letterSpacing = 1.sp)
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy((14 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
-                            state.systems.forEachIndexed { i, item ->
-                                val selected = state.systemIndex == i
-                                val scale by animateFloatAsState(if (selected) 1f else .92f, tween(180), label = "systemScale")
-                                Column(Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale }
-                                    .background(Color(0xFF202827), RoundedCornerShape(12.dp))
-                                    .border(if (selected) 2.dp else 1.dp, if (selected) Mint else Color.White.copy(alpha = .12f), RoundedCornerShape(12.dp))
-                                    .padding((9 * unit).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    ConsoleArt(item.shortName, Modifier.fillMaxWidth().height((104 * unit).dp))
-                                    Spacer(Modifier.height((6 * unit).dp))
-                                    Text(item.name, color = Paper, fontSize = (14 * unit).sp, maxLines = 1)
-                                    Text("${item.games.size} games", color = Muted, fontSize = (10 * unit).sp)
-                                }
-                            }
-                        }
-                        Text(system.name, color = Mint, fontSize = (15 * unit).sp, modifier = Modifier.padding(bottom = (8 * unit).dp))
+                        SystemCarousel(state.systems,state.systemCarouselPosition,state.systemIndex,unit,Modifier.weight(1f).fillMaxWidth())
+                        Text(system.name+"  •  "+(state.systemIndex+1)+"/"+state.systems.size,color=Mint,fontSize=(15*unit).sp,
+                            maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(bottom=(5*unit).dp))
                     }
                 }
                 Screen.SETTINGS -> {
@@ -178,7 +164,25 @@ fun CollectionScreen(state: PocketUiState) {
                 } else Spacer(Modifier.weight(1f))
                 else -> Spacer(Modifier.weight(1f))
             }
-            Text(state.libraryStatus, color=if(state.scanning) Mint else Muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(state.scanning && state.screen!=Screen.INPUT_TEST){
+                // A compact in-layout panel leaves the selected console/game visible.
+                Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha=.72f),RoundedCornerShape(9.dp))
+                    .padding(horizontal=(10*unit).dp,vertical=(5*unit).dp)){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Text(state.scanTitle.ifBlank{state.libraryStatus},color=Paper,fontSize=(11*unit).sp,
+                            modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                        if(state.onlineEnrichment && state.screen in listOf(Screen.SYSTEMS,Screen.HOME)){
+                            Spacer(Modifier.width((8*unit).dp));Text("Y Skip online",color=Mint,fontSize=(10*unit).sp,maxLines=1)
+                        }
+                    }
+                    Text(state.libraryStatus,color=Muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                    Spacer(Modifier.height((3*unit).dp))
+                    if(state.scanTotal>0){
+                        LinearProgressIndicator(progress={((state.scanDone-1).coerceAtLeast(0).toFloat()/state.scanTotal).coerceIn(0f,1f)},
+                            modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=Mint,trackColor=Color(0xFF35443E))
+                    }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=Mint,trackColor=Color(0xFF35443E))
+                }
+            }else Text(state.libraryStatus,color=Muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .12f)))
             Row(Modifier.fillMaxWidth().padding(top = (7 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                 val hints = when (state.screen) {
@@ -197,22 +201,7 @@ fun CollectionScreen(state: PocketUiState) {
                 else Text("v"+com.example.pocketlauncher.BuildConfig.VERSION_NAME, color = Mint, fontSize = (10 * unit).sp)
             }
         }
-        if(state.scanning && state.screen!=Screen.INPUT_TEST){
-            Column(Modifier.align(Alignment.Center).fillMaxWidth(.55f)
-                .background(Color.Black.copy(alpha=.76f),RoundedCornerShape(14.dp))
-                .border(1.dp,Mint.copy(alpha=.22f),RoundedCornerShape(14.dp))
-                .padding((15*unit).dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Text(if(state.scanTotal>0)"SCRAPING ARTWORK & METADATA" else "LIBRARY ACTIVITY",color=Mint,fontSize=(12*unit).sp,fontWeight=FontWeight.Bold)
-                Spacer(Modifier.height((7*unit).dp))
-                Text(state.scanTitle.ifBlank{state.libraryStatus},color=Paper,fontSize=(14*unit).sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
-                Spacer(Modifier.height((9*unit).dp))
-                if(state.scanTotal>0){
-                    LinearProgressIndicator(progress={((state.scanDone-1).coerceAtLeast(0).toFloat()/state.scanTotal).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth(),color=Mint,trackColor=Color(0xFF35443E))
-                    Text("Game "+state.scanDone+" of "+state.scanTotal,color=Muted,fontSize=(10*unit).sp)
-                }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Mint,trackColor=Color(0xFF35443E))
-                Text("You can continue browsing",color=Muted,fontSize=(10*unit).sp,modifier=Modifier.padding(top=(6*unit).dp))
-            }
-        }
+
     }
 }
 
@@ -222,6 +211,53 @@ private fun Hint(button: String, action: String, unit: Float) {
         Text(button, color = Mint, fontSize = (9 * unit).sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.border(1.dp, Muted.copy(alpha = .65f), RoundedCornerShape(7.dp)).padding(horizontal = (5 * unit).dp, vertical = (2 * unit).dp))
         Text(action, color = Paper, fontSize = (10 * unit).sp, maxLines = 1)
+    }
+}
+
+/** Three full-size cards with a shared animated offset and one recycled slot on either edge. */
+@Composable
+private fun SystemCarousel(systems:List<SampleSystem>,selected:Long,selectedIndex:Int,unit:Float,modifier:Modifier){
+    if(systems.isEmpty())return
+    BoxWithConstraints(modifier.clipToBounds(),contentAlignment=Alignment.Center){
+        val density=LocalDensity.current
+        val cardWidth=minOf(maxWidth*.29f,(236*unit).dp)
+        val cardHeight=minOf(maxHeight*.96f,(178*unit).dp)
+        val step=with(density){(cardWidth+minOf((14*unit).dp,maxWidth*.026f)).toPx()}
+        key(systems.size){
+            val origin=remember{selected}
+            val position=remember{Animatable(0f)}
+            LaunchedEffect(selected){
+                val target=(selected-origin).toFloat()
+                if(abs(target-position.value)>4f)position.snapTo(target)
+                else position.animateTo(target,tween(220,easing=FastOutSlowInEasing))
+            }
+            val current=position.value
+            val base=kotlin.math.floor(current).toInt()
+            for(slot in base-2..base+3){
+                val offset=slot-current
+                val distance=abs(offset)
+                val alpha=(2f-distance).coerceIn(0f,1f)
+                if(alpha<=0f)continue
+                val index=Math.floorMod(origin+slot,systems.size.toLong()).toInt()
+                val item=systems[index]
+                key(slot){
+                    val focused=index==selectedIndex
+                    val scale=1f-.07f*distance.coerceIn(0f,1f)
+                    Column(Modifier.size(cardWidth,cardHeight).zIndex(10f-distance)
+                        .graphicsLayer{translationX=offset*step;scaleX=scale;scaleY=scale;this.alpha=alpha}
+                        .background(Color(0xFF202827),RoundedCornerShape(12.dp))
+                        .border(if(focused)2.dp else 1.dp,if(focused)Mint else Color.White.copy(alpha=.12f),RoundedCornerShape(12.dp))
+                        .padding((8*unit).dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                        ConsoleArt(item.shortName,Modifier.fillMaxWidth().weight(1f))
+                        Spacer(Modifier.height((4*unit).dp))
+                        Text(item.name,color=Paper,fontSize=(13*unit).sp,fontWeight=if(focused)FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
+                        Text("${item.games.size} games",color=Muted,fontSize=(10*unit).sp,maxLines=1)
+                    }
+                }
+            }
+        }
     }
 }
 

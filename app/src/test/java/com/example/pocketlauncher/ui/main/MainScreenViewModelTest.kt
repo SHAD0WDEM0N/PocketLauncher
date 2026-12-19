@@ -97,6 +97,35 @@ class MainScreenViewModelTest {
         assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
         assertTrue(vm.uiState.value.scanning)
     }
+    @Test fun systemCarouselWrapsAndKeepsSelectedConsoleDuringOnlineUpdates(){
+        val vm=model()
+        vm.onButton(PocketButton.LEFT)
+        assertEquals(4,vm.uiState.value.systemIndex)
+        assertEquals(-1L,vm.uiState.value.systemCarouselPosition)
+        val changed=fixtures.map{if(it.shortName=="SNES")it.copy(games=emptyList()) else it}
+        vm.replaceLibrary(changed,"Imported",online=true,preserveSelection=true)
+        assertEquals(4,vm.uiState.value.systemIndex)
+        assertEquals(-1L,vm.uiState.value.systemCarouselPosition)
+        assertTrue(vm.uiState.value.onlineEnrichment)
+        vm.onButton(PocketButton.RIGHT)
+        assertEquals(0,vm.uiState.value.systemIndex)
+        assertEquals(0L,vm.uiState.value.systemCarouselPosition)
+        vm.libraryProgress("Online matching stopped",false)
+        assertFalse(vm.uiState.value.scanning)
+        assertFalse(vm.uiState.value.onlineEnrichment)
+    }
+    @Test fun onlineUpdatesKeepGameAndCarouselStable(){
+        val vm=model()
+        vm.onButton(PocketButton.A);vm.onButton(PocketButton.LEFT)
+        val before=vm.uiState.value
+        vm.replaceLibrary(fixtures.map{sys->sys.copy(games=sys.games.map{it.copy(matched=true)})},
+            "Matching",online=true,preserveSelection=true)
+        val after=vm.uiState.value
+        assertEquals(before.menuIndex,after.menuIndex)
+        assertEquals(before.carouselPosition,after.carouselPosition)
+        assertEquals(before.systemIndex,after.systemIndex)
+        assertTrue(after.scanning)
+    }
     @Test fun emptyLibrarySafe() {
         val vm=MainViewModel()
         vm.onButton(PocketButton.LEFT)

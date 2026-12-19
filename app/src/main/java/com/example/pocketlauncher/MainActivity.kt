@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private var pickingFolder=false
     private var resetOnResume=false
     private var gameRunning=false
+    private var scanJob:kotlinx.coroutines.Job?=null
     private val updater by lazy{com.example.pocketlauncher.update.UpdateManager(this)}
     private var transferBusy=false
     private fun transferMessage(message:String){
@@ -90,13 +91,31 @@ class MainActivity : ComponentActivity() {
     private fun scanLibrary(uri:Uri){
         if(viewModel.uiState.value.scanning)return
         viewModel.libraryProgress("Starting library scan…")
-        lifecycleScope.launch {
+        scanJob=lifecycleScope.launch {
+            var imported=false
             try {
-                val result=withContext(Dispatchers.IO){library.scan(uri){message->viewModel.libraryProgress(message)}}
+                val local=withContext(Dispatchers.IO){library.scanLocal(uri){message->viewModel.libraryProgress(message)}}
                 libraryRoot=uri
-                val count=result.snapshot.systems.sumOf{it.games.size}
-                viewModel.replaceLibrary(result.snapshot.systems,"$count games • ${result.identified} matched • ${result.covers} covers • ${result.duplicates} duplicates • ${result.skipped} skipped")
-            }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Scan failed: "+(e.message?:"folder inaccessible"),false)}
+                imported=true
+                val count=local.snapshot.systems.sumOf{it.games.size}
+                // Local results are durable and immediately browsable/playable.
+                viewModel.replaceLibrary(local.snapshot.systems,"$count games imported",online=count>0,preserveSelection=true)
+                if(count==0){viewModel.libraryProgress("No supported ROMs found • ${local.skipped} skipped",false);return@launch}
+                viewModel.scrapeProgress("Matching metadata",0,1,"Checking online catalogs…",online=true)
+                val result=withContext(Dispatchers.IO){
+                    library.enrichImported(local,
+                        onProgress={stage,index,total,title->viewModel.scrapeProgress(stage,index,total,title,online=true)},
+                        onSnapshot={snapshot->viewModel.replaceLibrary(snapshot.systems,viewModel.uiState.value.libraryStatus,online=true,preserveSelection=true)})
+                }
+                val remaining=(count-result.covers).coerceAtLeast(0)
+                val summary="$count games • ${result.identified} matched • ${result.covers} covers"+if(result.deferredCovers>0)" • ${result.deferredCovers} deferred" else if(remaining>0)" • Scraper settings for missing art" else ""
+                viewModel.replaceLibrary(result.snapshot.systems,summary,preserveSelection=true)
+            }catch(e:CancellationException){
+                if(imported&&!isDestroyed)viewModel.libraryProgress("Online matching stopped • imported games kept",false)
+                throw e
+            }catch(e:Exception){
+                viewModel.libraryProgress(if(imported)"Online matching unavailable • imported games kept" else "Scan failed: "+(e.message?:"folder inaccessible"),false)
+            }finally{scanJob=null}
         }
     }
 
@@ -177,8 +196,14 @@ class MainActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
             launch {
                 viewModel.actions.collect { action ->
-                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE))) {
-                        if(action==LibraryAction.CORE_DIAGNOSTIC&&!transferBusy){
+                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.STOP_ENRICHMENT))) {
+                        if(action==LibraryAction.STOP_ENRICHMENT){
+                            if(viewModel.uiState.value.onlineEnrichment){
+                                viewModel.scrapeProgress("Stopping online matching",0,1,"Keeping imported games…",online=true)
+                                scanJob?.cancel()
+                            }
+                        }
+                        else if(action==LibraryAction.CORE_DIAGNOSTIC&&!transferBusy){
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
                                 gameRunning=true
