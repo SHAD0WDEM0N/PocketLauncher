@@ -8,11 +8,46 @@ object RomIdentity {
     private fun title(bytes: ByteArray, start: Int, end: Int) =
         (start until end).map { u(bytes,it) }.takeWhile { it in 32..126 }.map { it.toChar() }.joinToString("").trim()
 
-    val extensions=setOf("gb","gbc","gba","nes","sfc","smc")
-    fun headerBytes(name:String):Int=if(name.substringAfterLast('.',"").lowercase(Locale.ROOT) in setOf("sfc","smc")) 0x10240 else 0x150
+    private val segaExtensions=setOf("md","gen","bin","smd","sms","gg")
+    val extensions=setOf("gb","gbc","gba","nes","sfc","smc")+segaExtensions
+    fun headerBytes(name:String):Int=when(name.substringAfterLast('.',"").lowercase(Locale.ROOT)){
+        "sfc","smc"->0x10240
+        in segaExtensions->0x8240
+        else->0x150
+    }
+    fun maxBytes(system:String):Long=if(system in setOf("MD","SMS","GG"))16L*1024*1024 else 64L*1024*1024
+    private fun has(bytes:ByteArray,offset:Int,magic:String)=offset>=0 &&
+        offset+magic.length<=bytes.size && magic.indices.all{u(bytes,offset+it)==magic[it].code}
+
+    private fun sega(extension:String,bytes:ByteArray):RomHeader? {
+        // 8-bit handheld and console share formats, but the explicit extension selects hardware.
+        if(extension=="sms"||extension=="gg")
+            return if(bytes.size>=0x2000)RomHeader(if(extension=="sms")"SMS" else "GG","") else null
+        if(bytes.size<0x200)return null
+        // Cartridge-only phase. Do not import disc images or recognizable 32X ROMs.
+        if(has(bytes,0,"SEGADISCSYSTEM")||has(bytes,0x100,"SEGA 32X"))return null
+        if(has(bytes,0x100,"SEGA")){
+            val headerTitle=title(bytes,0x150,0x180)
+            return RomHeader("MD",headerTitle)
+        }
+        if(has(bytes,0x100,"ESAGM GE ARDVI E")||has(bytes,0x100,"ESAGG NESESI"))
+            return RomHeader("MD","")
+        // SMD contains a 512-byte copier header followed by interleaved 16 KiB blocks.
+        if(bytes.size>=0x4200){
+            fun decoded(index:Int)=u(bytes,512+(if(index%2==0)0x2000 else 0)+index/2)
+            if("SEGA 32X".indices.all{decoded(0x100+it)=="SEGA 32X"[it].code})return null
+            if("SEGA".indices.all{decoded(0x100+it)=="SEGA"[it].code})
+                return RomHeader("MD","")
+        }
+        // Bare .bin files are ambiguous (BIOS, disc tracks etc.), not automatically Mega Drive ROMs.
+        if(extension=="bin"||extension=="smd")return null
+        // Explicit cartridge extension permits headerless homebrew; core performs final validation.
+        return RomHeader("MD","")
+    }
     fun read(name: String, bytes: ByteArray): RomHeader? {
         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if(extension !in extensions) return null
+        if(extension in segaExtensions)return sega(extension,bytes)
         if(extension=="nes"){
             if(bytes.size<16 || u(bytes,0)!=0x4e || u(bytes,1)!=0x45 || u(bytes,2)!=0x53 || u(bytes,3)!=0x1a)return null
             return RomHeader("NES","")

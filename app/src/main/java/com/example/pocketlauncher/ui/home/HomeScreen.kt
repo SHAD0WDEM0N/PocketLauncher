@@ -104,7 +104,7 @@ fun CollectionScreen(state: PocketUiState) {
                             Text("No games imported",color=Paper,fontSize=(22*unit).sp,fontWeight=FontWeight.SemiBold)
                             Spacer(Modifier.height((9*unit).dp))
                             Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=Mint,fontSize=(14*unit).sp)
-                            Text("GB / GBC / GBA / NES / SNES • Subfolders scanned automatically",color=Muted,fontSize=(10*unit).sp)
+                            Text("Supported ROMs in subfolders are scanned automatically",color=Muted,fontSize=(10*unit).sp)
                             Text("Online matches can be filled from Scraper settings",color=Muted,fontSize=(10*unit).sp)
                         }
                     }
@@ -134,7 +134,7 @@ fun CollectionScreen(state: PocketUiState) {
                         }
                         }
                         Spacer(Modifier.height((5 * unit).dp))
-                        Text(if (state.engineReady) "LIBRETRO HOST READY • 3 CORES" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
+                        Text(if (state.engineReady) "LIBRETRO HOST READY • 4 CORES" else "JNI ENGINE UNAVAILABLE", color = Muted, fontSize = (10 * unit).sp)
                     }
                 }
                 Screen.DETAILS -> if(game != null) {
@@ -321,13 +321,13 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
 @Composable
 private fun ConsoleArt(system: String, modifier: Modifier) {
     Canvas(modifier) {
-        if(system=="NES"||system=="SNES"){
+        if(system in setOf("NES","SNES","MD","SMS")){
             val h=size.height*.55f
             val w=minOf(size.width*.91f,h*1.8f)
             val x=(size.width-w)/2f
             val y=(size.height-h)/2f
-            val body=if(system=="NES")Color(0xFFC4C5C0) else Color(0xFFABA7B6)
-            val accent=if(system=="NES")Color(0xFF9C4945) else Color(0xFF736290)
+            val body=when(system){"NES"->Color(0xFFC4C5C0);"SNES"->Color(0xFFABA7B6);"MD"->Color(0xFF45494F);else->Color(0xFF33383D)}
+            val accent=when(system){"NES"->Color(0xFF9C4945);"SNES"->Color(0xFF736290);"MD"->Color(0xFF7F9DBB);else->Color(0xFFBA6262)}
             drawRoundRect(Color.Black.copy(alpha=.4f),Offset(x+3f,y+5f),Size(w,h),CornerRadius(h*.08f))
             drawRoundRect(body,Offset(x,y),Size(w,h),CornerRadius(h*.08f))
             drawRoundRect(Ink,Offset(x+w*.20f,y+h*.19f),Size(w*.60f,h*.20f),CornerRadius(h*.035f))
@@ -336,12 +336,12 @@ private fun ConsoleArt(system: String, modifier: Modifier) {
             drawRect(Ink,Offset(x+w*.75f,y+h*.65f),Size(w*.14f,h*.10f))
             return@Canvas
         }
-        val horizontal = system == "GBA"
+        val horizontal = system == "GBA" || system == "GG"
         val h = size.height * if (horizontal) .67f else .92f
         val w = minOf(size.width * .88f, h * if (horizontal) 1.8f else .65f)
         val x = (size.width - w) / 2
         val y = (size.height - h) / 2
-        val body = when (system) { "GB" -> Color(0xFFCCC9B8); "GBC" -> Color(0xFF655A89); else -> Color(0xFF586B96) }
+        val body = when (system) { "GB" -> Color(0xFFCCC9B8); "GBC" -> Color(0xFF655A89); "GG" -> Color(0xFF535962); else -> Color(0xFF586B96) }
         drawRoundRect(Color.Black.copy(alpha = .45f), Offset(x + 4f, y + 6f), Size(w,h), CornerRadius(h*.12f))
         drawRoundRect(body, Offset(x,y), Size(w,h), CornerRadius(h*.12f))
         val sx = x + w * if (horizontal) .25f else .13f

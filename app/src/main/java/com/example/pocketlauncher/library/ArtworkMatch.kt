@@ -3,7 +3,7 @@ package com.example.pocketlauncher.library
 import java.util.Locale
 
 object ArtworkMatch {
-    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc)$"""),"")
+    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg)$"""),"")
     private fun sanitized(s:String)=name(s).map{if(it.code in listOf(38,42,47,58,96,60,62,63,92,124)) '_' else it}.joinToString("")
     private fun normalized(s:String)=ScraperMatching.normalized(name(s))
     fun choose(names:List<String>,filename:String,canonical:String,title:String,region:String):String?{

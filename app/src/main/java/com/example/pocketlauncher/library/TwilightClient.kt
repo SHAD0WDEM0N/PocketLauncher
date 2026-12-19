@@ -75,7 +75,18 @@ class TwilightClient {
         val expected=system.lowercase(Locale.ROOT)
         val safe=Regex("^/v2/art/([A-Za-z0-9]+)/[A-Za-z0-9_-]{1,64}(?:\\.png)?$").matchEntire(path)?:return null
         val slug=safe.groupValues[1].lowercase(Locale.ROOT)
-        if(slug!=expected&&slug!=when(expected){"gb"->"gameboy";"gbc"->"gameboycolor";"gba"->"gameboyadvance";"nes"->"nintendoentertainmentsystem";"snes"->"supernintendoentertainmentsystem";else->""})return null
+        val aliases=when(expected){
+            "gb"->setOf("gameboy")
+            "gbc"->setOf("gameboycolor")
+            "gba"->setOf("gameboyadvance")
+            "nes"->setOf("nintendoentertainmentsystem")
+            "snes"->setOf("supernintendoentertainmentsystem")
+            "md"->setOf("genesis","megadrive","segagenesis","segamegadrive")
+            "sms"->setOf("mastersystem","segamastersystem","markiii","segamarkiii")
+            "gg"->setOf("gamegear","segagamegear")
+            else->emptySet()
+        }
+        if(slug!=expected&&slug !in aliases)return null
         return Match(result.optString("canonicalName"),path,result.optString("matchMethod"))
     }
     suspend fun artwork(match:Match):ByteArray?=request(match.artPath+"?w=256&h=192&ar=true&b=None",limit=256*1024)

@@ -15,9 +15,16 @@ class CoreRegistryTest {
         assertNull(CoreRegistry.forSystem("../../unsafe"))
         assertTrue(CoreSpec.FCEUMM.fileBacked)
         assertFalse(CoreSpec.SNES9X.fileBacked)
-        assertEquals(5,emptySystems.size)
-        assertEquals(5,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
-        assertEquals(3,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
+        assertEquals(8,emptySystems.size)
+        assertEquals(CoreRegistry.systems,emptySystems.map{it.shortName})
+        assertEquals(8,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
+        assertEquals(4,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
+        for(system in listOf("MD","SMS","GG"))assertEquals(CoreSpec.GENESIS,CoreRegistry.forSystem(system))
+        assertTrue(CoreSpec.GENESIS.fileBacked)
+        assertEquals("smd",CoreRegistry.stagedExtension("MD","Test.SMD"))
+        assertEquals("md",CoreRegistry.stagedExtension("MD","unsafe.so"))
+        assertEquals("sms",CoreRegistry.stagedExtension("SMS","Test.bin"))
+        assertEquals("gg",CoreRegistry.stagedExtension("GG","Test.gg"))
     }
     @Test fun recognizeNesHeaderAndRejectBadMagic(){
         val bytes=ByteArray(16)
@@ -34,6 +41,27 @@ class CoreRegistryTest {
         assertEquals("SNES",RomIdentity.read("test.SMC",bytes)?.system)
         assertNull(RomIdentity.read("test.smc",ByteArray(100)))
         assertNull(RomIdentity.read("test.bin",bytes))
+    }
+    @Test fun recognizeSegaCartridgeFormats(){
+        val md=ByteArray(0x4000)
+        "SEGA MEGA DRIVE".toByteArray().copyInto(md,0x100)
+        "TEST GAME".toByteArray().copyInto(md,0x150)
+        assertEquals(RomHeader("MD","TEST GAME"),RomIdentity.read("test.BIN",md))
+        assertEquals("MD",RomIdentity.read("test.gen",md)?.system)
+        assertEquals("MD",RomIdentity.read("test.md",md)?.system)
+        val smd=ByteArray(0x4200)
+        for(i in md.indices)smd[512+(if(i%2==0)0x2000 else 0)+i/2]=md[i]
+        assertEquals("MD",RomIdentity.read("test.smd",smd)?.system)
+        assertEquals("MD",RomIdentity.read("test.bin",smd)?.system)
+        assertNull(RomIdentity.read("bios.bin",ByteArray(0x8000)))
+        assertNull(RomIdentity.read("broken.smd",ByteArray(0x4200)))
+        val x32=md.copyOf()
+        "SEGA 32X".toByteArray().copyInto(x32,0x100)
+        assertNull(RomIdentity.read("test.bin",x32))
+        assertEquals("SMS",RomIdentity.read("test.SMS",ByteArray(0x8000))?.system)
+        assertEquals("GG",RomIdentity.read("test.GG",ByteArray(0x8000))?.system)
+        assertNull(RomIdentity.read("broken.gg",ByteArray(32)))
+        assertEquals(16L*1024*1024,RomIdentity.maxBytes("MD"))
     }
     @Test fun faceRemappingLeavesDirectionsAndOtherButtonsUnchanged(){
         val a=1 shl 8;val b=1;val x=1 shl 9;val y=1 shl 1;val left=1 shl 6;val l=1 shl 10

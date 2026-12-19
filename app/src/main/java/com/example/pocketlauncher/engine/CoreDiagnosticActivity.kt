@@ -316,9 +316,12 @@ class CoreDiagnosticActivity:Activity(){
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
             nativeStarted=true
             val spec=CoreRegistry.forSystem(platform)?:throw IOException("Unsupported platform")
-            // FCEUmm's fullpath contract requires a private, real .nes file (SAF is not a path).
+            // The Sega core selects console hardware from the real file extension. SAF is not a path.
+            if(rom.size.toLong()>com.example.pocketlauncher.library.RomIdentity.maxBytes(platform))
+                throw IOException("ROM exceeds platform size limit")
             if(spec.fileBacked){
-                val temp=File.createTempFile("pocket-nes-", ".nes", cacheDir)
+                val extension=CoreRegistry.stagedExtension(platform,intent.getStringExtra("fileName"))
+                val temp=File.createTempFile("pocket-${spec.id}-", ".$extension", cacheDir)
                 stagedRom=temp
                 temp.writeBytes(rom)
             }

@@ -100,11 +100,11 @@ class MainScreenViewModelTest {
     @Test fun systemCarouselWrapsAndKeepsSelectedConsoleDuringOnlineUpdates(){
         val vm=model()
         vm.onButton(PocketButton.LEFT)
-        assertEquals(4,vm.uiState.value.systemIndex)
+        assertEquals(fixtures.lastIndex,vm.uiState.value.systemIndex)
         assertEquals(-1L,vm.uiState.value.systemCarouselPosition)
-        val changed=fixtures.map{if(it.shortName=="SNES")it.copy(games=emptyList()) else it}
+        val changed=fixtures.map{if(it.shortName=="GG")it.copy(games=emptyList()) else it}
         vm.replaceLibrary(changed,"Imported",online=true,preserveSelection=true)
-        assertEquals(4,vm.uiState.value.systemIndex)
+        assertEquals(fixtures.lastIndex,vm.uiState.value.systemIndex)
         assertEquals(-1L,vm.uiState.value.systemCarouselPosition)
         assertTrue(vm.uiState.value.onlineEnrichment)
         vm.onButton(PocketButton.RIGHT)

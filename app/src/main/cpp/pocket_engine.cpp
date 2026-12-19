@@ -133,6 +133,7 @@ bool openCore(const std::string& dir,const std::string& id){
     if(id=="mgba")library="libmgba_libretro.so";
     else if(id=="fceumm")library="libfceumm_libretro.so";
     else if(id=="snes9x")library="libsnes9x_libretro.so";
+    else if(id=="genesis")library="libgenesis_libretro.so";
     else{error="Unsupported core";return false;}
     handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
     if(!handle){const char* why=dlerror();error=why?why:"dlopen failed";return false;}
@@ -157,7 +158,7 @@ std::string str(JNIEnv* env,jstring value){
 }
 #define JNI_METHOD(name) Java_com_example_pocketlauncher_engine_PocketEngine_##name
 extern "C" {
-JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.14.0-libretro");}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.15.0-libretro");}
 JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGetStatus)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(ready?"READY":"NOT_INIT");}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir,jbyteArray bytes,jstring coreId,jstring path){

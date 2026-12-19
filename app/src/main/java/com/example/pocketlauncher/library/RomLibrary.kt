@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -96,7 +96,7 @@ class RomLibrary(private val context:Context) {
             while(true){
                 coroutineContext.ensureActive()
                 val count=it.read(buffer);if(count<0)break
-                total+=count;if(total>64L*1024*1024)return null
+                total+=count;if(total>RomIdentity.maxBytes(info.system))return null
                 sha.update(buffer,0,count);crc.update(buffer,0,count)
             }
             return info to (sha.digest().joinToString(""){b->"%02X".format(Locale.ROOT,b.toInt() and 255)} to "%08X".format(Locale.ROOT,crc.value))
@@ -128,6 +128,9 @@ class RomLibrary(private val context:Context) {
     private fun catalogName(system:String)=when(system){
         "NES"->"Nintendo - Nintendo Entertainment System"
         "SNES"->"Nintendo - Super Nintendo Entertainment System"
+        "MD"->"Sega - Mega Drive - Genesis"
+        "SMS"->"Sega - Master System - Mark III"
+        "GG"->"Sega - Game Gear"
         else->"Nintendo - "+emptySystems.first{it.shortName==system}.name
     }
     private suspend fun dat(system:String,category:String,allowNetwork:Boolean=true):List<DatRecord>{

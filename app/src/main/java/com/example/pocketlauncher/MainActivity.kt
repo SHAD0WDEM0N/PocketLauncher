@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
                                 gameRunning=true
-                                gameLauncher.launch(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
+                                gameLauncher.launch(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("fileName",game.fileName).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
                             }
                         }
                         else if(action==LibraryAction.CORE_DIAGNOSTIC){transferMessage("Wait for save transfer to finish before playing.")}

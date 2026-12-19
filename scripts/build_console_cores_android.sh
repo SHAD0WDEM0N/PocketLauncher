@@ -36,3 +36,5 @@ cp third_party/fceumm/Copying "$LICENSES/fceumm-Copying.txt"
 cp third_party/fceumm/src/ntsc/license.txt "$LICENSES/fceumm-ntsc-license.txt"
 build_core snes9x libretro/snes9x af870e0e46e02c64818d02db221040cc06d4aafc libretro/jni
 cp third_party/snes9x/LICENSE "$LICENSES/snes9x-LICENSE.txt"
+build_core genesis libretro/Genesis-Plus-GX 51348f65738b0c75f4b8b4488fbc67645e3769af libretro/jni
+cp third_party/genesis/LICENSE.txt "$LICENSES/genesis-LICENSE.txt"

@@ -18,10 +18,10 @@ PocketLauncher (Jetpack Compose UI)
 Native libretro Host Runtime (C++ / JNI)
        │
        ▼
-Direct libretro Cores (mGBA / FCEUmm / Snes9x)
+Direct libretro Cores (mGBA / FCEUmm / Snes9x / Genesis Plus GX)
        │
        ▼
-Games (GB / GBC / GBA / NES / SNES)
+Games (GB / GBC / GBA / NES / SNES / Mega Drive / Master System / Game Gear)
 ```
 
 PocketLauncher handles the entire experience under one unified roof:
@@ -118,3 +118,7 @@ The compiled APK will be located in:
 
 GPL-3.0 License. See `LICENSE` for details.
 All libretro cores remain the intellectual property of their respective authors under their respective open-source licenses.
+
+### Phase 2.5 — Sega cartridges (v0.15.0)
+
+Mega Drive / Genesis, Master System and Game Gear join the existing five platforms using Genesis Plus GX. Original per-platform profiles, GPU and Canvas rendering, overlays and background library scraping are retained. See [Phase 2.5 notes](docs/PHASE-2.5.md). Genesis Plus GX is non-commercial only; no game ROMs or BIOS are included.
