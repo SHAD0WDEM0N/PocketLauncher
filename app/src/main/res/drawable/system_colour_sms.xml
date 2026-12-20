@@ -1,12 +1,20 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="72dp" android:viewportWidth="96" android:viewportHeight="72">
-    <path android:pathData="M7,26 L19,15 Q21,13 25,13 H72 Q76,13 78,15 L89,26 V52 Q89,56 85,56 H11 Q7,56 7,52 Z" android:fillColor="#242937"/>
-    <path android:pathData="M6,23 L18,12 Q20,10 24,10 H72 Q76,10 78,12 L89,23 V49 Q89,53 84,53 H11 Q6,53 6,49 Z" android:fillColor="#464C5B" android:strokeColor="#282D3A" android:strokeWidth="1.2" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M9,23 L21,13 H74 L86,23 Z" android:fillColor="#707887"/>
-    <path android:pathData="M13,26 H82 L78,38 H18 Z" android:fillColor="#2F3647"/>
-    <path android:pathData="M23,29 H66 L65,34 H25 Z" android:fillColor="#171D2B"/>
-    <path android:pathData="M26,29 H62" android:fillColor="#00000000" android:strokeColor="#848B9B" android:strokeWidth="0.9" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M12,39 H84 V42 H12 Z" android:fillColor="#C55563"/>
-    <path android:pathData="M14,44 H27 V48 H14 Z" android:fillColor="#272E3C"/>
-    <path android:pathData="M32,44 H45 V48 H32 Z" android:fillColor="#272E3C"/>
-    <path android:pathData="M58,45 H79 M58,48 H79" android:fillColor="#00000000" android:strokeColor="#9399A3" android:strokeWidth="0.9" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M7,28 L20,12 H80 L90,27 V51 Q90,57 84,57 H12 Q7,57 7,52 Z" android:fillColor="#252832"/>
+    <path android:pathData="M6,25 L19,10 H80 L90,25 V49 Q90,54 84,54 H12 Q6,54 6,49 Z" android:fillColor="#3E444F" android:strokeColor="#292D37" android:strokeWidth="1.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M6,25 L19,10 H80 L90,25 Z" android:fillColor="#616873"/>
+    <path android:pathData="M13,23 L22,12 H74 L81,23 L77,37 H18 Z" android:fillColor="#272C37" android:strokeColor="#757B83" android:strokeWidth="0.8" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M22,13 H74 L78,18 H19 Z" android:fillColor="#444A54"/>
+    <path android:pathData="M25,15 H71 L73,18 H23 Z" android:fillColor="#171C26"/>
+    <path android:pathData="M19,26 H77 L75,35 H21 Z" android:fillColor="#424854"/>
+    <path android:pathData="M22,28 H74 L73,30 H23 Z" android:fillColor="#B54D5B"/>
+    <path android:pathData="M22,32 H45 V36 H23 Z" android:fillColor="#BA4A59"/>
+    <path android:pathData="M49,32 H56 V35 H49 Z" android:fillColor="#AAAEB5"/>
+    <path android:pathData="M59,32 H66 V35 H59 Z" android:fillColor="#AAAEB5"/>
+    <path android:pathData="M9,29 L13,33 M10,33 L14,37 M12,37 L15,40 M81,29 L86,33 M80,34 L85,38" android:fillColor="#00000000" android:strokeColor="#252A34" android:strokeWidth="1.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M6,41 H90 V49 Q90,53 84,53 H12 Q6,53 6,49 Z" android:fillColor="#292F39"/>
+    <path android:pathData="M13,44 H18 Q19,44 19,45 V48 Q19,49 18,49 H13 Q12,49 12,48 V45 Q12,44 13,44 Z" android:fillColor="#161C25" android:strokeColor="#747A84" android:strokeWidth="0.6" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M24,44 H30 Q31,44 31,45 V48 Q31,49 30,49 H24 Q23,49 23,48 V45 Q23,44 24,44 Z" android:fillColor="#161C25" android:strokeColor="#747A84" android:strokeWidth="0.6" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M38,44 H44 Q45,44 45,45 V48 Q45,49 44,49 H38 Q37,49 37,48 V45 Q37,44 38,44 Z" android:fillColor="#161C25" android:strokeColor="#747A84" android:strokeWidth="0.6" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <path android:pathData="M57,44 H85 V47 H57 Z" android:fillColor="#131922"/>
+    <path android:pathData="M58,48 H84" android:fillColor="#00000000" android:strokeColor="#9C5660" android:strokeWidth="0.8" android:strokeLineJoin="round" android:strokeLineCap="round"/>
 </vector>

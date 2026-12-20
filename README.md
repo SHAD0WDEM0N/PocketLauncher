@@ -208,3 +208,7 @@ Optional pinned Android shortcuts, home layout, accent colours, navigation anima
 ## Phase 2.13.1 (development)
 
 Automatic Play Store/Aurora shortcuts and colourful hardware illustrations. See [Phase 2.13.1](docs/PHASE-2.13.1.md).
+
+## Phase 2.13.2 (development)
+
+More recognisable original-hardware-inspired colour illustrations for all nine systems. See [Phase 2.13.2](docs/PHASE-2.13.2.md).
