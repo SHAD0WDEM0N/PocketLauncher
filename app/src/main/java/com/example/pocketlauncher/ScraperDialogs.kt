@@ -90,9 +90,10 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                 val systems=withContext(Dispatchers.IO){
                     var done=0
                     val twilightClient=TwilightClient()
+                    library.beginArtworkScan()
                     original.map{sys->sys.copy(games=sys.games.map{game->
                         done++;vm.scrapeProgress(provider,done,count,game.title)
-                        try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(game.title+": "+it)}}
+                        try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(sys.shortName+" / "+game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(sys.shortName+" / "+game.title+": "+it)}}
                         catch(e:IOException){logs.add(game.title+": "+safeError(e));game}
                     })}.also{library.save(LibrarySnapshot(rootPath,it))}
                 }

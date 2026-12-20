@@ -149,40 +149,64 @@ class RomLibrary(private val context:Context) {
         }
         return if(file.isFile)LibretroDat.parse(file.readText(),if(category=="no-intro"||category=="redump") "" else category) else emptyList()
     }
+    /** Fetch exact cover names before needing GitHub's rate-limited tree API. */
+    private suspend fun exactCover(system:String,game:SampleGame,file:File,timeoutMs:Int=12000):String {
+        val deadline=android.os.SystemClock.elapsedRealtime()+timeoutMs
+        val playlist=catalogName(system)
+        for(name in ArtworkMatch.exactCandidates(game.fileName,game.canonicalName,game.title)){
+            val remaining=deadline-android.os.SystemClock.elapsedRealtime()
+            if(remaining<=0)return ""
+            val path="/Named_Boxarts/"+segment(name)
+            val sources=listOf("https://thumbnails.libretro.com/"+segment(playlist)+path,
+                "https://raw.githubusercontent.com/libretro-thumbnails/"+playlist.replace(' ','_')+"/master"+path)
+            for(url in sources){
+                val budget=deadline-android.os.SystemClock.elapsedRealtime()
+                if(budget<=0)return ""
+                val bytes=download(url,6*1024*1024,minOf(4000L,budget).toInt())?:continue
+                if(storeCover(file,bytes))return file.absolutePath
+            }
+        }
+        return ""
+    }
+    private fun storeCover(file:File,bytes:ByteArray,maxWidth:Int=4096,maxHeight:Int=4096):Boolean{
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+        if(bounds.outWidth !in 1..maxWidth||bounds.outHeight !in 1..maxHeight)return false
+        atomicWrite(AtomicFile(file),bytes)
+        return true
+    }
     private suspend fun cover(system:String,game:SampleGame,timeoutMs:Int=12000):String {
         val file=File(artwork,game.sha1+".png")
         if(file.isFile)return file.absolutePath
-        if(!game.matched || game.canonicalName.isBlank())return ""
-        val playlist=catalogName(system)
-        val name=game.canonicalName.map{if(it.code in listOf(38,42,47,58,96,60,62,63,92,124)) '_' else it}.joinToString("")
-        val bytes=download("https://thumbnails.libretro.com/"+segment(playlist)+"/Named_Boxarts/"+segment(name+".png"),6*1024*1024,timeoutMs)?:return ""
-        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-        if(bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096)return ""
-        atomicWrite(AtomicFile(file),bytes)
-        return file.absolutePath
+        // Metadata matching is optional: NES headers, copier headers and disc formats often
+        // produce hashes different from the catalog even for correctly named games.
+        return exactCover(system,game,file,timeoutMs)
     }
-    /** Public Libretro thumbnail repository index, independent of the metadata provider. */
+    /** Query only Named_Boxarts, not the entire repo (which also contains snaps and titles). */
     private val coverIndexes=mutableMapOf<String,List<String>>()
+    fun beginArtworkScan(){coverIndexes.clear()}
     private suspend fun coverIndex(system:String):List<String>{
         coverIndexes[system]?.let{return it}
         val repo=catalogName(system).replace(' ','_')
         val cache=File(catalogs,system+"_boxart_index.txt")
         if(!cache.isFile||System.currentTimeMillis()-cache.lastModified()>7L*24*60*60*1000){
-            val bytes=download("https://api.github.com/repos/libretro-thumbnails/"+repo+"/git/trees/master?recursive=1",12*1024*1024)
-            if(bytes!=null){
-                val names=try{
-                    val json=JSONObject(bytes.toString(Charsets.UTF_8))
-                    if(json.optBoolean("truncated"))emptyList() else{
-                        val tree=json.getJSONArray("tree")
-                        (0 until tree.length()).mapNotNull{i->
-                            val path=tree.optJSONObject(i)?.optString("path").orEmpty()
-                            path.takeIf{it.startsWith("Named_Boxarts/")&&it.endsWith(".png",true)}?.substringAfter("Named_Boxarts/")
-                        }
-                    }
-                }catch(e:org.json.JSONException){emptyList()}
-                if(names.isNotEmpty())atomicWrite(AtomicFile(cache),names.joinToString("\n").toByteArray())
+            val base="https://api.github.com/repos/libretro-thumbnails/"+repo+"/git/trees/"
+            suspend fun tree(ref:String):JSONArray?{
+                val bytes=download(base+ref,12*1024*1024,15000)?:return null
+                return try{
+                    val obj=JSONObject(bytes.toString(Charsets.UTF_8))
+                    if(obj.optBoolean("truncated"))null else obj.optJSONArray("tree")
+                }catch(e:org.json.JSONException){null}
             }
+            val root=tree("master")
+            val sha=(0 until (root?.length()?:0)).mapNotNull{root?.optJSONObject(it)}
+                .firstOrNull{it.optString("path")=="Named_Boxarts"&&it.optString("type")=="tree"}
+                ?.optString("sha").orEmpty()
+            val entries=if(sha.matches(Regex("[0-9a-fA-F]{40}")))tree(sha) else null
+            val names=(0 until (entries?.length()?:0)).mapNotNull{entries?.optJSONObject(it)}
+                .filter{it.optString("type")=="blob"}.map{it.optString("path")}
+                .filter{it.endsWith(".png",true)&&!it.contains('/')&&!it.contains('\\')}
+            if(names.isNotEmpty())atomicWrite(AtomicFile(cache),names.joinToString("\n").toByteArray())
         }
         val result=if(cache.isFile)cache.readLines().filter{it.isNotBlank()} else emptyList()
         coverIndexes[system]=result
@@ -193,16 +217,16 @@ class RomLibrary(private val context:Context) {
         val repo=catalogName(system).replace(' ','_')
         val file=File(artwork,game.sha1+"_libretro.png")
         if(file.isFile&&!replace){report("Libretro cached");return game.copy(artPath=file.absolutePath)}
+        val direct=exactCover(system,game,file)
+        if(direct.isNotBlank()){report("Libretro exact filename");return game.copy(artPath=direct)}
         val names=coverIndex(system)
-        if(names.isEmpty()){report("Libretro index unavailable (network or quota)");return game}
+        if(names.isEmpty()){report("Libretro: exact cover not found; index unavailable (network or quota)");return game}
         val chosen=ArtworkMatch.choose(names,game.fileName,game.canonicalName,game.title,game.region)
         if(chosen==null){report("No unambiguous Libretro cover");return game}
         val bytes=download("https://raw.githubusercontent.com/libretro-thumbnails/"+repo+"/master/Named_Boxarts/"+segment(chosen),6*1024*1024)
+            ?:download("https://thumbnails.libretro.com/"+segment(catalogName(system))+"/Named_Boxarts/"+segment(chosen),6*1024*1024)
         if(bytes==null){report("Libretro image download failed");return game}
-        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-        BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
-        if(bounds.outWidth !in 1..4096||bounds.outHeight !in 1..4096){report("Invalid Libretro image");return game}
-        atomicWrite(AtomicFile(file),bytes)
+        if(!storeCover(file,bytes)){report("Invalid Libretro image");return game}
         report("Libretro: "+chosen)
         return game.copy(artPath=file.absolutePath)
     }
@@ -352,30 +376,30 @@ class RomLibrary(private val context:Context) {
         // Prioritize metadata for every system before fetching covers. Limit automatic network work
         // to 60 seconds; a subsequent manual scraper operation can fill any remaining covers.
         val deadline=android.os.SystemClock.elapsedRealtime()+60_000L
-        val pending=systems.sumOf{it.games.count{g->g.artPath.isBlank()&&g.matched&&g.canonicalName.isNotBlank()}}
+        val missing=systems.map{system->system.games.indices.filter{system.games[it].artPath.isBlank()}}
+        val pending=missing.sumOf{it.size}
+        val rounds=missing.maxOfOrNull{it.size}?:0
         var done=0
         var deferred=0
-        for(index in systems.indices){
-            val system=systems[index]
-            val games=system.games.toMutableList()
-            var dirty=0
-            for(i in games.indices){
-                val g=games[i]
-                if(g.artPath.isNotBlank()||!g.matched||g.canonicalName.isBlank())continue
+        // Round-robin so large Game Boy libraries cannot consume the entire cover budget.
+        for(round in 0 until rounds){
+            for(index in systems.indices){
+                val i=missing[index].getOrNull(round)?:continue
+                val system=systems[index]
+                val g=system.games[i]
                 coroutineContext.ensureActive()
                 val remaining=deadline-android.os.SystemClock.elapsedRealtime()
                 if(remaining<=0){deferred++;continue}
                 done++
                 onProgress("Downloading artwork",done,pending,g.title)
-                val art=try{cover(system.shortName,g,minOf(10000L,remaining).toInt())}catch(e:IOException){""}
+                val art=try{cover(system.shortName,g,minOf(6000L,remaining).toInt())}catch(e:IOException){""}
                 if(art.isNotBlank()){
-                    games[i]=g.copy(artPath=art);dirty++
-                    if(dirty>=5){
-                        systems[index]=system.copy(games=games.toList());checkpoint();dirty=0
-                    }
+                    val games=system.games.toMutableList()
+                    games[i]=g.copy(artPath=art)
+                    systems[index]=system.copy(games=games.toList())
+                    checkpoint()
                 }
             }
-            if(dirty>0){systems[index]=system.copy(games=games.toList());checkpoint()}
         }
         return local.copy(snapshot=snapshot,covers=snapshot.systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}},
             identified=snapshot.systems.sumOf{it.games.count{g->g.matched}},deferredCovers=deferred)

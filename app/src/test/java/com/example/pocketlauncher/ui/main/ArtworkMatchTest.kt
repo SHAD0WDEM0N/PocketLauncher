@@ -11,6 +11,18 @@ class ArtworkMatchTest{
         assertNull(ArtworkMatch.choose(names,"Example.gba","","Example",""))
         assertNull(ArtworkMatch.choose(names,"Unrelated.gba","","Unrelated",""))
     }
+    @Test fun exactPathsAcrossConsoleFormats(){
+        val cases=mapOf("nes" to "NES", "sfc" to "SNES", "md" to "Mega Drive",
+            "sms" to "Master System","gg" to "Game Gear","chd" to "PlayStation",
+            "cue" to "PS1 disc","m3u" to "PS1 playlist")
+        for((extension,title) in cases){
+            val name="$title (USA)"
+            assertEquals("$name.png",ArtworkMatch.exactCandidates("$name.$extension","",title).first())
+        }
+        assertEquals("A _ B (USA).png",ArtworkMatch.exactCandidates("A & B (USA).nes","","A & B").first())
+        assertEquals(listOf("Exact (Japan).png","Alternate (USA).png","Exact.png"),
+            ArtworkMatch.exactCandidates("Alternate (USA).sfc","Exact (Japan)","Exact"))
+    }
     @Test fun adaptiveShape(){
         assertEquals(1f,MuseumMeshes.collectorCase(1f).width,.001f)
         assertEquals(1.4f,MuseumMeshes.collectorCase(1.4f).width,.001f)

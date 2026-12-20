@@ -220,3 +220,7 @@ Game Boy Advance artwork refined against the original AGB-001. See [Phase 2.13.3
 ## Phase 2.13.4 (development)
 
 Game Boy Advance casing silhouette refined with the original AGB-001 front profile. See [Phase 2.13.4](docs/PHASE-2.13.4.md).
+
+## Phase 2.13.5 (development)
+
+Cross-platform artwork reliability, direct Libretro cover lookup and a smaller box-art index. See [Phase 2.13.5](docs/PHASE-2.13.5.md).
