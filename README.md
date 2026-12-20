@@ -162,3 +162,7 @@ All consoles now use their physical box or jewel-case presentation exclusively, 
 ### Phase 2.10 — Home dashboard and Android collection (v0.20.0)
 
 Three destinations: Retro, Games & Apps, and native Android Settings. The apps library discovers installed launcher activities, with game/app filtering, favourites, hidden apps, manual categorisation and original icons. START opens PocketLauncher Settings. Default Android Home role is deferred until dashboard testing. See [Phase 2.10 notes](docs/PHASE-2.10.md).
+
+### Phase 2.10.1 — Dashboard artwork (v0.20.1)
+
+The three home destinations have original, full-colour 48×48 pixel artwork with shaded plastic, a steel gear, contrasting outlines and coloured controls. Sprites are bundled locally and displayed with nearest-neighbour scaling; Jet Black and Pearl White share the same artwork. Home layout, app discovery, navigation and emulation remain unchanged. [Test notes](docs/PHASE-2.10.1.md).

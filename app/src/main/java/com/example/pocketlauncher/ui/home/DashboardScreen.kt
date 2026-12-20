@@ -16,16 +16,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pocketlauncher.PocketUiState
+import com.example.pocketlauncher.R
 import com.example.pocketlauncher.apps.AndroidApp
 import com.example.pocketlauncher.apps.AndroidAppCatalog
 import com.example.pocketlauncher.apps.AndroidAppLibrary
@@ -36,37 +40,20 @@ import com.example.pocketlauncher.theme.PixelFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Three original pixel glyphs share the existing neutral/chrome palette. */
-private val dashboardGlyphs=mapOf(
-    DashboardItem.RETRO to listOf(
-        "................","................","....11111111....","..111111111111..",
-        ".11222222222211.",".11222222222211.","1122122222212211","1121112222122211",
-        "1122122222221211","1122222222222211","1111222222221111",".11111111111111.",
-        ".11111....11111.","..111......111..","................","................"),
-    DashboardItem.APPS to listOf(
-        "................",".111111..111111.",".122221..122221.",".122221..122221.",
-        ".122221..122221.",".122221..122221.",".111111..111111.","................",
-        "................",".111111..111111.",".122221..122221.",".122221..122221.",
-        ".122221..122221.",".122221..122221.",".111111..111111.","................"),
-    DashboardItem.SETTINGS to listOf(
-        "......1111......","......1111......","..11..1111..11..","..111111111111..",
-        "...1111221111...","..111222222111..","111122....221111","111122....221111",
-        "111122....221111","111122....221111","..111222222111..","...1111221111...",
-        "..111111111111..","..11..1111..11..","......1111......","......1111......")
-)
-
+/** Original full-colour 48x48 sprites; keep pixel edges crisp on all screen sizes. */
 @Composable
 private fun DashboardGlyph(item:DashboardItem,modifier:Modifier){
-    val palette=LocalPocketPalette.current
-    val glyph=dashboardGlyphs.getValue(item)
+    val id=when(item){
+        DashboardItem.RETRO->R.drawable.dashboard_retro
+        DashboardItem.APPS->R.drawable.dashboard_apps
+        DashboardItem.SETTINGS->R.drawable.dashboard_settings
+    }
+    val art=ImageBitmap.imageResource(id)
     Canvas(modifier){
-        val px=minOf(size.width,size.height)/16f
-        val edgeX=(size.width-16*px)/2
-        val edgeY=(size.height-16*px)/2
-        glyph.forEachIndexed{y,row->row.forEachIndexed{x,ch->
-            if(ch!='.')drawRect(if(ch=='1')palette.accent else palette.bevel,
-                Offset(edgeX+x*px,edgeY+y*px),Size(px,px))
-        }}
+        val side=minOf(size.width,size.height).toInt()
+        if(side<=0)return@Canvas
+        drawImage(art,dstOffset=IntOffset(((size.width-side)/2).toInt(),((size.height-side)/2).toInt()),
+            dstSize=IntSize(side,side),filterQuality=FilterQuality.None)
     }
 }
 
