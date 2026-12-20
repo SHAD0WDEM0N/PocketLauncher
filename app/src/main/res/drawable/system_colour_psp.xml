@@ -1,26 +1,33 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="72dp" android:viewportWidth="96" android:viewportHeight="72">
-    <!-- PSP-3000 inspired: 2.37:1 body, long straight rails, curved ends and a recessed 16:9 screen. -->
-    <path android:pathData="M17,17 H79 C87.8,17 93,22.7 93,31.5 V40.5 C93,49.3 87.8,55 79,55 H17 C8.2,55 3,49.3 3,40.5 V31.5 C3,22.7 8.2,17 17,17 Z" android:fillColor="#87909C" android:strokeColor="#222831" android:strokeWidth="1"/>
-    <path android:pathData="M17,18.2 H79 C87,18.2 91.8,23.4 91.8,31.5 V40.4 C91.8,48.5 87,53.8 79,53.8 H17 C9,53.8 4.2,48.5 4.2,40.4 V31.5 C4.2,23.4 9,18.2 17,18.2 Z" android:fillColor="#222831" android:strokeColor="#10151D" android:strokeWidth=".65"/>
-    <!-- Slim chrome seam across the top and soft polished lower edge. -->
-    <path android:pathData="M17,18 H79 C85.2,18 89.1,21.2 90.5,25.5 M5.5,25.5 C6.9,21.2 10.8,18 17,18" android:strokeColor="#C6CCD2" android:strokeWidth=".9" android:strokeLineCap="round" android:fillColor="#00000000"/>
-    <path android:pathData="M5.8,46.1 C7.6,50.8 11.3,53.1 17,53.1 H79 C84.7,53.1 88.4,50.8 90.2,46.1" android:strokeColor="#515C68" android:strokeWidth=".85" android:strokeLineCap="round" android:fillColor="#00000000"/>
-    <!-- Screen glass and 50 x 28.125 16:9 viewing area. -->
-    <path android:pathData="M22.3,19.9 H73.7 Q75,19.9 75,21.2 V48.8 Q75,50.1 73.7,50.1 H22.3 Q21,50.1 21,48.8 V21.2 Q21,19.9 22.3,19.9 Z" android:fillColor="#0E1219" android:strokeColor="#4E5A66" android:strokeWidth=".7"/>
-    <path android:pathData="M23,21 H73 V49.125 H23 Z" android:fillColor="#547C9C"/>
-    <path android:pathData="M23,21 H73 L46,49.125 H23 Z" android:fillColor="#759CB9"/>
-    <path android:pathData="M23,21 H73 V22 H23 Z" android:fillColor="#9CB6C9"/>
-    <!-- Four separate PSP directional buttons, not a cross-shaped D-pad. -->
-    <path android:pathData="M11.4,25.5 H15.6 L15.3,29.8 L13.5,31.3 L11.7,29.8 Z M6.6,30.8 H10.8 L12.1,32.6 L10.8,34.4 H6.6 Z M16.2,30.8 H20.4 V34.4 H16.2 L14.9,32.6 Z M11.7,35.4 L13.5,33.9 L15.3,35.4 L15.6,39.7 H11.4 Z" android:fillColor="#737F8D" android:strokeColor="#11161D" android:strokeWidth=".55" android:strokeLineJoin="round"/>
-    <!-- Low-profile analogue nub below the pad. -->
-    <path android:pathData="M9.6,45 A3.9,3.9 0,1 0 17.4,45 A3.9,3.9 0,1 0 9.6,45 Z" android:fillColor="#10151D" android:strokeColor="#53606D" android:strokeWidth=".7"/>
-    <path android:pathData="M10.5,45 A3,3 0,1 0 16.5,45 A3,3 0,1 0 10.5,45 Z" android:fillColor="#778391"/>
-    <path android:pathData="M11.7,43.9 H15.3 M11.1,45 H15.9 M11.7,46.1 H15.3" android:strokeColor="#465360" android:strokeWidth=".5" android:strokeLineCap="round" android:fillColor="#00000000"/>
-    <!-- Four small, evenly spaced face buttons: triangle, circle, cross and square. -->
-    <path android:pathData="M80.5,27.2 A2.4,2.4 0,1 0 85.3,27.2 A2.4,2.4 0,1 0 80.5,27.2 Z M85.9,32.6 A2.4,2.4 0,1 0 90.7,32.6 A2.4,2.4 0,1 0 85.9,32.6 Z M80.5,38 A2.4,2.4 0,1 0 85.3,38 A2.4,2.4 0,1 0 80.5,38 Z M75.1,32.6 A2.4,2.4 0,1 0 79.9,32.6 A2.4,2.4 0,1 0 75.1,32.6 Z" android:fillColor="#65717D" android:strokeColor="#0C1017" android:strokeWidth=".75"/>
-    <path android:pathData="M82.9,25.95 L84.1,28 H81.7 Z M88.3,31.45 A1.15,1.15 0,1 0 88.3,33.75 A1.15,1.15 0,1 0 88.3,31.45 Z M81.95,37.05 L83.85,38.95 M83.85,37.05 L81.95,38.95 M76.5,31.6 H78.5 V33.6 H76.5 Z" android:strokeColor="#CBD5DD" android:strokeWidth=".6" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000"/>
-    <!-- Lower control row and discreet speaker/status details. -->
-    <path android:pathData="M20,51.8 H23.8 M31,51.8 H34.2 M36.2,51.8 H39.4 M59,51.8 H62.2 M65,51.8 H68.2 M72.8,51.8 H76 M79,51.8 H82.2" android:strokeColor="#8D98A5" android:strokeWidth="1.35" android:strokeLineCap="round" android:fillColor="#00000000"/>
-    <path android:pathData="M43.5,52 H52.5 M10,21.4 H15.4 M80.6,21.4 H86" android:strokeColor="#53606D" android:strokeWidth=".85" android:strokeLineCap="round" android:fillColor="#00000000"/>
-    <path android:pathData="M84.7,44.7 H87.3" android:strokeColor="#80CB8E" android:strokeWidth="1.1" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <!-- Long flat rails and gently elliptical end caps, without the previous vertical boxy sides. -->
+    <path android:pathData="M20.5,17 H75.5 C86.8,17 93.1,24.6 93.1,36 C93.1,47.4 86.8,55 75.5,55 H20.5 C9.2,55 2.9,47.4 2.9,36 C2.9,24.6 9.2,17 20.5,17 Z" android:fillColor="#343942" android:strokeColor="#14181E" android:strokeWidth="1.1"/>
+    <path android:pathData="M20.5,17.9 H75.5 C86.1,17.9 92.2,25.1 92.2,36 C92.2,46.9 86.1,54.1 75.5,54.1 H20.5 C9.9,54.1 3.8,46.9 3.8,36 C3.8,25.1 9.9,17.9 20.5,17.9 Z" android:fillColor="#777D85"/>
+    <path android:pathData="M20.5,18.9 H75.5 C85.5,18.9 91.3,25.8 91.3,36 C91.3,46.2 85.5,53.1 75.5,53.1 H20.5 C10.5,53.1 4.7,46.2 4.7,36 C4.7,25.8 10.5,18.9 20.5,18.9 Z" android:fillColor="#181C22" android:strokeColor="#111419" android:strokeWidth=".45"/>
+    <!-- Slight upper-rail gloss and softly modelled piano-black grips. -->
+    <path android:pathData="M20.5,17.9 H75.5 C83,17.9 87.8,21.3 90.1,26.8 M5.9,26.8 C8.2,21.3 13,17.9 20.5,17.9" android:strokeColor="#B4BAC1" android:strokeWidth=".65" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M6.1,32.1 C6.7,25 12,20 20.7,20 H24 V23 C14.5,22.8 9.2,26.3 6.1,32.1 Z M89.9,32.1 C89.3,25 84,20 75.3,20 H72 V23 C81.5,22.8 86.8,26.3 89.9,32.1 Z" android:fillColor="#343A42"/>
+    <path android:pathData="M6,41.7 C8.2,48.8 13.6,52 20.5,52 H75.5 C82.4,52 87.8,48.8 90,41.7" android:strokeColor="#424850" android:strokeWidth=".55" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <!-- Small top details and the broad flush 16:9 display. -->
+    <path android:pathData="M12.8,21.8 H16.6 M79.4,21.8 H83.2" android:strokeColor="#89919A" android:strokeWidth=".6" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M22.6,20.9 H73.4 Q74.5,20.9 74.5,22 V49.1 Q74.5,50.2 73.4,50.2 H22.6 Q21.5,50.2 21.5,49.1 V22 Q21.5,20.9 22.6,20.9 Z" android:fillColor="#080B10" android:strokeColor="#484F58" android:strokeWidth=".55"/>
+    <path android:pathData="M23.2,21.6 H72.8 V49.5 H23.2 Z" android:fillColor="#365A76"/>
+    <path android:pathData="M23.2,21.6 H72.8 V26.1 C55.5,24.4 41.6,36.4 23.2,39.4 Z" android:fillColor="#547D98"/>
+    <path android:pathData="M23.2,21.6 H72.8 V22.4 H23.2 Z" android:fillColor="#7C9DB3"/>
+    <path android:pathData="M23.2,48.8 H72.8 V49.5 H23.2 Z" android:fillColor="#263E54"/>
+    <!-- Distinct inset directional pad: four sculpted keys around a dark hub. -->
+    <path android:pathData="M13.6,23.5 A7,7 0,1 0 13.6,37.5 A7,7 0,1 0 13.6,23.5 Z" android:fillColor="#0D1015" android:strokeColor="#303640" android:strokeWidth=".5"/>
+    <path android:pathData="M12,24.9 Q13.6,24.4 15.2,24.9 L15,28.2 L13.6,29.5 L12.2,28.2 Z M7.9,28.9 L11.1,29.1 L12.5,30.5 L11.1,31.9 L7.9,32.1 Q7.4,30.5 7.9,28.9 Z M15.9,29.1 L19.1,28.9 Q19.6,30.5 19.1,32.1 L15.9,31.9 L14.5,30.5 Z M12.2,32.8 L13.6,31.5 L15,32.8 L15.2,36.1 Q13.6,36.6 12,36.1 Z" android:fillColor="#414952" android:strokeColor="#68717B" android:strokeWidth=".38" android:strokeLineJoin="round"/>
+    <path android:pathData="M13,26.4 L13.6,25.8 L14.2,26.4 M9.5,29.9 L8.9,30.5 L9.5,31.1 M17.7,29.9 L18.3,30.5 L17.7,31.1 M13,34.6 L13.6,35.2 L14.2,34.6" android:strokeColor="#95A0A9" android:strokeWidth=".48" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <!-- The PSP's textured, recessed analogue nub rather than a full-height stick. -->
+    <path android:pathData="M10,43.9 A4,4 0,1 0 18,43.9 A4,4 0,1 0 10,43.9 Z" android:fillColor="#0C1014" android:strokeColor="#323943" android:strokeWidth=".65"/>
+    <path android:pathData="M10.8,43.9 A3.2,3.2 0,1 0 17.2,43.9 A3.2,3.2 0,1 0 10.8,43.9 Z" android:fillColor="#555E67" android:strokeColor="#808992" android:strokeWidth=".4"/>
+    <path android:pathData="M12,42.4 H16 M11.5,43.4 H16.5 M11.5,44.4 H16.5 M12,45.4 H16" android:strokeColor="#303740" android:strokeWidth=".43" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <!-- Realistic compact glossy face-button cluster, raised above the centreline. -->
+    <path android:pathData="M80.6,25 A2.45,2.45 0,1 0 85.5,25 A2.45,2.45 0,1 0 80.6,25 Z M85.8,30.2 A2.45,2.45 0,1 0 90.7,30.2 A2.45,2.45 0,1 0 85.8,30.2 Z M80.6,35.4 A2.45,2.45 0,1 0 85.5,35.4 A2.45,2.45 0,1 0 80.6,35.4 Z M75.4,30.2 A2.45,2.45 0,1 0 80.3,30.2 A2.45,2.45 0,1 0 75.4,30.2 Z" android:fillColor="#414950" android:strokeColor="#777F87" android:strokeWidth=".48"/>
+    <path android:pathData="M83.05,23.8 L84.2,25.9 H81.9 Z M88.25,29.02 A1.18,1.18 0,1 0 88.25,31.38 A1.18,1.18 0,1 0 88.25,29.02 Z M82.1,34.45 L84,36.35 M84,34.45 L82.1,36.35 M76.85,29.2 H78.85 V31.2 H76.85 Z" android:strokeColor="#C7CDD4" android:strokeWidth=".6" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <!-- Bottom bezel: separate home, volume, media, select/start keys and simple PSP lettering. -->
+    <path android:pathData="M16.8,50.5 H20.4 M27.6,51.5 H31 M33,51.5 H36.4 M59.6,51.5 H63 M65,51.5 H68.4 M74.3,51 H77.7 M78.9,51 H82.3" android:strokeColor="#777F88" android:strokeWidth="1.15" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M43,52.4 V50.6 H45.8 V51.45 H43 M49.7,50.6 H47 V51.45 H49.7 V52.4 H47 M50.9,52.4 V50.6 H53.7 V51.45 H50.9" android:strokeColor="#B0B7BE" android:strokeWidth=".57" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M85.9,41.9 H88 M84.9,44.3 H87.1" android:strokeColor="#56626A" android:strokeWidth=".8" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M85.9,41.9 H88" android:strokeColor="#75C879" android:strokeWidth=".75" android:strokeLineCap="round" android:fillColor="#00000000"/>
 </vector>
