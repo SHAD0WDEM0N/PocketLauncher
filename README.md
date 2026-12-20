@@ -237,6 +237,13 @@ GLES 3.x Libretro hardware-rendering foundation and opt-in GPU diagnostic. No ne
 - PSP uses in-game Memory Stick saves. Save states, automatic state resume, PSP save transfer, PSP-specific shaders, fast-forward, Vulkan and other PSP image formats are deferred. Existing software cores retain their current display options and state namespaces.
 - Device acceptance: PSP scan, boot, graphics/audio, controls, quick menu, resolution, in-game save persistence, repeat launch; regressions for GPU diagnostics, PS1, GB/GBC/GBA, other systems and artwork.
 
+### Phase 2.14.4 — PSP save states and automatic resume (v0.24.4, development)
+
+- PSP quick menu now includes ten manual slots, save/load/delete and a separate automatic resume slot on explicit Exit to collection. Recent games can resume a valid slot after PPSSPP's boot-ready signal.
+- The pinned upstream GLES core uses a small local state bridge: pause on the owner thread, allocate the exact serialized bytes inside the core, resume the thread, and discard old audio on load. PSP states allow up to 128 MiB, are atomic and store a content identity and SHA-256 checksum; other cores retain their existing formats and limits.
+- PSP states are private to this build and not imported or exported by the backup ZIP. The upstream pointer reader is not a bounded parser. In-game Memory Stick saves still participate in backup. A forced close/background termination is not guaranteed to save a PSP state.
+- Device acceptance: save/load in gameplay, different slots, deletion, explicit exit/relaunch via recent games, direct SD-card ISO/CSO, audio/graphics after restore and previous core regression.
+
 ### Phase 2.14.3.1 — PSP disc-ID boxart matching (v0.24.3, development)
 
 - PSP Redump serial lookup matches the full retail title from PARAM.SFO DISC_ID, even with abbreviated embedded titles and renamed ISO/CSO files. Existing entries are upgraded in place from the original SD-card file.

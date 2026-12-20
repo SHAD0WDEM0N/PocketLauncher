@@ -12,6 +12,7 @@ if [[ ! -d "$SRC/.git" ]]; then
   git -C "$SRC" checkout --detach FETCH_HEAD
 fi
 test "$(git -C "$SRC" rev-parse HEAD)" = "$PIN"
+python3 "$ROOT/scripts/patch_ppsspp_state.py" "$SRC/libretro/libretro.cpp"
 # Android Libretro dependencies, pinned by PPSSPP's own gitlinks.
 git -C "$SRC" submodule update --init --recursive --depth 1 --jobs 4 -- \
   libretro/libretro-common ffmpeg ext/armips ext/glslang ext/SPIRV-Cross ext/rapidjson \
@@ -36,7 +37,7 @@ cp "$SRC/libretro/libs/arm64-v8a/libretro.so" "$OUT/libppsspp_libretro.so"
 cp "$SRC/LICENSE.TXT" "$ROOT/app/src/main/assets/licenses/ppsspp-LICENSE.txt"
 printf '%s\n' "PPSSPP v1.19.3 (GPLv2 and included third-party notices)" \
   "Pinned source: https://github.com/hrydgard/ppsspp/tree/$PIN" \
-  "Build recipe: scripts/build_ppsspp_android.sh" > "$ROOT/app/src/main/assets/licenses/ppsspp-source.txt"
+  "Build recipe: scripts/build_ppsspp_android.sh; local state bridge: scripts/patch_ppsspp_state.py" > "$ROOT/app/src/main/assets/licenses/ppsspp-source.txt"
 # Bundle only upstream redistributable runtime assets, not user BIOS/ROMs.
 python3 - "$SRC/assets" "$ROOT/app/src/main/assets/ppsspp-system.zip" <<'PY'
 import sys, pathlib, zipfile
@@ -55,7 +56,7 @@ SYMBOLS="$("$READELF" --dyn-syms --wide "$OUT/libppsspp_libretro.so")"
 for name in retro_api_version retro_set_environment retro_set_video_refresh retro_set_audio_sample \
   retro_set_audio_sample_batch retro_set_input_poll retro_set_input_state retro_set_controller_port_device \
   retro_init retro_deinit retro_get_system_info retro_get_system_av_info retro_load_game retro_unload_game \
-  retro_run retro_get_memory_data retro_get_memory_size retro_serialize_size retro_serialize retro_unserialize; do
+  retro_run retro_get_memory_data retro_get_memory_size retro_serialize_size retro_serialize retro_unserialize retro_pocket_state_ready retro_pocket_save_state; do
   awk -v name="$name" '$7 != "UND" && $8 == name { found=1 } END { exit !found }' <<<"$SYMBOLS" || {
     echo "Missing defined Libretro entry point: $name" >&2; exit 1;
   }

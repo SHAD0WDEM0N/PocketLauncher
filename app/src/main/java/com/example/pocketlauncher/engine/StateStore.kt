@@ -9,7 +9,7 @@ import java.text.DateFormat
 import java.util.Date
 
 /** State files are specific to ROM content and the pinned emulator build. */
-class StateStore(root:File,private val hash:String,core:CoreSpec=CoreSpec.MGBA){
+class StateStore(root:File,private val hash:String,private val core:CoreSpec=CoreSpec.MGBA){
     constructor(root:File,rom:ByteArray,core:CoreSpec=CoreSpec.MGBA):this(root,MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(it.toInt() and 255)},core)
     init{require(hash.matches(Regex("[0-9a-f]{40}")))}
     private val dir=File(root,core.stateNamespace+"/"+hash).apply{mkdirs()}
@@ -17,24 +17,36 @@ class StateStore(root:File,private val hash:String,core:CoreSpec=CoreSpec.MGBA){
     private fun file(slot:Int):AtomicFile{
         return AtomicFile(File(dir,ResumeIndex.fileName(slot)))
     }
+    private val psp get()=core==CoreSpec.PPSSPP
+    private fun effective(f:AtomicFile)=File(f.baseFile.path+".bak").takeIf{it.isFile}?:f.baseFile
     fun label(slot:Int):String{
-        val f=file(slot).baseFile
-        return if(f.isFile)DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(f.lastModified())) else "Empty"
+        val f=effective(file(slot))
+        if(!f.isFile)return "Empty"
+        if(psp&&!PspStateEnvelope.validHeader(f,hash))return "Invalid state"
+        return DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(f.lastModified()))
     }
     fun save(slot:Int){
-        val bytes=PocketEngine.nativeSaveState()?:throw IOException("Core could not serialize this game")
-        if(bytes.size.toLong() !in 1..ResumeIndex.MAX_STATE_BYTES)throw IOException("State is empty or too large")
+        val bytes=try{PocketEngine.nativeSaveState()}catch(_:OutOfMemoryError){throw IOException("Not enough memory for state")}
+            ?:throw IOException("Core could not serialize this game")
+        val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES.toLong() else ResumeIndex.MAX_STATE_BYTES
+        if(bytes.size.toLong() !in 1..limit)throw IOException("State is empty or too large")
         val f=file(slot);val stream=f.startWrite()
-        try{stream.write(bytes);f.finishWrite(stream)}catch(e:Exception){f.failWrite(stream);throw e}
+        try{
+            if(psp)PspStateEnvelope.write(stream,hash,bytes) else stream.write(bytes)
+            f.finishWrite(stream)
+        }catch(e:Exception){f.failWrite(stream);throw e}catch(e:OutOfMemoryError){f.failWrite(stream);throw IOException("Not enough memory for state",e)}
     }
     fun load(slot:Int){
         val f=file(slot)
-        val backup=File(f.baseFile.path+".bak")
-        val effective=if(backup.isFile)backup else f.baseFile
+        val effective=effective(f)
         if(!effective.isFile)throw IOException("Slot is empty")
-        if(effective.length() !in 1..ResumeIndex.MAX_STATE_BYTES)throw IOException("State is empty or too large")
-        val bytes=f.readFully()
-        if(bytes.size !in 1..16*1024*1024||!PocketEngine.nativeLoadState(bytes))throw IOException("Core rejected state")
+        val length=effective.length()
+        if(length !in 1..ResumeIndex.maxFileBytes(core))throw IOException("State is empty or too large")
+        try{
+            val bytes=if(psp)f.openRead().use{PspStateEnvelope.read(it,hash,length)} else f.readFully()
+            val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES else ResumeIndex.MAX_STATE_BYTES.toInt()
+            if(bytes.size !in 1..limit||!PocketEngine.nativeLoadState(bytes))throw IOException("Core rejected state")
+        }catch(e:OutOfMemoryError){throw IOException("Not enough memory to load state",e)}
     }
     fun delete(slot:Int){file(slot).delete()}
 }

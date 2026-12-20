@@ -59,6 +59,7 @@ class CoreDiagnosticActivity:Activity(){
     }
     private val menuPalette by lazy{paletteFor(AppearancePreferences.load(applicationContext),com.example.pocketlauncher.personalisation.PersonalisationPreferences.load(applicationContext).accent)}
     private val stopped=AtomicBoolean(false)
+    private val explicitExit=AtomicBoolean(false)
     private val paused=AtomicBoolean(false)
     private val input=GameplayInput()
     private val focusGranted=AtomicBoolean(true)
@@ -279,7 +280,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Load from slot" to {enqueue("load")},
                 "Delete slot" to {go("delete")},
                 "Back" to {go("main")})
-            "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {stopped.set(true);if(!running)finish()})
+            "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {explicitExit.set(true);if(platform=="PSP"){stateBusy=true;menuNote.text="Saving automatic resume…"};stopped.set(true);if(!running)finish()})
             "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
             "display"->if(platform=="PSP")listOf(
                 "Aspect: "+displayNames[video.scaleMode] to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()},
@@ -334,7 +335,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Back" to {go("main")})
             else->buildList {
                 add("Resume game" to {closeMenu()})
-                if(platform!="PSP")add("Save states" to {go("states")})
+                add("Save states" to {go("states")})
                 if(platform=="PS1"&&discInfo[0]>1)add("Disc switch • ${discInfo[1]+1}/${discInfo[0]}" to {go("discs")})
                 add("Display & graphics" to {go("display")})
                 add("Audio" to {go("audio")})
@@ -356,7 +357,7 @@ class CoreDiagnosticActivity:Activity(){
             menuList.addView(row)
         }
         menuScroll.post{menuList.getChildAt(selected)?.let{menuScroll.smoothScrollTo(0,it.top)}}
-        menuNote.text=if(page=="overlay")"A Toggle  •  B Back  •  Shows in game" else if(platform=="PSP"&&page=="main")"A Select  •  B Back\nUse in-game Memory Stick saves" else "A Select  •  B Back"
+        menuNote.text=if(page=="overlay")"A Toggle  •  B Back  •  Shows in game" else "A Select  •  B Back"
     }
     private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
     private fun menuBack(){if(stateBusy)return;if(page=="main")closeMenu() else go(when(page){"delete"->"states";"overlay"->"display";else->"main"})}
@@ -447,7 +448,7 @@ class CoreDiagnosticActivity:Activity(){
                 hash
             }else if(psp){
                 val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
-                if(intent.getIntExtra("resumeSlot",0)!=0)throw IOException("PSP uses in-game saves in this build. Launch from Retro.")
+                if(!hash.matches(Regex("[0-9a-f]{40}")))throw IOException("PSP image not indexed; rescan the library")
                 val extension=intent.getStringExtra("fileName").orEmpty().substringAfterLast('.').lowercase(Locale.ROOT)
                 cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith("pocket-psp-")}?.forEach{it.deleteRecursively()}
                 val temp=File(cacheDir,"pocket-psp-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create PSP staging folder")}
@@ -500,8 +501,8 @@ class CoreDiagnosticActivity:Activity(){
             val stateRoot=File(filesDir,"libretro/states")
             if(!psp){
                 save=(if(psx)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
-                stateStore=if(psx)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
             }
+            stateStore=if(psx||psp)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
             // Resume is explicit. Never silently start a fresh game if the requested state is invalid.
             val resumeSlot=intent.getIntExtra("resumeSlot",0)
             if(resumeSlot!=0){
@@ -509,7 +510,23 @@ class CoreDiagnosticActivity:Activity(){
                 if(stopped.get())return
                 if(!com.example.pocketlauncher.quick.ResumeIndex.validSlot(resumeSlot)||!store.matchesContent(intent.getStringExtra("gameSha").orEmpty()))
                     throw IOException("Cannot resume: ROM changed. Rescan your library.")
-                try{store.load(resumeSlot)}catch(e:Exception){
+                try{
+                    if(psp){
+                        runOnUiThread{if(!isDestroyed)loadingView.text="Restoring PSP saved game…\nB Cancel"}
+                        val until=System.nanoTime()+60_000_000_000L
+                        // The GPU may present a boot/loading frame before PSP_InitUpdate
+                        // completes. Wait for the core's explicit state-ready signal.
+                        while(!PocketEngine.nativePspStateReady()){
+                            if(stopped.get())return
+                            if(System.nanoTime()>=until)throw IOException("PPSSPP boot timed out")
+                            if(PocketEngine.nativeStep(0,0,0,0,0)==null)throw IOException(PocketEngine.nativeHardwareFailure())
+                            PocketEngine.nativeAudio()
+                        }
+                        if(stopped.get())return
+                    }
+                    store.load(resumeSlot)
+                    PocketEngine.nativeAudio()
+                }catch(e:Exception){
                     throw IOException("Cannot resume saved game: "+(e.message?:"State rejected")+". Launch normally from Retro to start the game without resuming.",e)
                 }
                 if(psx)discInfo=PocketEngine.nativeDiskInfo()
@@ -614,7 +631,7 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 frames++
                 if(psp&&!pspFirstFrame){
-                    if(presentedCount()>0){
+                    if(presentedCount()>0&&PocketEngine.nativePspStateReady()){
                         pspFirstFrame=true
                         runOnUiThread{if(!isDestroyed)loadingView.visibility=View.GONE}
                     }else if(System.nanoTime()>pspBootDeadline)throw IOException("PPSSPP did not present a frame")
@@ -674,9 +691,13 @@ class CoreDiagnosticActivity:Activity(){
             checkpoint(System.nanoTime(),force=true)
             // Save only after real gameplay and a graceful stop. Never replace a good
             // resume file on cancellation, a rejected resume, or a runtime failure.
-            if(frames>0&&gracefulStop&&failure==null){
+            if(frames>0&&gracefulStop&&failure==null&&
+                (platform!="PSP"||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&PocketEngine.nativePspStateReady()))){
                 try{stateStore?.save(com.example.pocketlauncher.quick.ResumeIndex.AUTO_SLOT)}
-                catch(e:Exception){Log.w("PocketLibretro","Automatic resume save failed",e)}
+                catch(e:Exception){
+                    Log.w("PocketLibretro","Automatic resume save failed",e)
+                    if(platform=="PSP")runOnUiThread{if(!isDestroyed)Toast.makeText(this,"Automatic resume not saved: "+(e.message?:"State unavailable"),Toast.LENGTH_LONG).show()}
+                }
             }
             if(frames>0)try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
             try{track?.stop()}catch(_:Exception){}

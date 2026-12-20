@@ -4,6 +4,7 @@ import com.example.pocketlauncher.apps.AndroidApp
 import com.example.pocketlauncher.apps.AppPreferences
 import com.example.pocketlauncher.engine.CoreRegistry
 import com.example.pocketlauncher.engine.CoreSpec
+import com.example.pocketlauncher.engine.PspStateEnvelope
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.ui.home.SampleGame
 import com.example.pocketlauncher.ui.home.SampleSystem
@@ -43,15 +44,14 @@ object ResumeIndex {
         require(validSlot(slot))
         return if(slot==AUTO_SLOT)"resume.state" else "slot-$slot.state"
     }
+    fun maxFileBytes(core:CoreSpec)=if(core==CoreSpec.PPSSPP)PspStateEnvelope.MAX_FILE_BYTES else MAX_STATE_BYTES
     fun key(core:CoreSpec,hash:String):String?{
-        if(core==CoreSpec.PPSSPP)return null
         val normalized=hash.lowercase(Locale.ROOT)
         return if(normalized.matches(sha))"${core.stateNamespace}/$normalized" else null
     }
     fun scan(root:File):Map<String,ResumeSlot>{
         val result=mutableMapOf<String,ResumeSlot>()
         for(core in CoreSpec.entries){
-            if(core==CoreSpec.PPSSPP)continue
             val namespace=File(root,core.stateNamespace)
             for(dir in namespace.listFiles().orEmpty()){
                 if(!dir.isDirectory||!dir.name.matches(sha))continue
@@ -60,7 +60,8 @@ object ResumeIndex {
                     val backup=File(dir,fileName(slot)+".bak")
                     // AtomicFile restores the backup in preference to an incomplete base.
                     val effective=if(backup.isFile)backup else base
-                    if(effective.isFile&&effective.length() in 1..MAX_STATE_BYTES)
+                    if(effective.isFile&&effective.length() in 1..maxFileBytes(core)&&
+                        (core!=CoreSpec.PPSSPP||PspStateEnvelope.validHeader(effective,dir.name)))
                         ResumeSlot(slot,effective.lastModified()) else null
                 }
                 candidates.maxWithOrNull(compareBy<ResumeSlot>{it.modifiedAt}.thenBy{it.slot})?.let{

@@ -17,6 +17,9 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include <cstdlib>
+#include <memory>
+#include <new>
 
 namespace {
 std::mutex mutex;
@@ -26,6 +29,12 @@ void* handle=nullptr;
 std::string directory, saveDirectory, error, coreName, contentPath;
 bool isPsx=false, isMgba=false, isPsp=false;
 int pspResolution=1;
+constexpr size_t PSP_MAX_STATE_BYTES=128u*1024u*1024u;
+constexpr size_t RETRO_MAX_STATE_BYTES=16u*1024u*1024u;
+using PspStateReady=bool (*)();
+using PspSaveState=bool (*)(void**,size_t*);
+PspStateReady pspStateReady=nullptr;
+PspSaveState pspSaveState=nullptr;
 retro_disk_control_callback disk{};
 int16_t analogAxes[4]={};
 bool needFullpath=false;
@@ -198,7 +207,7 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();audio.clear();variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;isMgba=false;isPsp=false;std::fill(analogAxes,analogAxes+4,0);
+    disk={};isPsx=false;isMgba=false;isPsp=false;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
     DiscVfs::requested=false;
@@ -221,6 +230,11 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
 #define LOAD(name) fn_##name=reinterpret_cast<decltype(fn_##name)>(dlsym(handle,#name));if(!fn_##name){error="Missing symbol " #name;closeCore();return false;}
     API_LIST(LOAD)
 #undef LOAD
+    if(isPsp){
+        pspStateReady=reinterpret_cast<PspStateReady>(dlsym(handle,"retro_pocket_state_ready"));
+        pspSaveState=reinterpret_cast<PspSaveState>(dlsym(handle,"retro_pocket_save_state"));
+        if(!pspStateReady||!pspSaveState){error="Missing PPSSPP state bridge";closeCore();return false;}
+    }
     if(fn_retro_api_version()!=RETRO_API_VERSION){error="Unsupported Libretro API version";closeCore();return false;}
     retro_system_info info{};fn_retro_get_system_info(&info);
     coreName=std::string(info.library_name?info.library_name:"Unknown")+" "+(info.library_version?info.library_version:"");
@@ -334,7 +348,7 @@ JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareFast)(JNIEnv*,jobject,jboolean f
 }
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeHardwareFailure)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);
-    return env->NewStringUTF(hardware.failure().empty()?"PPSSPP stopped unexpectedly":hardware.failure().c_str());
+    return env->NewStringUTF(!error.empty()?error.c_str():hardware.failure().empty()?"PPSSPP stopped unexpectedly":hardware.failure().c_str());
 }
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGpuTestOpen)(JNIEnv* env,jobject,jobject surface){
     std::lock_guard<std::mutex> l(mutex);
@@ -414,11 +428,26 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeRestoreMemory)(JNIEnv* env,jobject,j
     env->GetByteArrayRegion(bytes,0,static_cast<jsize>(count),static_cast<jbyte*>(data));
     return env->ExceptionCheck()?JNI_FALSE:JNI_TRUE;
 }
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativePspStateReady)(JNIEnv*,jobject){
+    std::lock_guard<std::mutex> l(mutex);
+    return loaded&&isPsp&&!stopRequested&&runs>0&&pspStateReady&&pspStateReady()?JNI_TRUE:JNI_FALSE;
+}
 JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);
-    if(!loaded||isPsp||runs==0)return nullptr;
+    if(!loaded||stopRequested||runs==0)return nullptr;
+    if(isPsp){
+        if(!pspStateReady||!pspStateReady()||!pspSaveState)return nullptr;
+        void* raw=nullptr;size_t size=0;
+        const bool saved=pspSaveState(&raw,&size);
+        std::unique_ptr<void,decltype(&std::free)> bytes(raw,&std::free);
+        if(!saved||!raw||!size||size>PSP_MAX_STATE_BYTES||stopRequested)return nullptr;
+        auto arr=env->NewByteArray(static_cast<jsize>(size));
+        if(arr)env->SetByteArrayRegion(arr,0,static_cast<jsize>(size),static_cast<const jbyte*>(raw));
+        __android_log_print(ANDROID_LOG_INFO,"PocketLibretro","PSP state saved (%zu bytes)",size);
+        return arr;
+    }
     size_t size=fn_retro_serialize_size();
-    if(!size||size>16*1024*1024)return nullptr;
+    if(!size||size>RETRO_MAX_STATE_BYTES)return nullptr;
     std::vector<uint8_t> bytes(size);
     if(!fn_retro_serialize(bytes.data(),size))return nullptr;
     auto arr=env->NewByteArray(static_cast<jsize>(size));
@@ -427,10 +456,13 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyteArray state){
     std::lock_guard<std::mutex> l(mutex);
-    if(!loaded||isPsp||stopRequested||!state)return JNI_FALSE;
+    if(!loaded||stopRequested||!state)return JNI_FALSE;
+    // PSP must already have completed boot on its owner/GL thread.
+    if(isPsp&&(!runs||!pspStateReady||!pspStateReady()))return JNI_FALSE;
     jsize size=env->GetArrayLength(state);
-    if(size<=0||size>16*1024*1024)return JNI_FALSE;
-    std::vector<uint8_t> bytes(size);
+    if(size<=0||static_cast<size_t>(size)>(isPsp?PSP_MAX_STATE_BYTES:RETRO_MAX_STATE_BYTES))return JNI_FALSE;
+    std::vector<uint8_t> bytes;
+    try{bytes.resize(static_cast<size_t>(size));}catch(const std::bad_alloc&){return JNI_FALSE;}
     env->GetByteArrayRegion(state,0,size,reinterpret_cast<jbyte*>(bytes.data()));
     if(env->ExceptionCheck())return JNI_FALSE;
     // A cold resume used to hit the runs==0 guard above and was rejected
@@ -443,8 +475,9 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyte
         fn_retro_run();++runs;
         if(stopRequested){audio.clear();pixels.clear();return JNI_FALSE;}
     }
-    const bool restored=fn_retro_unserialize(bytes.data(),bytes.size());
+    const bool restored=fn_retro_unserialize(bytes.data(),bytes.size())&&!stopRequested;
     audio.clear();
+    if(isPsp&&!restored){error="PPSSPP rejected the state. Restart normally from Retro.";stopRequested=true;}
     if(cold){pixels.clear();width=height=0;}
     __android_log_print(restored?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"PocketLibretro",
         "%s state load (%s, %d bytes)",restored?"Successful":"Rejected",cold?"cold resume":"in-game",size);

@@ -102,6 +102,7 @@ object PocketEngine {
     external fun nativeStats():LongArray
     external fun nativeReadMemory(id:Int):ByteArray?
     external fun nativeRestoreMemory(id:Int,bytes:ByteArray):Boolean
+    external fun nativePspStateReady():Boolean
     external fun nativeSaveState():ByteArray?
     external fun nativeLoadState(state:ByteArray):Boolean
     external fun nativeClose()

@@ -87,7 +87,7 @@ class PspImageTest {
         put(sfo,8,9999)
         assertTrue(PspImage.parseSfo(sfo).isEmpty())
     }
-    @Test fun pspDoesNotAdvertiseUnsupportedResume(){
-        assertNull(ResumeIndex.key(CoreSpec.PPSSPP,"a".repeat(40)))
+    @Test fun pspResumeUsesItsOwnNamespace(){
+        assertEquals(CoreSpec.PPSSPP.stateNamespace+"/"+"a".repeat(40),ResumeIndex.key(CoreSpec.PPSSPP,"a".repeat(40)))
     }
 }
