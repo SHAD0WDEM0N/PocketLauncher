@@ -26,6 +26,8 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - name: Test APK security audit
+        run: python3 -m unittest discover -s tests/security -v
       - name: Verify permanent signing key
         env:
           KEYSTORE: ${{ secrets.POCKETLAUNCHER_KEYSTORE_BASE64 }}
@@ -53,6 +55,10 @@ jobs:
           PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
           SIGNER_SHA256: ${{ vars.POCKETLAUNCHER_SIGNER_SHA256 }}
         run: bash scripts/sign-apk.sh
+      - name: Audit signed APK manifest and library inventory
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print dist/PocketLauncher-ARM64.apk > dist/merged-manifest.xml
+          python3 scripts/audit_signed_apk.py dist/PocketLauncher-ARM64.apk dist/merged-manifest.xml dist/security-audit.json
       - uses: actions/upload-artifact@v4
         with:
           name: PocketLauncher-SIGNED-ARM64
@@ -61,6 +67,8 @@ jobs:
             dist/PocketLauncher-ARM64.apk.sha256
             dist/signing-certificate.txt
             dist/version.txt
+            dist/security-audit.json
+            dist/merged-manifest.xml
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
@@ -80,5 +88,5 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$(cat dist/version.txt)"
-          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 build/core-sources/*.tar.gz scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/patch_ppsspp_state.py --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
+          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json dist/signing-certificate.txt build/core-sources/*.tar.gz scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/patch_ppsspp_state.py --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
           gh release edit "$TAG" --draft=false --latest

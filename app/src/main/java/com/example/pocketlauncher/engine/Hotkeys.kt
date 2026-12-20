@@ -10,10 +10,16 @@ object Hotkeys {
     val buttons=listOf("B","Y","Select","Start","D-pad Up","D-pad Down","D-pad Left","D-pad Right","A","X","L1","R1","L2","R2","L3","R3")
     val delays=listOf(250L,500L,750L,1000L,1500L,2000L)
     fun label(mask:Int)=if(mask==0)"Unassigned" else buttons.indices.filter{mask and (1 shl it)!=0}.sortedWith(compareBy{if(it in 4..7)0 else 1}).joinToString(" + "){buttons[it]}
+    fun resolveShortcut(globalMask:Int?,globalDelay:Long?,systemMask:Int?,systemDelay:Long?):MenuShortcut {
+        val mask=systemMask?.takeIf{valid(it)}?:globalMask?.takeIf{valid(it)}?:DEFAULT_MENU
+        val delay=systemDelay?.takeIf{it in delays}?:globalDelay?.takeIf{it in delays}?:DEFAULT_DELAY
+        return MenuShortcut(mask,delay)
+    }
     fun default(action:HotkeyAction)=if(action==HotkeyAction.MENU)DEFAULT_MENU else 0
     fun valid(mask:Int)=mask in 0..65535 && Integer.bitCount(mask)<=3 &&
         mask and 0xC0!=0xC0 && mask and 0x30!=0x30
 }
+data class MenuShortcut(val mask:Int,val delay:Long)
 data class HotkeyBinding(val action:HotkeyAction,val mask:Int)
 data class HotkeyHit(val action:HotkeyAction,val device:Int,val mask:Int)
 
