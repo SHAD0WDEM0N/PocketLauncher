@@ -105,22 +105,32 @@ class MainScreenViewModelTest {
         assertNull(StickDirection.resolve(.1f, .1f, PocketButton.RIGHT))
         assertEquals(PocketButton.UP, StickDirection.resolve(.3f, -.8f, null))
     }
-    @Test fun inspectCaseRotationAndReset() {
+    @Test fun inspectionHasNoManualRotationOrMediaSwitch() = kotlinx.coroutines.test.runTest {
         val vm=model()
         vm.onButton(PocketButton.A)
-        vm.onButton(PocketButton.A)
-        assertEquals(Screen.DETAILS,vm.uiState.value.screen)
         vm.onButton(PocketButton.RIGHT)
-        assertEquals(37f,vm.uiState.value.inspectYaw, .01f)
+        val shelf=vm.uiState.value
+        vm.onButton(PocketButton.R2)
+        assertEquals(shelf,vm.uiState.value)
+        vm.onButton(PocketButton.A)
+        val inspected=vm.uiState.value
+        assertEquals(Screen.DETAILS,inspected.screen)
+        repeat(20){
+            for(button in listOf(PocketButton.LEFT,PocketButton.RIGHT,PocketButton.UP,PocketButton.DOWN,PocketButton.Y,PocketButton.R2)){
+                vm.onButton(button)
+                assertEquals(inspected,vm.uiState.value)
+            }
+        }
         vm.onButton(PocketButton.X)
-        assertEquals(Screen.DETAILS,vm.uiState.value.screen)
-        assertEquals(37f,vm.uiState.value.inspectYaw,.01f)
-        repeat(20){vm.onButton(PocketButton.UP)}
-        assertEquals(65f,vm.uiState.value.inspectPitch,.01f)
-        vm.onButton(PocketButton.Y)
-        assertEquals(22f,vm.uiState.value.inspectYaw,.01f)
+        assertEquals(com.example.pocketlauncher.LibraryAction.MANUAL,kotlinx.coroutines.withTimeout(1000){vm.actions.first()})
+        vm.onButton(PocketButton.A)
+        assertEquals(com.example.pocketlauncher.LibraryAction.CORE_DIAGNOSTIC,kotlinx.coroutines.withTimeout(1000){vm.actions.first()})
+        assertEquals(inspected,vm.uiState.value)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.HOME,vm.uiState.value.screen)
+        assertEquals(shelf.menuIndex,vm.uiState.value.menuIndex)
+        vm.onButton(PocketButton.RIGHT)
+        assertEquals(shelf.menuIndex+1,vm.uiState.value.menuIndex)
     }
     @Test fun browseDuringScrapeAndHome(){
         val vm=model()
@@ -193,38 +203,5 @@ class MainScreenViewModelTest {
         assertEquals(listOf("NES"),vm.uiState.value.visibleSystems.map{it.shortName})
         vm.onButton(PocketButton.A)
         assertEquals(Screen.HOME,vm.uiState.value.screen)
-    }
-    @Test fun collectorViewSwitchIsPerSystemAndDoesNotChangeGameSelection(){
-        val vm=model()
-        val box=com.example.pocketlauncher.ui.museum.CollectorView.BOX
-        val media=com.example.pocketlauncher.ui.museum.CollectorView.MEDIA
-        var saved=setOf("GBC")
-        vm.attachCollectorViews(saved+ "UNKNOWN"){saved=it}
-        vm.onButton(PocketButton.A)
-        vm.onButton(PocketButton.RIGHT)
-        val before=vm.uiState.value
-        assertEquals(box,before.collectorView)
-        vm.onButton(PocketButton.R2)
-        assertEquals(media,vm.uiState.value.collectorView)
-        assertEquals(before.menuIndex,vm.uiState.value.menuIndex)
-        assertEquals(before.carouselPosition,vm.uiState.value.carouselPosition)
-        assertEquals(setOf("GB","GBC"),saved)
-        vm.onButton(PocketButton.R1)
-        assertEquals(media,vm.uiState.value.collectorView)
-        vm.onButton(PocketButton.A)
-        vm.onButton(PocketButton.RIGHT)
-        vm.onButton(PocketButton.R2)
-        assertEquals(box,vm.uiState.value.collectorView)
-        assertEquals(Screen.DETAILS,vm.uiState.value.screen)
-        assertEquals(22f,vm.uiState.value.inspectYaw,.01f)
-        assertEquals(setOf("GB"),saved)
-        vm.onButton(PocketButton.B)
-        vm.onButton(PocketButton.L1)
-        assertEquals(media,vm.uiState.value.collectorView)
-        assertEquals(before.menuIndex,vm.uiState.value.menuIndex)
-        val restarted=model()
-        restarted.attachCollectorViews(saved){}
-        assertEquals(media,restarted.uiState.value.collectorView)
-        assertEquals(Screen.SYSTEMS,restarted.uiState.value.screen)
     }
 }

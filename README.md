@@ -153,4 +153,8 @@ Settings > Appearance offers Jet Black and Pearl White with actual black/white b
 
 ### Phase 2.9 — Collector Mode (v0.19.0)
 
-Switch physical box/jewel-case and cartridge/disc displays with R2 on the shelf or game inspection screen. Per-platform view preferences, original generic 3D media meshes, existing cached cover art and missing-art fallback. See [Phase 2.9 notes and KPA tests](docs/PHASE-2.9.md).
+Introduced platform-specific physical packaging and optional media models. See [Phase 2.9 notes](docs/PHASE-2.9.md).
+
+### Phase 2.9.1 — Box collection polish (v0.19.1)
+
+All consoles now use their physical box or jewel-case presentation exclusively, matching the existing box-art scrapers. Inspection has a subtle automatic front-facing sway and bob, with no manual rotation or R2 media switch. The shelf, cached artwork, game metadata, gameplay and controller launch/back/match/favourite actions are retained. See [Phase 2.9.1 KPA tests](docs/PHASE-2.9.1.md).

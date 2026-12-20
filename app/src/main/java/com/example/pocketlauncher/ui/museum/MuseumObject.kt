@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.RectF
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.State
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.graphics.Canvas as AndroidCanvas
@@ -118,7 +119,7 @@ private data class Surface(val points: List<Vec3>,val depth: Float,val color: Co
 
 /** Projects real XYZ polygon meshes onto the Compose canvas. No extra rendering dependency. */
 @Composable
-fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier, view: CollectorView=CollectorView.BOX) {
+fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier, idlePhase: State<Float>?=null) {
     val cover=produceState<Bitmap?>(null,game.artPath) {
         value=withContext(Dispatchers.IO) {
             if(game.artPath.isBlank())null else {
@@ -130,28 +131,20 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
             }
         }
     }.value
-    val profile=CollectorProfiles.forSystem(system)
-    val model=remember(system,view){MuseumMeshes.forView(system,view)}
+    val model=remember(system){MuseumMeshes.forSystem(system)}
     val aspect=model.width/model.height
-    val front=remember(game,system,cover,view){
-        when{
-            view==CollectorView.BOX->caseTexture(game,system,CaseSide.FRONT,cover,aspect)
-            system=="PS1"->MediaTextures.disc(game,CaseSide.FRONT,cover)
-            else->MediaTextures.cartridge(game,system,CaseSide.FRONT,cover)
-        }
-    }
-    val back=remember(game,system,view){
-        when{
-            view==CollectorView.BOX->caseTexture(game,system,CaseSide.BACK,aspect=aspect)
-            system=="PS1"->MediaTextures.disc(game,CaseSide.BACK,null)
-            else->MediaTextures.cartridge(game,system,CaseSide.BACK,null)
-        }
-    }
-    val spine=remember(game,system,view){if(view==CollectorView.BOX)caseTexture(game,system,CaseSide.SPINE) else null}
+    val front=remember(game,system,cover,aspect){caseTexture(game,system,CaseSide.FRONT,cover,aspect)}
+    val spine=remember(game,system){caseTexture(game,system,CaseSide.SPINE)}
     Canvas(modifier) {
         if(size.width<=0f || size.height<=0f)return@Canvas
         val scale=min(size.width/(model.width+.20f),size.height/(model.height+.21f))
-        val cx=size.width*.5f;val cy=size.height*.48f
+        // Read animation state only during drawing; text, layout and textures
+        // remain unchanged across animation frames.
+        val pose=idlePhase?.value?.let(InspectionMotion::pose)
+        val drawYaw=pose?.yaw?:yaw
+        val drawPitch=pose?.pitch?:pitch
+        val cx=size.width*(.5f+(pose?.sway?:0f))
+        val cy=size.height*(.48f+(pose?.bob?:0f))
         val lightDir=Vec3(-.45f,.7f,1f).normalized()
         fun project(v: Vec3): Offset {
             val factor=3.8f/(3.8f-v.z)
@@ -159,18 +152,11 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
         }
         val surfaces=mutableListOf<Surface>()
         model.faces.forEach { face ->
-            // The disc texture is itself an annulus. Skip redundant coplanar
-            // polygons on its faces; still project all inner/outer edge faces.
-            if(view==CollectorView.MEDIA&&system=="PS1"&&face.material==Material.PLASTIC)return@forEach
-            val n=face.normal.rotated(yaw,pitch)
+            val n=face.normal.rotated(drawYaw,drawPitch)
             if(n.z>0.005f) {
-                val vertices=face.vertices.map{it.rotated(yaw,pitch)}
+                val vertices=face.vertices.map{it.rotated(drawYaw,drawPitch)}
                 val strength=(.39f+.61f*max(0f,n.dot(lightDir))).coerceIn(0f,1f)
-                val shell=when{
-                    view==CollectorView.MEDIA->Color(profile.shell.toInt())
-                    system=="PS1"->Color(0xFF3C434E)
-                    else->Color(0xFF505B6A)
-                }
+                val shell=if(system=="PS1")Color(0xFF3C434E) else Color(0xFF505B6A)
                 val base=when(face.material){
                     Material.PLASTIC->shell
                     Material.BEVEL->Color((shell.red*1.45f+.08f).coerceAtMost(1f),(shell.green*1.45f+.08f).coerceAtMost(1f),(shell.blue*1.45f+.08f).coerceAtMost(1f))
@@ -182,11 +168,12 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
             }
         }
         model.labels.forEach { plane ->
-            val normal=plane.normal.rotated(yaw,pitch)
+            if(plane.side==CaseSide.BACK)return@forEach // Never exposed by the shelf or idle pose.
+            val normal=plane.normal.rotated(drawYaw,drawPitch)
             if(normal.z>0.015f) {
-                val points=plane.corners.map{it.rotated(yaw,pitch)}
+                val points=plane.corners.map{it.rotated(drawYaw,drawPitch)}
                 val strength=(.45f+.55f*max(0f,normal.dot(lightDir))).coerceIn(0f,1f)
-                surfaces.add(Surface(points,points.map{it.z}.average().toFloat(),null,when(plane.side){CaseSide.FRONT->front;CaseSide.BACK->back;CaseSide.SPINE->spine},strength))
+                surfaces.add(Surface(points,points.map{it.z}.average().toFloat(),null,when(plane.side){CaseSide.FRONT->front;CaseSide.BACK->null;CaseSide.SPINE->spine},strength))
             }
         }
         val shadowCenter=Offset(cx, size.height*.92f)
@@ -204,7 +191,7 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
                 val dst=points.flatMap{listOf(it.x,it.y)}.toFloatArray()
                 val matrix=Matrix()
                 if(matrix.setPolyToPoly(src,0,dst,0,4)) {
-                    // Lighting the texture itself retains alpha (disc outline and centre hole).
+                    // Apply scene lighting directly to the cover texture.
                     val l=(255*surface.light).roundToInt().coerceIn(0,255)
                     val p=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{
                         colorFilter=LightingColorFilter(AndroidColor.rgb(l,l,l),0)

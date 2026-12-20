@@ -1,5 +1,7 @@
 # Phase 2.9 — Collector Mode (v0.19.0 development candidate)
 
+> Historical implementation. Superseded by [Phase 2.9.1](PHASE-2.9.1.md) after KPA testing.
+
 A physical-media presentation for the existing PocketLauncher library, not a separate emulator or an imitation of another launcher. Jet Black and Pearl White remain unchanged.
 
 ## Use

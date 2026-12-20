@@ -9,8 +9,6 @@ import com.example.pocketlauncher.ui.home.SampleSystem
 import com.example.pocketlauncher.ui.home.SampleGame
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.theme.PocketAppearance
-import com.example.pocketlauncher.ui.museum.CollectorView
-import com.example.pocketlauncher.ui.museum.CollectorProfiles
 import com.example.pocketlauncher.ui.home.settingsItems
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -29,8 +27,6 @@ data class PocketUiState(
     val menuIndex: Int = 0,
     val systemIndex: Int = 0,
     val settingsIndex: Int = 0,
-    val inspectYaw: Float = 22f,
-    val inspectPitch: Float = 8f,
     val systems: List<SampleSystem> = emptySystems,
     val pinnedSystems: Set<String> = emptySet(),
     val libraryStatus: String = "Choose your ROM folder to get started",
@@ -53,9 +49,7 @@ data class PocketUiState(
     val detailsReturn:Screen = Screen.HOME,
     val appearance:PocketAppearance=PocketAppearance.BLACK,
     val appearanceIndex:Int=0,
-    val mediaSystems:Set<String> = emptySet(),
 ) {
-    val collectorView:CollectorView get()=if(systems.getOrNull(systemIndex)?.shortName?.let{it in mediaSystems}==true)CollectorView.MEDIA else CollectorView.BOX
     // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
     val visibleSystemIndices:List<Int>
         get()=systems.indices.filter{systems[it].games.isNotEmpty()||systems[it].shortName in pinnedSystems}
@@ -86,19 +80,6 @@ class MainViewModel : ViewModel() {
     val actions = actionsChannel.receiveAsFlow()
     private val _uiState = MutableStateFlow(PocketUiState())
     val uiState: StateFlow<PocketUiState> = _uiState.asStateFlow()
-    private var saveMediaSystems:(Set<String>)->Unit={}
-    fun attachCollectorViews(mediaSystems:Set<String>,persist:(Set<String>)->Unit){
-        saveMediaSystems=persist
-        _uiState.update{it.copy(mediaSystems=mediaSystems.intersect(CollectorProfiles.supported))}
-    }
-    private fun toggleCollectorView(){
-        val current=_uiState.value
-        val id=current.systems.getOrNull(current.systemIndex)?.shortName?:return
-        if(id !in CollectorProfiles.supported)return
-        val next=if(id in current.mediaSystems)current.mediaSystems-id else current.mediaSystems+id
-        saveMediaSystems(next)
-        _uiState.update{it.copy(mediaSystems=next,inspectYaw=22f,inspectPitch=8f)}
-    }
     private var saveAppearance:(PocketAppearance)->Unit={}
     fun attachAppearance(appearance:PocketAppearance,persist:(PocketAppearance)->Unit){
         saveAppearance=persist
@@ -140,8 +121,7 @@ class MainViewModel : ViewModel() {
         return s.copy(screen=Screen.DETAILS,detailsReturn=Screen.GAME_LIBRARY,systemIndex=entry.systemIndex,
             systemCarouselPosition=s.visibleSystemIndices.indexOf(entry.systemIndex).coerceAtLeast(0).toLong(),
             menuIndex=entry.gameIndex,carouselPosition=entry.gameIndex.toLong(),
-            rememberedGames=s.rememberedGames.mapIndexed{i,old->if(i==entry.systemIndex)entry.gameIndex else old},
-            inspectYaw=22f,inspectPitch=8f)
+            rememberedGames=s.rememberedGames.mapIndexed{i,old->if(i==entry.systemIndex)entry.gameIndex else old})
     }
     private fun switchLibraryTab(s:PocketUiState)=s.copy(
         libraryTab=if(s.libraryTab==GameLibraryTab.RECENT)GameLibraryTab.FAVOURITES else GameLibraryTab.RECENT,libraryIndex=0)
@@ -184,10 +164,6 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS && current.settingsIndex==5 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.UPDATE);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==6 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.BIOS);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==7 && button==PocketButton.A){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANAGE_SYSTEMS);return true}
-        if(button==PocketButton.R2 && current.screen in listOf(Screen.HOME,Screen.DETAILS)){
-            if(current.systems.getOrNull(current.systemIndex)?.games?.getOrNull(current.menuIndex)!=null)toggleCollectorView()
-            return true
-        }
         if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
         if(current.screen==Screen.GAME_LIBRARY && button==PocketButton.X){toggleFavourite(current.historyEntries.getOrNull(current.libraryIndex)?.key);return true}
@@ -200,7 +176,7 @@ class MainViewModel : ViewModel() {
                     PocketButton.RIGHT -> moveGame(s, 1)
                     PocketButton.L1, PocketButton.UP -> moveSystem(s, -1)
                     PocketButton.R1, PocketButton.DOWN -> moveSystem(s, 1)
-                    PocketButton.A, PocketButton.X -> s.copy(screen = Screen.DETAILS, detailsReturn=Screen.HOME, inspectYaw = 22f, inspectPitch = 8f)
+                    PocketButton.A, PocketButton.X -> s.copy(screen = Screen.DETAILS, detailsReturn=Screen.HOME)
                     PocketButton.B, PocketButton.SELECT -> s.copy(screen = Screen.SYSTEMS)
                     PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.HOME)
                     else -> s
@@ -245,11 +221,6 @@ class MainViewModel : ViewModel() {
                 Screen.INPUT_TEST -> if (button == PocketButton.B) s.copy(screen = Screen.SETTINGS, currentlyHeld = emptySet()) else s
                 Screen.DETAILS -> when (button) {
                     PocketButton.B -> s.copy(screen = s.detailsReturn,detailsReturn=Screen.HOME)
-                    PocketButton.LEFT -> s.copy(inspectYaw = s.inspectYaw - 15f)
-                    PocketButton.RIGHT -> s.copy(inspectYaw = s.inspectYaw + 15f)
-                    PocketButton.UP -> s.copy(inspectPitch = (s.inspectPitch + 10f).coerceAtMost(65f))
-                    PocketButton.DOWN -> s.copy(inspectPitch = (s.inspectPitch - 10f).coerceAtLeast(-65f))
-                    PocketButton.Y -> s.copy(inspectYaw = 22f, inspectPitch = 8f)
                     else -> s
                 }
             }
