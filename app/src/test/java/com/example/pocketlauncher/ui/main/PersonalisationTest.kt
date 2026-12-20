@@ -41,7 +41,7 @@ class PersonalisationTest{
         assertEquals(layout,layout.togglePin("new.app/Main"))
         assertEquals(layout,layout.normalised())
         assertEquals(PocketAccent.OCEAN,PocketAccent.fromStored("invalid"))
-        assertEquals(SystemArtStyle.OUTLINE,SystemArtStyle.fromStored(null))
+        assertEquals(SystemArtStyle.COLOUR,SystemArtStyle.fromStored(null))
     }
     @Test fun controllerOpensPinnedAppDuringScrapingAndPersistsChoices()=runTest{
         val vm=MainViewModel()

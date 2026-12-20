@@ -90,7 +90,8 @@ class MainActivity : ComponentActivity() {
         viewModel.appsLoading()
         appsJob=lifecycleScope.launch {
             try{
-                viewModel.replaceAndroidApps(withContext(Dispatchers.IO){appCatalog.discover()})
+                val (apps,preferred)=withContext(Dispatchers.IO){appCatalog.discover() to appCatalog.preferredStorePackage()}
+                viewModel.replaceAndroidApps(apps,preferred)
             }catch(e:CancellationException){throw e}
             catch(_:Exception){viewModel.appsFailed()}
         }
@@ -250,7 +251,8 @@ class MainActivity : ComponentActivity() {
         val value=viewModel.uiState.value.personalisation
         val rows=arrayOf("Home layout","Pin application","Accent colour • "+value.accent.label,
             "Navigation animations • "+if(value.animate)"On" else "Off",
-            "System icons • "+value.systemArt.label)
+            "System icons • "+value.systemArt.label,
+            "App Store shortcut • "+value.storeMode.label)
         val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
             .setTitle("Personalisation").setItems(rows){_,i->
                 when(i){
@@ -259,6 +261,7 @@ class MainActivity : ComponentActivity() {
                     2->accentMenu()
                     3->{changePersonalisation{it.copy(animate=!it.animate)};personalisationMenu()}
                     4->systemArtMenu()
+                    5->storeShortcutMenu()
                 }
             }.setNegativeButton("Back",null).create()
         showControllerDialog(dialog)
@@ -268,6 +271,16 @@ class MainActivity : ComponentActivity() {
         showControllerDialog(android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
             .setTitle("Accent colour").setItems(PocketAccent.entries.map{it.label+if(it==current)" • Selected" else ""}.toTypedArray()){_,i->
                 changePersonalisation{it.copy(accent=PocketAccent.entries[i])};personalisationMenu()
+            }.setNegativeButton("Back"){_,_->personalisationMenu()}.setOnCancelListener{personalisationMenu()}.create())
+    }
+    private fun storeShortcutMenu(){
+        val state=viewModel.uiState.value
+        val current=state.personalisation.storeMode
+        val modes=StoreMode.entries.filter{mode->mode.packageName==null||
+            state.androidApps.any{it.packageName==mode.packageName&&it.id !in state.appPreferences.hidden}}
+        showControllerDialog(android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle("App Store shortcut").setItems(modes.map{it.label+if(it==current)" • Selected" else ""}.toTypedArray()){_,i->
+                changePersonalisation{it.copy(storeMode=modes[i])};personalisationMenu()
             }.setNegativeButton("Back"){_,_->personalisationMenu()}.setOnCancelListener{personalisationMenu()}.create())
     }
     private fun systemArtMenu(){
@@ -285,6 +298,7 @@ class MainActivity : ComponentActivity() {
         return (app?.label?:id.substringBefore('/'))+when{
             app==null->" • Not installed"
             id in state.appPreferences.hidden->" • Hidden in library"
+            id==state.personalisation.managedStoreId->" • Automatic store"
             else->" • Shortcut"
         }
     }
@@ -311,10 +325,14 @@ class MainActivity : ComponentActivity() {
         if(item!=null&&item in HomeLayout.optional){
             options.add((if(item in layout.hidden)"Show on home" else "Hide from home") to {it.toggleBuiltin(item)})
         }
-        HomeLayout.pinId(key)?.let{id->options.add("Unpin from home" to {it.togglePin(id)})}
+        val pinId=HomeLayout.pinId(key)
+        val labels=options.map{it.first}.toMutableList()
+        if(pinId!=null)labels.add("Unpin from home")
         showControllerDialog(android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
-            .setTitle(cardLabel(key,state)).setItems(options.map{it.first}.toTypedArray()){_,i->
-                changePersonalisation{it.copy(home=options[i].second(it.home))};homeLayoutMenu()
+            .setTitle(cardLabel(key,state)).setItems(labels.toTypedArray()){_,i->
+                if(i<options.size)changePersonalisation{it.copy(home=options[i].second(it.home))}
+                else if(pinId!=null)viewModel.toggleHomePin(pinId)
+                homeLayoutMenu()
             }.setNegativeButton("Back"){_,_->homeLayoutMenu()}.setOnCancelListener{homeLayoutMenu()}.create())
     }
     private fun pinPicker(){

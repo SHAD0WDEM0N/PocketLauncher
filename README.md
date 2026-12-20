@@ -204,3 +204,7 @@ Recently played is permanent, scrolls into the three-card dashboard and shows on
 ## Phase 2.13 (development)
 
 Optional pinned Android shortcuts, home layout, accent colours, navigation animation controls and modern system icons. See [Phase 2.13](docs/PHASE-2.13.md).
+
+## Phase 2.13.1 (development)
+
+Automatic Play Store/Aurora shortcuts and colourful hardware illustrations. See [Phase 2.13.1](docs/PHASE-2.13.1.md).

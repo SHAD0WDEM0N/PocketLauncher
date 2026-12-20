@@ -29,6 +29,16 @@ class AndroidAppCatalog(private val context:Context) {
         }
         return AndroidAppLibrary.ordered(entries)
     }
+    /** Resolve the marketplace link without starting any app or making a network request.
+     * A chooser/system resolver is not a store; the policy then uses its installed fallback. */
+    @Suppress("DEPRECATION")
+    fun preferredStorePackage():String?=runCatching{
+        context.packageManager.resolveActivity(
+            Intent(Intent.ACTION_VIEW,android.net.Uri.parse("market://details?id="+context.packageName)),
+            PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo?.packageName
+    }.getOrNull()
+
     fun launchIntent(app:AndroidApp)=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         .setComponent(ComponentName(app.packageName,app.activityName))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)

@@ -552,10 +552,26 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
     }
 }
 
-/** Original 64x48 sprites are enlarged with nearest-neighbour, never filtered. */
+/** Colour hardware art and outlines remain crisp vectors; classic sprites use nearest-neighbour. */
 @Composable
 internal fun ConsoleArt(system:String,modifier:Modifier){
-    if(LocalPocketPersonalisation.current.systemArt==SystemArtStyle.OUTLINE){
+    val style=LocalPocketPersonalisation.current.systemArt
+    if(style==SystemArtStyle.COLOUR){
+        val icon=when(system){
+            "GB"->R.drawable.system_colour_gb
+            "GBC"->R.drawable.system_colour_gbc
+            "GBA"->R.drawable.system_colour_gba
+            "NES"->R.drawable.system_colour_nes
+            "SNES"->R.drawable.system_colour_snes
+            "MD"->R.drawable.system_colour_md
+            "SMS"->R.drawable.system_colour_sms
+            "GG"->R.drawable.system_colour_gg
+            else->R.drawable.system_colour_ps1
+        }
+        Image(painterResource(icon),contentDescription=null,modifier=modifier)
+        return
+    }
+    if(style==SystemArtStyle.OUTLINE){
         val icon=when(system){
             "GB"->R.drawable.system_outline_gb
             "GBC"->R.drawable.system_outline_gbc

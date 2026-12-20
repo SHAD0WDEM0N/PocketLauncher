@@ -103,12 +103,20 @@ class MainViewModel : ViewModel() {
     private val _uiState = MutableStateFlow(PocketUiState())
     val uiState: StateFlow<PocketUiState> = _uiState.asStateFlow()
     private var persistPersonalisation:(Personalisation)->Unit={}
+    private var preferredStorePackage:String?=null
+    private var appDiscoveryReady=false
+    private fun reconcileStores(value:Personalisation,apps:List<AndroidApp>,hidden:Set<String>):Personalisation{
+        val safe=value.copy(home=value.home.normalised())
+        if(!appDiscoveryReady&&safe.storeMode!=StoreMode.OFF)return safe
+        return StoreShortcuts.reconcile(safe,apps,hidden,preferredStorePackage)
+    }
     fun attachPersonalisation(value:Personalisation,persist:(Personalisation)->Unit){
         persistPersonalisation=persist
         _uiState.update{it.copy(personalisation=value.copy(home=value.home.normalised()))}
     }
     fun updatePersonalisation(value:Personalisation){
-        val safe=value.copy(home=value.home.normalised())
+        val state=_uiState.value
+        val safe=reconcileStores(value,state.androidApps,state.appPreferences.hidden)
         persistPersonalisation(safe)
         _uiState.update{it.copy(personalisation=safe)}
     }
@@ -118,7 +126,9 @@ class MainViewModel : ViewModel() {
         if(id !in layout.pins&&(id in s.appPreferences.hidden||s.androidApps.none{it.id==id}))return false
         val next=layout.togglePin(id)
         if(next==layout)return false
-        updatePersonalisation(s.personalisation.copy(home=next))
+        val value=if(id in layout.pins)StoreShortcuts.unpin(s.personalisation,id,s.androidApps,s.appPreferences.hidden,preferredStorePackage)
+            else s.personalisation.copy(home=next)
+        updatePersonalisation(value)
         return true
     }
     private var saveAppPreferences:(AppPreferences)->Unit={}
@@ -128,9 +138,14 @@ class MainViewModel : ViewModel() {
     }
     fun appsLoading(){_uiState.update{it.copy(appsLoading=true,appsError=false)}}
     fun appsFailed(){_uiState.update{it.copy(appsLoading=false,appsError=true)}}
-    fun replaceAndroidApps(apps:List<AndroidApp>){
+    fun replaceAndroidApps(apps:List<AndroidApp>,preferredStore:String?=null){
         val ordered=AndroidAppLibrary.ordered(apps)
-        _uiState.update{s->retainAppSelection(s,s.copy(androidApps=ordered,appsLoading=false,appsError=false))}
+        appDiscoveryReady=true
+        preferredStorePackage=preferredStore
+        val current=_uiState.value
+        val value=reconcileStores(current.personalisation,ordered,current.appPreferences.hidden)
+        if(value!=current.personalisation)persistPersonalisation(value)
+        _uiState.update{s->retainAppSelection(s,s.copy(androidApps=ordered,appsLoading=false,appsError=false,personalisation=value))}
     }
     private fun retainAppSelection(old:PocketUiState,next:PocketUiState)=next.copy(
         appIndex=AndroidAppLibrary.retain(old.visibleAndroidApps,old.appIndex,next.visibleAndroidApps))
@@ -245,7 +260,9 @@ class MainViewModel : ViewModel() {
             AppOption.AUTO_CATEGORY->s.appPreferences.classify(id,null)
         }
         saveAppPreferences(next)
-        _uiState.update{current->retainAppSelection(current,current.copy(appPreferences=next))}
+        val value=reconcileStores(s.personalisation,s.androidApps,next.hidden)
+        if(value!=s.personalisation)persistPersonalisation(value)
+        _uiState.update{current->retainAppSelection(current,current.copy(appPreferences=next,personalisation=value))}
     }
     private fun settingsBack(s:PocketUiState)=if(s.settingsReturn==Screen.HOME&&!s.hasVisibleSystems)Screen.SYSTEMS else s.settingsReturn
 

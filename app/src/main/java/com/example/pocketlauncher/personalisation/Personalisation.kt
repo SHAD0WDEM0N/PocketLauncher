@@ -8,8 +8,8 @@ enum class PocketAccent(val label:String){
     companion object{fun fromStored(value:String?)=entries.firstOrNull{it.name==value}?:OCEAN}
 }
 enum class SystemArtStyle(val label:String){
-    OUTLINE("Modern outline"), PIXEL("Classic pixel");
-    companion object{fun fromStored(value:String?)=entries.firstOrNull{it.name==value}?:OUTLINE}
+    COLOUR("Colour hardware"), OUTLINE("Modern outline"), PIXEL("Classic pixel");
+    companion object{fun fromStored(value:String?)=entries.firstOrNull{it.name==value}?:COLOUR}
 }
 sealed interface HomeCard{
     val key:String
@@ -81,5 +81,7 @@ data class Personalisation(
     val home:HomeLayout=HomeLayout(),
     val accent:PocketAccent=PocketAccent.OCEAN,
     val animate:Boolean=true,
-    val systemArt:SystemArtStyle=SystemArtStyle.OUTLINE
+    val systemArt:SystemArtStyle=SystemArtStyle.COLOUR,
+    val storeMode:StoreMode=StoreMode.AUTO,
+    val managedStoreId:String?=null
 )
