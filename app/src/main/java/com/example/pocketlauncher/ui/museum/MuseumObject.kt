@@ -65,7 +65,7 @@ private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap
         c.restore()
         return bitmap
     }
-    if(side==CaseSide.FRONT&&cover!=null){
+    if(side==CaseSide.FRONT&&cover!=null&&!game.hasEmbeddedIcon){
         val scale=min(width.toFloat()/cover.width,height.toFloat()/cover.height)
         val w=cover.width*scale;val h=cover.height*scale
         c.drawBitmap(cover,null,RectF((width-w)/2f,(height-h)/2f,(width+w)/2f,(height+h)/2f),paint)
@@ -79,12 +79,16 @@ private fun caseTexture(game:SampleGame,system:String,side:CaseSide,cover:Bitmap
     fit(paint,platform,width-24f,if(side==CaseSide.FRONT) 23f else 26f)
     c.drawText(platform,center,if(side==CaseSide.FRONT) 28f else 36f,paint)
     if(side==CaseSide.FRONT) {
-        if(cover!=null){
-            val placement=CoverLayout.fill(cover.width,cover.height,width.toFloat(),height-banner,banner)
-            c.save()
-            c.clipRect(0f,banner,width.toFloat(),height.toFloat())
-            c.drawBitmap(cover,null,RectF(placement.left,placement.top,placement.right,placement.bottom),paint)
-            c.restore()
+        if(cover!=null&&game.hasEmbeddedIcon){
+            // ICON0 is a landscape menu thumbnail, not retail box art. Place it in a
+            // deliberate generic case design instead of letterboxing it as a full cover.
+            paint.color=accent;c.drawRect(0f,banner,width.toFloat(),height.toFloat(),paint)
+            val scale=min((width-36f)/cover.width,160f/cover.height)
+            val w=cover.width*scale;val h=cover.height*scale
+            c.drawBitmap(cover,null,RectF(center-w/2f,220f-h/2f,center+w/2f,220f+h/2f),paint)
+            paint.color=paper;fit(paint,game.title,width-28f,32f)
+            c.drawText(clipped(paint,game.title,width-28f),center,426f,paint)
+            paint.textSize=17f;c.drawText("BOX COVER MISSING",center,470f,paint)
         }else{
             paint.color=accent;c.drawRect(0f,banner,width.toFloat(),height.toFloat(),paint)
             paint.color=0x35FFFFFF;c.drawCircle(center+42f,230f,96f,paint)

@@ -54,8 +54,8 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
     }
     private fun libretroMenu(){
         AlertDialog.Builder(activity,AppearancePreferences.dialogStyle(activity)).setTitle("Libretro • Free artwork")
-            .setItems(arrayOf("Fill missing covers","Replace existing covers")){_,i->
-                if(i==0)libretro(false) else AlertDialog.Builder(activity,AppearancePreferences.dialogStyle(activity)).setTitle("Replace covers with Libretro?")
+            .setItems(arrayOf("Fill missing covers","Replace existing covers","Fill missing PSP box covers")){_,i->
+                if(i==0)libretro(false) else if(i==2)libretro(false,onlySystem="PSP") else AlertDialog.Builder(activity,AppearancePreferences.dialogStyle(activity)).setTitle("Replace covers with Libretro?")
                     .setMessage("Only successful replacements change the existing cover. Metadata is retained.")
                     .setNegativeButton("Cancel"){_,_->libretroMenu()}.setPositiveButton("Replace"){_,_->libretro(true)}.show()
             }.setNegativeButton("Back"){_,_->menu()}.show()
@@ -76,13 +76,13 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                     .setNegativeButton("Cancel"){_,_->gamesDbMenu()}.setPositiveButton("Remove"){_,_->keys.set("");message("API key","Removed.")}.show()
             }}.setNegativeButton("Back"){_,_->menu()}.show()
     }
-    fun libretro(replace:Boolean,twilight:Boolean=false){
+    fun libretro(replace:Boolean,twilight:Boolean=false,onlySystem:String?=null){
         if(vm.uiState.value.scanning)return
         val rootPath=root()?.toString().orEmpty()
         val original=vm.uiState.value.systems
-        val count=original.sumOf{it.games.size}
-        if(count==0){message("Libretro","No games imported.");return}
-        val provider=if(twilight)"TwilightBoxart" else "Libretro"
+        val count=original.filter{onlySystem==null||it.shortName==onlySystem}.sumOf{it.games.size}
+        if(count==0){message("Libretro","No games imported for this selection.");return}
+        val provider=if(twilight)"TwilightBoxart" else if(onlySystem=="PSP")"Libretro • PSP" else "Libretro"
         vm.scrapeProgress(provider,0,count,"Preparing artwork search…")
         activity.lifecycleScope.launch{
             val logs=mutableListOf<String>()
@@ -91,14 +91,14 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                     var done=0
                     val twilightClient=TwilightClient()
                     library.beginArtworkScan()
-                    original.map{sys->sys.copy(games=sys.games.map{game->
+                    original.map{sys->if(onlySystem!=null&&sys.shortName!=onlySystem)sys else sys.copy(games=sys.games.map{game->
                         done++;vm.scrapeProgress(provider,done,count,game.title)
                         try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(sys.shortName+" / "+game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(sys.shortName+" / "+game.title+": "+it)}}
                         catch(e:IOException){logs.add(game.title+": "+safeError(e));game}
                     })}.also{library.save(LibrarySnapshot(rootPath,it))}
                 }
-                val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
-                val summary="$covers/$count covers • $provider"
+                val covers=systems.filter{onlySystem==null||it.shortName==onlySystem}.sumOf{it.games.count{g->g.hasCoverArt}}
+                val summary="$covers/$count box covers • $provider"
                 val full=summary+"\n\n"+logs.joinToString("\n")
                 report(full);vm.updateScrapedSystems(systems,summary)
             }catch(e:CancellationException){throw e}catch(e:Exception){
@@ -139,24 +139,26 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
             try{
                 val systems=withContext(Dispatchers.IO){
                     val client=TgdbClient(key)
+                    library.beginArtworkScan()
                     var done=0
                     var blocked=false
                     original.map{system->
                         system.copy(games=system.games.map{game->
                             done++;vm.scrapeProgress("TheGamesDB",done,count,game.title)
-                            if(game.tgdbId>0&&game.artPath.isNotBlank()){logs.add(game.title+": cached");return@map game}
+                            if(game.tgdbId>0&&game.hasCoverArt){logs.add(game.title+": cached");return@map game}
                             if(blocked){logs.add(game.title+": skipped after API error");return@map game}
                             try{
-                                val query=ScraperMatching.clean(if(game.tgdbId>0)game.title else if(system.shortName=="PSP")game.headerTitle.ifBlank{game.fileName.ifBlank{game.title}} else game.fileName.ifBlank{game.title})
+                                val resolved=if(system.shortName=="PSP")library.resolvePspGame(game) else game
+                                val query=ScraperMatching.clean(if(resolved.tgdbId>0)resolved.title else if(system.shortName=="PSP")resolved.canonicalName.ifBlank{resolved.headerTitle.ifBlank{resolved.fileName.ifBlank{resolved.title}}} else resolved.fileName.ifBlank{resolved.title})
                                 val result=client.search(system.shortName,query)
                                 val exact=result.games.filter{ScraperMatching.normalized(it.title)==ScraperMatching.normalized(query)}
                                 val match=if(game.tgdbId>0)result.games.firstOrNull{it.id==game.tgdbId} else exact.singleOrNull()
                                 if(match==null){
                                     logs.add(game.title+": "+if(result.games.isEmpty())"no results" else "manual match needed ("+result.games.size+" results)")
-                                    game
+                                    resolved
                                 }else{
                                     val warnings=mutableListOf<String>()
-                                    val updated=library.applyTgdb(game,match,client){warnings.add(it)}
+                                    val updated=library.applyTgdb(resolved,match,client){warnings.add(it)}
                                     logs.add(game.title+": matched "+match.title+" (#"+match.id+") • "+if(warnings.isEmpty())"OK" else warnings.joinToString("; "))
                                     updated
                                 }
@@ -168,7 +170,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                         })
                     }.also{library.save(LibrarySnapshot(rootPath,it))}
                 }
-                val covers=systems.sumOf{it.games.count{g->g.artPath.isNotBlank()}}
+                val covers=systems.sumOf{it.games.count{g->g.hasCoverArt}}
                 val matched=systems.sumOf{it.games.count{g->g.matched}}
                 val summary="$matched/$count matched • $covers/$count covers"
                 val full=summary+"\n\n"+logs.joinToString("\n")

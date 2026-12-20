@@ -9,6 +9,25 @@ object ArtworkMatch {
     /** Exact, region-preserving filenames are safe to try without a remote index. */
     fun exactCandidates(filename:String,canonical:String,title:String):List<String> =
         listOf(canonical,filename,title).filter{it.isNotBlank()}.map{sanitized(it)+".png"}.distinct()
+    /** A confirmed PSP serial supplies the canonical name; allow same-title regional revisions,
+     * but not prefix/fuzzy matches or unrelated games. */
+    fun choosePsp(names:List<String>,filename:String,canonical:String,title:String,region:String):String? {
+        val candidates=if(canonical.isNotBlank())listOf(canonical) else listOf(filename,title)
+        val wanted=candidates.map(::normalized).filter{it.isNotBlank()}.toSet()
+        val matches=names.filter{normalized(it) in wanted}
+        val regional=if(region.isBlank())matches else matches.filter{entry->
+            Regex("""\(([^()]*)\)""").findAll(entry).any{tag->
+                tag.groupValues[1].split(',','/').any{it.trim().equals(region,true)}
+            }
+        }
+        for(candidate in exactCandidates(if(canonical.isBlank())filename else "",canonical,if(canonical.isBlank())title else "")){
+            regional.firstOrNull{it.equals(candidate,true)}?.let{return it}
+        }
+        if(regional.size==1)return regional.first()
+        if(region.isNotBlank()&&regional.map(::normalized).distinct().size==1)
+            return regional.sortedWith(compareBy<String>{it.length}.thenBy{it}).firstOrNull()
+        return null
+    }
     fun choose(names:List<String>,filename:String,canonical:String,title:String,region:String):String?{
         val queries=listOf(canonical,filename,title).filter{it.isNotBlank()}
         for(candidate in exactCandidates(filename,canonical,title)){

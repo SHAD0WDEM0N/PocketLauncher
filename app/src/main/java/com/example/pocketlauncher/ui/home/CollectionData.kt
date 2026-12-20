@@ -7,8 +7,12 @@ data class SampleGame(
     val developer: String = "", val publisher: String = "", val artPath: String = "",
     val matched: Boolean = false, val canonicalName: String = "", val language: String = "",
     val tgdbId: Int = 0, val overview: String = "",
-    val discPlan: com.example.pocketlauncher.library.DiscPlan? = null
-)
+    val discPlan: com.example.pocketlauncher.library.DiscPlan? = null,
+    val discId: String = ""
+) {
+    val hasEmbeddedIcon get()=artPath.endsWith("_psp_icon.png",true)
+    val hasCoverArt get()=artPath.isNotBlank()&&!hasEmbeddedIcon
+}
 data class SampleSystem(val name: String, val shortName: String, val games: List<SampleGame>)
 val emptySystems = listOf(
     SampleSystem("Game Boy", "GB", emptyList()),

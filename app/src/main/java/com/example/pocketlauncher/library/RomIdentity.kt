@@ -98,26 +98,27 @@ object RomIdentity {
     }
     fun displayName(name: String) = name.substringBeforeLast('.').replace(Regex("""\s+\([^()]*\)"""), "").trim().ifBlank { name }
 }
-data class DatRecord(val name:String="", val sha1:String="",val crc:String="",val region:String="",val language:String="",val extra:String="")
+data class DatRecord(val name:String="", val sha1:String="",val crc:String="",val region:String="",val language:String="",val extra:String="",val serial:String="")
 object LibretroDat {
     private val shaPattern=Regex("""\bsha1\s+([A-Fa-f0-9]{40})\b""",RegexOption.IGNORE_CASE)
     private val crcPattern=Regex("""\bcrc\s+([A-Fa-f0-9]{8})\b""",RegexOption.IGNORE_CASE)
+    private val serialPattern=Regex("""\bserial\s+"([^"]+)"""",RegexOption.IGNORE_CASE)
     private fun quoted(line:String)=line.substringAfter('"',"").substringBeforeLast('"',"")
     /** Single-pass line parsing: no regex over the entire multi-megabyte catalog. */
     fun parse(source:String,field:String=""):List<DatRecord>{
         val records=ArrayList<DatRecord>()
         var inGame=false
-        var name="";var sha="";var crc="";var region="";var language="";var extra=""
+        var name="";var sha="";var crc="";var region="";var language="";var extra="";var serial=""
         for(raw in source.lineSequence()){
             val line=raw.trim()
             if(!inGame){
                 if(line.startsWith("game")&&line.substringAfter("game").trim()=="("){
-                    inGame=true;name="";sha="";crc="";region="";language="";extra=""
+                    inGame=true;name="";sha="";crc="";region="";language="";extra="";serial=""
                 }
                 continue
             }
             if(line==")"){
-                if(name.isNotBlank())records.add(DatRecord(name,sha,crc,region,language,extra))
+                if(name.isNotBlank())records.add(DatRecord(name,sha,crc,region,language,extra,serial))
                 inGame=false
                 continue
             }
@@ -126,9 +127,11 @@ object LibretroDat {
                 "name"->name=quoted(line)
                 "region"->region=quoted(line)
                 "language"->language=quoted(line)
+                "serial"->serial=quoted(line)
                 else->if(field.isNotBlank()&&token==field)extra=quoted(line)
             }
             if(token=="rom"||token=="sha1"||token=="crc"){
+                if(serial.isBlank()&&token=="rom")serial=serialPattern.find(line)?.groupValues?.get(1).orEmpty()
                 if(sha.isBlank())sha=shaPattern.find(line)?.groupValues?.get(1)?.uppercase(Locale.ROOT).orEmpty()
                 if(crc.isBlank())crc=crcPattern.find(line)?.groupValues?.get(1)?.uppercase(Locale.ROOT).orEmpty()
             }

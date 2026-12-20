@@ -262,7 +262,7 @@ fun CollectionScreen(state: PocketUiState,
                             Text(game.subtitle, color = palette.muted, fontSize = (12 * unit).sp)
                             Spacer(Modifier.height((12 * unit).dp))
                             Text(listOf(game.region,game.year,game.developer,game.publisher).filter{it.isNotBlank()}.joinToString(" • ").ifBlank{game.headerTitle.ifBlank{"Local ROM"}},color=palette.muted,fontSize=(10*unit).sp,maxLines=3,overflow=TextOverflow.Ellipsis)
-                            Text(if(game.artPath.isNotEmpty()) "Cached cover art" else "Artwork unavailable • generic design",color=palette.muted,fontSize=(10*unit).sp)
+                            Text(when{game.hasCoverArt->"Cached cover art";game.hasEmbeddedIcon->"Game icon only • box cover missing";else->"Artwork unavailable • generic design"},color=palette.muted,fontSize=(10*unit).sp)
                             if(state.currentGameHistoryKey!=null){
                                 Spacer(Modifier.height((5*unit).dp))
                                 Text(GameHistory.label(state.currentGameHistory.playMillis,state.currentGameHistory.lastPlayed>0),color=palette.accent,fontSize=(11*unit).sp)

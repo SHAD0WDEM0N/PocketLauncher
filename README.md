@@ -237,6 +237,12 @@ GLES 3.x Libretro hardware-rendering foundation and opt-in GPU diagnostic. No ne
 - PSP uses in-game Memory Stick saves. Save states, automatic state resume, PSP save transfer, PSP-specific shaders, fast-forward, Vulkan and other PSP image formats are deferred. Existing software cores retain their current display options and state namespaces.
 - Device acceptance: PSP scan, boot, graphics/audio, controls, quick menu, resolution, in-game save persistence, repeat launch; regressions for GPU diagnostics, PS1, GB/GBC/GBA, other systems and artwork.
 
+### Phase 2.14.3.1 — PSP disc-ID boxart matching (v0.24.3, development)
+
+- PSP Redump serial lookup matches the full retail title from PARAM.SFO DISC_ID, even with abbreviated embedded titles and renamed ISO/CSO files. Existing entries are upgraded in place from the original SD-card file.
+- Embedded menu icons are not counted as box covers, and the case uses a labelled fallback design until genuine portrait boxart is found. Libretro settings now include a PSP-only missing-cover sweep.
+- Includes the refined PSP-3000 colour and outline system icons. Direct disc access and save identities are unchanged.
+
 ### Phase 2.14.3 — direct disc access and PSP library improvements (v0.24.2, development)
 
 - PSP and PS1 use a read-only Libretro VFS for seekable Storage Access Framework descriptors; only small local descriptor files and empty aliases are created. Non-seekable storage uses the previous compatibility-copy path, and direct-load errors offer an explicit compatibility retry. No new broad storage permissions.
