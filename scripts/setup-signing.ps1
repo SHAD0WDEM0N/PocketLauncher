@@ -27,10 +27,14 @@ function Set-Secret([string]$name, [string]$value) {
 
 & $gh auth status
 Assert-Exit "Run gh auth login first."
-$secretNames = @(& $gh secret list --repo $repo --json name --jq '.[].name')
+# Parse JSON in PowerShell rather than passing a jq expression with embedded quotes
+# through Windows PowerShell 5.1's native command argument parser.
+$secretJson = & $gh secret list --repo $repo --json name
 Assert-Exit "Cannot inspect repository signing secrets. Use the repository owner account."
-$variables = @(& $gh variable list --repo $repo --json name,value --jq '.[] | select(.name == "POCKETLAUNCHER_SIGNER_SHA256") | .value')
+$secretNames = @(($secretJson -join "`n" | ConvertFrom-Json) | ForEach-Object { $_.name })
+$variableJson = & $gh variable list --repo $repo --json name,value
 Assert-Exit "Cannot inspect repository signing variable."
+$variables = @(($variableJson -join "`n" | ConvertFrom-Json) | Where-Object { $_.name -eq "POCKETLAUNCHER_SIGNER_SHA256" } | ForEach-Object { $_.value })
 $pinned = ($variables -join "").Trim().ToLowerInvariant()
 $hasSigningSecrets = ($secretNames -contains "POCKETLAUNCHER_KEYSTORE_BASE64") -or ($secretNames -contains "POCKETLAUNCHER_KEYSTORE_PASSWORD")
 if (($hasSigningSecrets -or $pinned) -and !(Test-Path -LiteralPath $key)) {
