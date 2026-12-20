@@ -17,10 +17,12 @@ git -C "$SRC" submodule update --init --recursive --depth 1 --jobs 4 -- \
   libretro/libretro-common ffmpeg ext/armips ext/glslang ext/SPIRV-Cross ext/rapidjson \
   ext/miniupnp ext/zstd ext/cpu_features ext/rcheevos ext/naett ext/libchdr ext/lua ext/libadrenotools ext/OpenXR-SDK
 NDK="${ANDROID_HOME:?Set ANDROID_HOME}/ndk/27.0.12077973"
-# Upstream's documented Android Libretro ndk-build target.
+# Upstream's Android Libretro ndk-build target. NDK r27 disables C++ exceptions
+# by default; upstream Application.mk uses the obsolete APP_GNUSTL_CPP_FEATURES.
+# Enable exceptions explicitly for Core/LuaContext.cpp and the rest of PPSSPP.
 (
   cd "$SRC/libretro/jni"
-  "$NDK/ndk-build" NDK_TOOLCHAIN_VERSION=clang APP_ABI=arm64-v8a APP_PLATFORM=android-26 -j"$(nproc)"
+  "$NDK/ndk-build" NDK_TOOLCHAIN_VERSION=clang APP_ABI=arm64-v8a APP_PLATFORM=android-26 APP_CPPFLAGS=-fexceptions -j"$(nproc)"
 )
 OUT="$ROOT/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUT" "$ROOT/app/src/main/assets/licenses" "$ROOT/build/core-sources"
