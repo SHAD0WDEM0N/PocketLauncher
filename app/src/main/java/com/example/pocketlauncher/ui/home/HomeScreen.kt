@@ -39,6 +39,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontFamily
@@ -75,9 +80,11 @@ import java.util.Date
 import java.util.Locale
 
 /** Crisp square rails and pixel-corner highlights on the selection surface. */
-internal fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=drawBehind{
+internal fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=drawWithCache{
     val dot=(size.minDimension*.015f).coerceIn(1f,3f)
-    drawRect(Brush.verticalGradient(if(focused)listOf(palette.focusTop,palette.focusBottom) else listOf(palette.panelTop,palette.panelBottom)))
+    val gradient=Brush.verticalGradient(if(focused)listOf(palette.focusTop,palette.focusBottom) else listOf(palette.panelTop,palette.panelBottom))
+    onDrawBehind {
+    drawRect(gradient)
     // A single cool top-edge reflection gives the panels a lightly moulded finish.
     if(!focused)drawRect(palette.bevel.copy(alpha=.34f),Offset(dot,dot),Size((size.width-2*dot).coerceAtLeast(0f),1f))
     val line=if(focused)palette.accent else palette.border
@@ -96,6 +103,7 @@ internal fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=dr
         drawRect(palette.accent,Offset(0f,size.height-arm),Size(dot*2,arm))
         drawRect(palette.accent,Offset(size.width-dot*2,size.height-arm),Size(dot*2,arm))
     }
+    }
 }
 
 @Composable
@@ -103,7 +111,8 @@ fun CollectionScreen(state: PocketUiState,
                      onDashboardChoice:(DashboardItem)->Unit={},
                      onAppTab:(AppTab)->Unit={},
                      onOpenApp:(String)->Unit={},
-                     onManageApp:(String)->Unit={}) {
+                     onManageApp:(String)->Unit={},
+                     onFocusApp:(String)->Unit={}) {
     val palette=LocalPocketPalette.current
     val context = LocalContext.current
     var status by remember { mutableStateOf("") }
@@ -141,7 +150,7 @@ fun CollectionScreen(state: PocketUiState,
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             when (state.screen) {
                 Screen.DASHBOARD -> DashboardPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onDashboardChoice)
-                Screen.ANDROID_APPS -> AndroidAppsPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onAppTab,onOpenApp,onManageApp)
+                Screen.ANDROID_APPS -> AndroidAppsPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onAppTab,onOpenApp,onManageApp,onFocusApp)
                 Screen.HOME -> {
                     Row(Modifier.fillMaxWidth().padding(top = (8 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("L1", color = palette.muted, fontSize = (11 * unit).sp)
@@ -408,9 +417,63 @@ private fun GameLibraryPanel(state:PocketUiState,unit:Float,modifier:Modifier){
 private fun Hint(button: String, action: String, unit: Float) {
     val palette=LocalPocketPalette.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
-        Text(button, color = palette.accent, fontSize = (9 * unit).sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.background(palette.surface).border(1.dp,palette.border).padding(horizontal = (5 * unit).dp, vertical = (2 * unit).dp))
+        ControllerGlyph(button,unit)
         Text(action, color = palette.text, fontSize = (10 * unit).sp, maxLines = 1)
+    }
+}
+
+/** Physical controller shapes, with restrained Super Famicom-style face-button accents. */
+@Composable
+private fun ControllerGlyph(button:String,unit:Float){
+    val palette=LocalPocketPalette.current
+    val light=palette.background==Color.White
+    if(button in listOf("A","B","X","Y")){
+        val tint=when(button){
+            "A"->if(light)Color(0xFFB23B48) else Color(0xFFF28E97)
+            "B"->if(light)Color(0xFF916200) else Color(0xFFF1CF72)
+            "X"->if(light)Color(0xFF285DA6) else Color(0xFF93BBFF)
+            else->if(light)Color(0xFF267049) else Color(0xFF82DCA0)
+        }
+        Box(Modifier.size((18*unit).dp).background(tint.copy(alpha=if(light).11f else .14f),CircleShape)
+            .border((1.3f*unit).dp,tint,CircleShape),contentAlignment=Alignment.Center){
+            Text(button,color=tint,fontSize=(10*unit).sp,fontWeight=FontWeight.Bold,maxLines=1)
+        }
+    }else if(button=="↔"||button=="↕"||button=="↔↕"){
+        Canvas(Modifier.size((19*unit).dp)){
+            val w=size.width
+            val cross=Path().apply{
+                moveTo(w*.34f,w*.05f);lineTo(w*.66f,w*.05f);lineTo(w*.66f,w*.34f)
+                lineTo(w*.95f,w*.34f);lineTo(w*.95f,w*.66f);lineTo(w*.66f,w*.66f)
+                lineTo(w*.66f,w*.95f);lineTo(w*.34f,w*.95f);lineTo(w*.34f,w*.66f)
+                lineTo(w*.05f,w*.66f);lineTo(w*.05f,w*.34f);lineTo(w*.34f,w*.34f);close()
+            }
+            drawPath(cross,palette.surface)
+            drawPath(cross,palette.border,style=Stroke(width=(w*.065f).coerceAtLeast(1f)))
+            val horizontal=button!="↕"
+            val vertical=button!="↔"
+            val arrowSize=w*.078f
+            fun arrow(cx:Float,cy:Float,dx:Float,dy:Float,active:Boolean){
+                val center=Offset(w*cx,w*cy)
+                val tip=center+Offset(dx*arrowSize,dy*arrowSize)
+                val base=center-Offset(dx*arrowSize,dy*arrowSize)
+                val p=Path().apply{
+                    moveTo(tip.x,tip.y)
+                    lineTo(base.x-dy*arrowSize,base.y+dx*arrowSize)
+                    lineTo(base.x+dy*arrowSize,base.y-dx*arrowSize)
+                    close()
+                }
+                drawPath(p,if(active)palette.accent else palette.muted.copy(alpha=.24f))
+            }
+            arrow(.18f,.5f,-1f,0f,horizontal);arrow(.82f,.5f,1f,0f,horizontal)
+            arrow(.5f,.18f,0f,-1f,vertical);arrow(.5f,.82f,0f,1f,vertical)
+        }
+    }else{
+        // Shoulder labels are intentionally unchanged; Start/Select look like narrow controller buttons.
+        val shape=if(button=="START"||button=="SELECT")RoundedCornerShape(percent=50)
+            else androidx.compose.ui.graphics.RectangleShape
+        Text(button,color=palette.accent,fontSize=(9*unit).sp,fontWeight=FontWeight.Bold,
+            modifier=Modifier.background(palette.surface,shape).border(1.dp,palette.border,shape)
+                .padding(horizontal=(5*unit).dp,vertical=(2*unit).dp))
     }
 }
 

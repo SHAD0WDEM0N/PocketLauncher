@@ -31,9 +31,12 @@ class AndroidAppLibraryTest {
         assertEquals(0,AndroidAppLibrary.move(0,0,0,1))
         assertEquals(5,AndroidAppLibrary.move(1,7,0,1))
         assertEquals(6,AndroidAppLibrary.move(3,7,0,1))
-        assertEquals(2,AndroidAppLibrary.move(6,7,0,1))
-        assertEquals(6,AndroidAppLibrary.move(0,7,-1,0))
-        assertEquals(0,AndroidAppLibrary.move(6,7,1,0))
+        assertEquals(2,AndroidAppLibrary.move(6,7,0,-1))
+        assertEquals(6,AndroidAppLibrary.move(6,7,0,1))
+        assertEquals(0,AndroidAppLibrary.move(0,7,-1,0))
+        assertEquals(6,AndroidAppLibrary.move(6,7,1,0))
+        assertEquals(1,AndroidAppLibrary.move(1,7,0,-1))
+        assertEquals(4,AndroidAppLibrary.move(3,7,1,0))
     }
     @Test fun continuousScrollRevealsOnlyTheObscuredPartOfARow(){
         fun delta(index:Int,anchorIndex:Int=0,anchorTop:Int=0)=
@@ -46,6 +49,34 @@ class AndroidAppLibraryTest {
         assertEquals(0,delta(5,0,-40))
         assertEquals(-85,delta(0,4,0))
         assertEquals(0,AndroidAppLibrary.revealDelta(3,0,0,0,5,0,170))
+    }
+    @Test fun scrollMotionIsBoundedAndReversesWithoutOvershoot(){
+        val step=AndroidAppLibrary.scrollStep(85,85,1f/60f)
+        assertTrue(step in 1f..17.001f)
+        assertEquals(-step,AndroidAppLibrary.scrollStep(-85,85,1f/60f),.001f)
+        assertEquals(1f,AndroidAppLibrary.scrollStep(1,85,1f/60f),.001f)
+        assertEquals(0f,AndroidAppLibrary.scrollStep(0,85,1f/60f),.001f)
+        // A slow frame must not jump across an entire row or overshoot the target.
+        assertTrue(AndroidAppLibrary.scrollStep(300,85,.3f)<=34.001f)
+        var offset=0f
+        repeat(60){
+            val remaining=kotlin.math.ceil(85f-offset).toInt().coerceAtLeast(0)
+            offset+=AndroidAppLibrary.scrollStep(remaining,85,1f/60f)
+        }
+        assertTrue(offset in 84f..86f)
+    }
+    @Test fun touchFocusSynchronizesWithoutOpeningAnApp()=runTest{
+        val vm=MainViewModel()
+        vm.replaceAndroidApps(fixtures)
+        vm.selectDashboard(DashboardItem.APPS)
+        assertEquals(AndroidAction.Refresh,withTimeout(1000){vm.androidActions.first()})
+        vm.focusAndroidApp(alias.id)
+        assertEquals(alias.id,vm.uiState.value.selectedAndroidApp?.id)
+        assertEquals(Screen.ANDROID_APPS,vm.uiState.value.screen)
+        vm.focusAndroidApp("missing")
+        assertEquals(alias.id,vm.uiState.value.selectedAndroidApp?.id)
+        vm.onButton(PocketButton.A)
+        assertEquals(AndroidAction.Launch(alias),withTimeout(1000){vm.androidActions.first()})
     }
     @Test fun homeRoleSettingAvailableDuringScanAndDoesNotChangeLibrary()=runTest{
         val vm=MainViewModel()

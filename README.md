@@ -186,3 +186,7 @@ The dashboard switches from pixel-art PNGs to modern, locally bundled vector out
 ### Phase 2.11 — Android home integration and smooth app catalogue (v0.21.0)
 
 Opt-in default Android home app via system selection, original adaptive PocketLauncher application icon and continuously animated Games & Apps grid scrolling. Existing dashboard and system artwork remain unchanged. See [Phase 2.11 test notes](docs/PHASE-2.11.md).
+
+### Phase 2.11.1 — App catalogue polish and controller glyphs (v0.21.1)
+
+Continuous frame-clock-driven focus scrolling with bounded endpoints, preloaded app icons and touch/controller focus coordination. Original controller-shaped button hints replace boxed letters. See [Phase 2.11.1 test notes](docs/PHASE-2.11.1.md).

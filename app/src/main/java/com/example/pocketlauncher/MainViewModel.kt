@@ -125,6 +125,15 @@ class MainViewModel : ViewModel() {
         if(item==DashboardItem.SETTINGS)androidActionsChannel.trySend(AndroidAction.Settings)
         if(item==DashboardItem.APPS)androidActionsChannel.trySend(AndroidAction.Refresh)
     }
+    /** Touch scrolling updates focus without launching or modifying the app. */
+    fun focusAndroidApp(id:String){
+        _uiState.update{s->
+            if(s.screen!=Screen.ANDROID_APPS)s
+            else s.visibleAndroidApps.indexOfFirst{it.id==id}.let{index->
+                if(index<0||index==s.appIndex)s else s.copy(appIndex=index)
+            }
+        }
+    }
     fun launchAndroidApp(id:String){
         val s=_uiState.value
         if(s.screen!=Screen.ANDROID_APPS)return

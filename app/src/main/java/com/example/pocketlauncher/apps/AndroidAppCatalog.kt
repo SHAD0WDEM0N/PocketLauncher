@@ -34,13 +34,15 @@ class AndroidAppCatalog(private val context:Context) {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
 
     companion object {
-        // 96x96 RGBA, max 4 MiB. Actual icons are loaded lazily only for visible tiles.
-        private val icons=object:LruCache<String,Bitmap>(4*1024*1024){
+        // 96x96 RGBA, bounded to 8 MiB. Keep neighbouring rows warm and reuse immediately on re-entry.
+        private val icons=object:LruCache<String,Bitmap>(8*1024*1024){
             override fun sizeOf(key:String,value:Bitmap)=value.byteCount
         }
+        private fun iconKey(app:AndroidApp)=app.id+":"+app.revision
+        fun cachedIcon(app:AndroidApp):Bitmap?=icons.get(iconKey(app))
         fun icon(context:Context,app:AndroidApp):Bitmap?{
-            val key=app.id+":"+app.revision
-            icons.get(key)?.let{return it}
+            val key=iconKey(app)
+            cachedIcon(app)?.let{return it}
             return try{
                 val drawable=context.packageManager.getActivityIcon(ComponentName(app.packageName,app.activityName)).mutate()
                 val bitmap=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)

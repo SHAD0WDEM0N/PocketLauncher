@@ -1,6 +1,8 @@
 package com.example.pocketlauncher.apps
 
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.exp
 
 /** Component identity survives renames. No Android objects or bitmaps in the navigation state. */
 data class AndroidApp(
@@ -61,6 +63,16 @@ object AndroidAppLibrary {
             else->0
         }
     }
+    /** Frame-rate-independent easing; cap catch-up speed to avoid skipped rows on slow devices. */
+    fun scrollStep(delta:Int,rowPitch:Int,seconds:Float):Float{
+        if(delta==0||rowPitch<=0)return 0f
+        val dt=seconds.coerceIn(0f,1f/30f)
+        if(dt==0f)return 0f
+        val distance=abs(delta).toFloat()
+        val ease=distance*(1f-exp(-24f*dt))
+        val step=minOf(distance,maxOf(1f,minOf(ease,rowPitch*12f*dt)))
+        return if(delta<0)-step else step
+    }
     fun ordered(apps:List<AndroidApp>)=apps.distinctBy{it.id}.sortedWith(
         compareBy<AndroidApp>{it.label.lowercase(Locale.ROOT)}.thenBy{it.id})
     fun filter(ordered:List<AndroidApp>,prefs:AppPreferences,tab:AppTab)=ordered.filter{app->
@@ -81,12 +93,13 @@ object AndroidAppLibrary {
     fun move(index:Int,count:Int,x:Int,y:Int):Int{
         if(count<=0)return 0
         val safe=index.coerceIn(0,count-1)
-        return if(y==0)Math.floorMod(safe+x,count)
+        // A phone-like catalogue has real boundaries, rather than wrapping across the whole list.
+        return if(y==0)(safe+x).coerceIn(0,count-1)
         else {
             val row=safe/COLUMNS
             val rows=(count+COLUMNS-1)/COLUMNS
-            val target=Math.floorMod(row+y,rows)
-            (target*COLUMNS+safe%COLUMNS).coerceAtMost(count-1)
+            val target=(row+y).coerceIn(0,rows-1)
+            if(target==row)safe else (target*COLUMNS+safe%COLUMNS).coerceAtMost(count-1)
         }
     }
 }

@@ -1,9 +1,7 @@
 package com.example.pocketlauncher.ui.home
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,9 +36,14 @@ import com.example.pocketlauncher.apps.DashboardItem
 import com.example.pocketlauncher.theme.LocalPocketPalette
 import com.example.pocketlauncher.theme.PixelFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlin.math.abs
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /** Minimal smooth vector glyphs; use theme-aware outline colours, not pixel-art scaling. */
 @Composable
@@ -98,17 +101,22 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
     }
 }
 
+// Keep package resource decoding off the render thread, with a small bounded worker pool.
+private val appIconDispatcher=Dispatchers.IO.limitedParallelism(3)
+
 @Composable
 private fun AppIcon(app:AndroidApp,modifier:Modifier){
     val context=LocalContext.current.applicationContext
     val palette=LocalPocketPalette.current
     // A new component or package revision gets a fresh state, never the old tile's icon.
     key(app.id,app.revision){
-        val bitmap by produceState<Bitmap?>(null){
-            value=withContext(Dispatchers.IO){AndroidAppCatalog.icon(context,app)}
+        val cached=remember(app.id,app.revision){AndroidAppCatalog.cachedIcon(app)}
+        val bitmap by produceState<Bitmap?>(cached,app.id,app.revision){
+            if(value==null)value=withContext(appIconDispatcher){AndroidAppCatalog.icon(context,app)}
         }
+        val rendered=remember(bitmap){bitmap?.asImageBitmap()}
         Box(modifier,contentAlignment=Alignment.Center){
-            bitmap?.let{Image(bitmap=it.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize())}
+            rendered?.let{Image(bitmap=it,contentDescription=null,modifier=Modifier.fillMaxSize())}
                 ?:Box(Modifier.fillMaxSize().background(palette.surfaceAlt),contentAlignment=Alignment.Center){
                     Text(app.label.take(1).uppercase(),color=palette.text,fontWeight=FontWeight.Bold)
                 }
@@ -116,28 +124,100 @@ private fun AppIcon(app:AndroidApp,modifier:Modifier){
     }
 }
 
+private data class GridFocus(val index:Int,val count:Int,val id:String?)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
-                     onTab:(AppTab)->Unit,onOpen:(String)->Unit,onManage:(String)->Unit){
+                     onTab:(AppTab)->Unit,onOpen:(String)->Unit,onManage:(String)->Unit,onFocus:(String)->Unit){
     val palette=LocalPocketPalette.current
+    val context=LocalContext.current.applicationContext
     val entries=remember(state.androidApps,state.appPreferences,state.appTab){state.visibleAndroidApps}
-    // A new filter starts at the top; within a filter, one continuous scroll surface.
-    val gridState=key(state.appTab){rememberLazyGridState()}
-    LaunchedEffect(state.appTab,state.appIndex,entries.size,entries.getOrNull(state.appIndex)?.id){
-        if(state.appIndex !in entries.indices)return@LaunchedEffect
-        val layout=snapshotFlow{gridState.layoutInfo}.first{
-            it.totalItemsCount==entries.size && it.visibleItemsInfo.isNotEmpty()
+    // Re-enter near the remembered selection; changing a filter intentionally starts at the top.
+    val gridState=key(state.appTab){
+        rememberLazyGridState(initialFirstVisibleItemIndex=(state.appIndex/AndroidAppLibrary.COLUMNS)*AndroidAppLibrary.COLUMNS)
+    }
+    val selected=rememberUpdatedState(state.appIndex)
+    val favourites=state.appPreferences.favourites
+    val latestOpen=rememberUpdatedState(onOpen)
+    val latestManage=rememberUpdatedState(onManage)
+    val latestFocus=rememberUpdatedState(onFocus)
+    val target=rememberUpdatedState(GridFocus(state.appIndex,entries.size,entries.getOrNull(state.appIndex)?.id))
+    val dragging by gridState.interactionSource.collectIsDraggedAsState()
+    var touchSession by remember(gridState){mutableStateOf(false)}
+    val touchActive=rememberUpdatedState(dragging||touchSession)
+
+    // Do not pull the catalogue back to the old controller selection while a finger is scrolling.
+    // When the touch/fling finishes, focus a visible tile without opening it.
+    LaunchedEffect(gridState,dragging,gridState.isScrollInProgress){
+        if(dragging)touchSession=true
+        else if(touchSession&&!gridState.isScrollInProgress){
+            withFrameNanos{}
+            if(!gridState.isScrollInProgress){
+                val layout=gridState.layoutInfo
+                val fullyVisible=layout.visibleItemsInfo.filter{
+                    it.offset.y>=layout.viewportStartOffset && it.offset.y+it.size.height<=layout.viewportEndOffset
+                }
+                val candidates=fullyVisible.ifEmpty{layout.visibleItemsInfo}
+                if(candidates.none{it.index==selected.value}){
+                    candidates.minByOrNull{abs(it.index-selected.value)}?.key?.let{key->
+                        (key as? String)?.let(latestFocus.value)
+                    }
+                }
+                touchSession=false
+            }
         }
-        val anchor=layout.visibleItemsInfo.first()
-        val delta=AndroidAppLibrary.revealDelta(state.appIndex,anchor.index,anchor.offset.y,
-            anchor.size.height,layout.mainAxisItemSpacing,layout.viewportStartOffset,layout.viewportEndOffset)
-        if(delta!=0){
-            // Repeated D-pad/analogue events cancel and retarget from the current offset.
-            // Only distant jumps (wrapping or a refresh) use the lazy grid's long-distance animation.
-            val viewport=layout.viewportEndOffset-layout.viewportStartOffset
-            if(abs(delta)>viewport*3)gridState.animateScrollToItem(state.appIndex)
-            else gridState.animateScrollBy(delta.toFloat(),tween(durationMillis=145,easing=FastOutSlowInEasing))
+    }
+
+    // One frame-driven scroll owner. New controller targets are read in place, not by
+    // cancelling/restarting a tween every key repeat. A user drag can preempt the owner.
+    LaunchedEffect(gridState,unit){
+        var follower:Job?=null
+        snapshotFlow{target.value to touchActive.value}.collect{(request,touch)->
+            if(touch||request.index !in 0 until request.count)return@collect
+            if(follower?.isActive==true)return@collect
+            follower=launch {
+                snapshotFlow{gridState.layoutInfo}.first{
+                    it.totalItemsCount==target.value.count&&it.visibleItemsInfo.isNotEmpty()
+                }
+                if(touchActive.value)return@launch
+                gridState.scroll {
+                    var lastFrame=0L
+                    while(true){
+                        val now=withFrameNanos{it}
+                        val current=target.value
+                        if(touchActive.value||current.index !in 0 until current.count)break
+                        val layout=gridState.layoutInfo
+                        val anchor=layout.visibleItemsInfo.firstOrNull()
+                        if(anchor==null||layout.totalItemsCount!=current.count){
+                            lastFrame=now
+                            continue
+                        }
+                        val delta=AndroidAppLibrary.revealDelta(current.index,anchor.index,anchor.offset.y,
+                            anchor.size.height,layout.mainAxisItemSpacing,layout.viewportStartOffset,layout.viewportEndOffset)
+                        if(delta==0||delta>0&&!gridState.canScrollForward||delta<0&&!gridState.canScrollBackward)break
+                        val elapsed=if(lastFrame==0L)1f/60f else (now-lastFrame)/1_000_000_000f
+                        lastFrame=now
+                        val step=AndroidAppLibrary.scrollStep(delta,anchor.size.height+layout.mainAxisItemSpacing,elapsed)
+                        if(step!=0f)scrollBy(step)
+                    }
+                }
+            }
+        }
+    }
+
+    // Load a small window around the visible row in the background, so upcoming
+    // icons are already in memory. Cancel stale work when the user moves quickly.
+    LaunchedEffect(gridState,entries){
+        snapshotFlow{gridState.firstVisibleItemIndex/AndroidAppLibrary.COLUMNS}.collectLatest{row->
+            val start=((row-1)*AndroidAppLibrary.COLUMNS).coerceAtLeast(0).coerceAtMost(entries.size)
+            val end=((row+4)*AndroidAppLibrary.COLUMNS).coerceAtMost(entries.size)
+            withContext(appIconDispatcher){
+                for(app in entries.subList(start,end.coerceAtLeast(start))){
+                    ensureActive()
+                    if(AndroidAppCatalog.cachedIcon(app)==null)AndroidAppCatalog.icon(context,app)
+                }
+            }
         }
     }
     Column(modifier.padding(top=(7*unit).dp)){
@@ -181,18 +261,19 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
             modifier=Modifier.weight(1f).fillMaxWidth(),
             horizontalArrangement=Arrangement.spacedBy((5*unit).dp),verticalArrangement=Arrangement.spacedBy((5*unit).dp),
             contentPadding=PaddingValues(bottom=(3*unit).dp)){
-            itemsIndexed(entries,key={_,app->app.id}){index,app->
-                val selected=index==state.appIndex
-                Box(Modifier.fillMaxWidth().height((80*unit).dp).pixelPanel(palette,selected)
-                    .combinedClickable(onClick={onOpen(app.id)},onLongClick={onManage(app.id)})
+            itemsIndexed(entries,key={_,app->app.id},contentType={_,_->"app"}){index,app->
+                // Per-tile derived state: only the old and new selected cards redraw on controller navigation.
+                val focused by remember(index,selected){derivedStateOf{selected.value==index}}
+                Box(Modifier.fillMaxWidth().height((80*unit).dp).pixelPanel(palette,focused)
+                    .combinedClickable(onClick={latestOpen.value(app.id)},onLongClick={latestManage.value(app.id)})
                     .padding((4*unit).dp)){
                     Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                         AppIcon(app,Modifier.size((42*unit).dp))
                         Spacer(Modifier.height((3*unit).dp))
-                        Text(app.label,color=if(selected)palette.accent else palette.text,fontSize=(10*unit).sp,
+                        Text(app.label,color=if(focused)palette.accent else palette.text,fontSize=(10*unit).sp,
                             lineHeight=(12*unit).sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
                     }
-                    if(app.id in state.appPreferences.favourites)
+                    if(app.id in favourites)
                         Text("★",color=palette.accent,fontSize=(13*unit).sp,modifier=Modifier.align(Alignment.TopEnd))
                 }
             }
