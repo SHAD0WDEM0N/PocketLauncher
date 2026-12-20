@@ -31,6 +31,9 @@ import android.widget.Toast
 import com.example.pocketlauncher.input.PocketInputMapper
 import com.example.pocketlauncher.input.PocketButton
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.example.pocketlauncher.theme.AppearancePreferences
 import com.example.pocketlauncher.theme.paletteFor
 import java.io.ByteArrayOutputStream
@@ -150,12 +153,23 @@ class CoreDiagnosticActivity:Activity(){
     private val controllerPreset by lazy{java.util.concurrent.atomic.AtomicInteger(prefs.getInt("controller_preset",0).coerceIn(0,3))}
     private val audioPrefs by lazy{getSharedPreferences("gameplay_display",MODE_PRIVATE)}
     private fun immersive(){
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility=5894
+        // The gameplay surface follows the real landscape window, including on 3:2 and 4:3 handhelds.
+        WindowCompat.setDecorFitsSystemWindows(window,false)
+        WindowCompat.getInsetsController(window,window.decorView).apply{
+            systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
     }
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if(android.os.Build.VERSION.SDK_INT>=28){
+            window.attributes=window.attributes.apply{
+                layoutInDisplayCutoutMode=if(android.os.Build.VERSION.SDK_INT>=30)
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         volumeControlStream=AudioManager.STREAM_MUSIC
         immersive()
         video=GameVideoView(this).apply{
@@ -283,7 +297,7 @@ class CoreDiagnosticActivity:Activity(){
             "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {explicitExit.set(true);if(platform=="PSP"){stateBusy=true;menuNote.text="Saving automatic resume…"};stopped.set(true);if(!running)finish()})
             "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
             "display"->if(platform=="PSP")listOf(
-                "Aspect: "+displayNames[video.scaleMode] to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()},
+                "Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "") to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()},
                 ("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()},
                 "Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)" to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
@@ -291,7 +305,7 @@ class CoreDiagnosticActivity:Activity(){
                 ("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")},
                 "Back" to {go("main")})
             else listOf(
-                "Aspect: "+displayNames[video.scaleMode] to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
+                "Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "") to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
                 "Shader: "+effects[video.effect] to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()},
                 "Shader intensity: "+video.intensity+"%" to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()},
                 "Renderer: "+video.backendLabel to {val next=!video.gpuRequested;prefs.edit().putBoolean("gpu_renderer",next).apply();video.selectGpu(next);rebuildMenu()},
@@ -668,7 +682,7 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 meter.sample(now,frames,presentedCount())?.let{sample->
                     val stats=PocketEngine.nativeStats()
-                    val report="$core | %.1f FPS".format(sample.coreFps)+" | "+(if(psp)"Native GLES / PPSSPP" else video.backendLabel)+" | %.1f rendered/s".format(sample.presentedFps)+" | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
+                    val report="$core | %.1f FPS".format(sample.coreFps)+" | "+(if(psp)"Native GLES / PPSSPP" else video.backendLabel)+" | %.1f rendered/s".format(sample.presentedFps)+" | View ${video.viewportLabel()} | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
                     Log.i("PocketLibretro",report)
                     val reportEpoch=measuredEpoch
                     runOnUiThread{

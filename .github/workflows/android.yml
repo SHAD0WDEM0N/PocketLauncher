@@ -39,9 +39,11 @@ jobs:
       - name: Native host resume and border regression
         run: bash scripts/test_native_resume.sh
       - run: chmod +x gradlew
-      - name: Test and build
+      - name: Test and build development APK
+        if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
         run: ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
-      - name: Verify ARM64 APK
+      - name: Verify development ARM64 APK
+        if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
         run: |
           python3 - <<'PY'
           import zipfile
@@ -68,7 +70,7 @@ jobs:
           PY
       - name: Assemble release candidate (master)
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
       - name: Sign and verify ARM64 candidate (master)
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         env:
@@ -90,7 +92,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
         with:
-          name: PocketLauncher-Phase2.14.4-DEV-ARM64
+          name: PocketLauncher-Phase2.14.5-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -101,5 +103,6 @@ jobs:
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh
             scripts/build_ppsspp_android.sh
+            scripts/patch_ppsspp_state.py
           if-no-files-found: error
           retention-days: 30

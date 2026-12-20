@@ -51,6 +51,12 @@ internal class GameVideoView(context:Context):FrameLayout(context){
         setBackgroundColor(Color.BLACK)
         addView(canvasView,LayoutParams(-1,-1))
     }
+    @Volatile private var viewportSize=0 to 0
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int){
+        super.onSizeChanged(w,h,oldw,oldh)
+        viewportSize=w to h
+    }
+    fun viewportLabel():String{val (w,h)=viewportSize;return "${w}×${h}"}
     fun framesPresented()=presented.get()
     fun offer(frame:IntArray){
         if(!VideoGeometry.validFrame(frame))return

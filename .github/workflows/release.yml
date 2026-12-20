@@ -41,6 +41,8 @@ jobs:
           bash scripts/build_console_cores_android.sh
       - name: Build pinned PPSSPP Android core and assets
         run: bash scripts/build_ppsspp_android.sh
+      - name: Native host resume and border regression
+        run: bash scripts/test_native_resume.sh
       - name: Compile and test
         run: |
           chmod +x gradlew
@@ -68,6 +70,7 @@ jobs:
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh
             scripts/build_ppsspp_android.sh
+            scripts/patch_ppsspp_state.py
           if-no-files-found: error
           retention-days: 30
       - name: Publish stable GitHub release
@@ -77,5 +80,5 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$(cat dist/version.txt)"
-          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 build/core-sources/*.tar.gz scripts/build_console_cores_android.sh --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
+          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 build/core-sources/*.tar.gz scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/patch_ppsspp_state.py --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
           gh release edit "$TAG" --draft=false --latest

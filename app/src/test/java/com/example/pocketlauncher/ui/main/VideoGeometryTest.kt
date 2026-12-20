@@ -10,6 +10,14 @@ class VideoGeometryTest{
         assertEquals(VideoSize(1920f,1280f),VideoGeometry.size(1920,1080,240,160,2))
         assertEquals(VideoSize(1440f,960f),VideoGeometry.size(1920,1080,240,160,3))
     }
+    @Test fun stretchAlwaysUsesActualDrawable(){
+        val displays=listOf(1440 to 960,1620 to 1080,1280 to 960,1920 to 1080,2400 to 1080)
+        val frames=listOf(320 to 240,512 to 224,480 to 272,240 to 160,160 to 144)
+        for((w,h) in displays)for((fw,fh) in frames)for(aspect in listOf(0f,4f/3f,16f/9f,Float.NaN)){
+            assertEquals(VideoSize(w.toFloat(),h.toFloat()),VideoGeometry.size(w,h,fw,fh,0,aspect))
+        }
+        assertEquals(VideoSize(1280f,960f),VideoGeometry.size(1440,960,320,240,1,4f/3f))
+    }
     @Test fun gbScaling(){
         assertEquals(VideoSize(1200f,1080f),VideoGeometry.size(1920,1080,160,144,1))
         assertEquals(VideoSize(1120f,1008f),VideoGeometry.size(1920,1080,160,144,3))
