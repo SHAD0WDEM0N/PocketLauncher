@@ -1,29 +1,33 @@
 # PocketLauncher
 
-**A controller-first gaming experience for Android handhelds.**
+**One install. One home screen. One unified console experience.**
 
-PocketLauncher is an independent project by Upkite Studios that aims to turn an Android gaming handheld into a dedicated, console-like experience. Browse your game collection, launch retro games, manage saves and open your installed Android games — all from one unified interface, designed around physical controls.
+PocketLauncher is an all-in-one, controller-first Android home app with built-in retro emulators. It brings your native Android games, everyday Android apps and retro game collection together in one place, turning your handheld into a dedicated gaming console.
+
+Set PocketLauncher as your default Android Home app and make it the starting point for everything you do on your handheld. Launch your installed Android games and apps normally, or play supported retro ROMs directly inside PocketLauncher — **no separately installed emulator apps required for supported systems.**
+
+Unlike a conventional emulator frontend that simply hands a ROM to another app, PocketLauncher includes its own integrated emulation experience, complete with local save states, in-game saves, graphics settings, shaders, controller shortcuts and a quick menu.
 
 **Current development version: v0.25.0 · Phase 2.15.1 · First public beta in preparation**
 
-[Supported systems](#supported-systems) · [Tested devices](#device-compatibility) · [Roadmap](#roadmap) · [Report an issue](https://github.com/SHAD0WDEM0N/PocketLauncher/issues)
+[What it can do](#features) · [Supported systems](#supported-systems) · [Tested devices](#device-compatibility) · [Roadmap](#roadmap) · [Report an issue](https://github.com/SHAD0WDEM0N/PocketLauncher/issues)
 
 ## Why we're making PocketLauncher
 
-Android handhelds are incredibly capable, but getting them set up for retro gaming often means managing several emulators, switching between apps, configuring controls and display settings repeatedly, and maintaining separate game libraries.
+We want Android handhelds to feel like dedicated consoles from the moment you press Home. Today, setting one up for gaming can involve a home launcher, several separate emulators, different menus and controller settings, multiple save locations and a lot of configuration. PocketLauncher aims to combine those pieces into a single, consistent experience.
 
-We want to make that experience simpler.
+| From your PocketLauncher home | What you can do |
+| --- | --- |
+| **Retro** | Browse your ROM collection and play supported consoles with emulators built into PocketLauncher. |
+| **Games & Apps** | Launch installed Android games and everyday apps, including launchable apps that aren't games, with their original icons. |
+| **Recently played** | Return to the retro games you've been playing and resume a compatible saved state. |
+| **Settings** | Access Android device settings and configure PocketLauncher's own appearance, controls and emulation preferences. |
 
-Our end goal is a polished, self-contained gaming launcher that feels like the natural home screen of a handheld console, rather than a collection of separate Android applications. PocketLauncher brings game discovery, artwork, emulation, controller navigation and save management together, so you can spend more time playing and less time configuring.
+You can browse and organise installed launchable apps, favourite them, hide them from the catalogue without uninstalling them, and switch between games and other apps without rebuilding your home screen. Native Android apps still run as normal Android applications; retro games on the supported systems run inside PocketLauncher itself.
 
-The project is built around four priorities:
+Our end goal is a polished **one-and-done home app for Android handheld gaming**: install PocketLauncher, choose your game folders, optionally make it your default Home app, and enjoy both your Android and retro libraries from one controller-friendly interface. Spend more time playing and less time setting up.
 
-- **One place to play:** launch supported retro systems directly inside PocketLauncher, without switching between separate emulator apps.
-- **Designed for handhelds:** intuitive physical-controller navigation, readable menus, responsive layouts and minimal distractions.
-- **Make your collection your own:** attractive virtual game cases, cover artwork, favourites, recently played games and per-system preferences.
-- **Keep things simple:** consistent controls, reliable saves and easy updates, while respecting the capabilities of different devices.
-
-PocketLauncher is an Android launcher and gaming frontend, not a replacement Android operating system or custom firmware.
+PocketLauncher is an independent unified console frontend and Android home replacement app by Upkite Studios, not a replacement Android operating system or custom firmware.
 
 ## Current project status
 
@@ -72,18 +76,62 @@ Future systems are subject to performance, controller support and compatibility 
 
 ## Features
 
-- **Unified home dashboard:** Retro, Games & Apps, recently played and device settings.
-- **Controller-first navigation:** use the D-pad, analogue sticks and buttons to browse games, menus and settings.
-- **Integrated emulation:** start supported retro games directly from the library.
-- **Game collection:** scan selected storage folders, display detected systems, search, favourite games and track play history.
-- **Physical-style game cases and cover artwork:** automated artwork scraping, cached covers, manual matching and a collection-style presentation.
-- **Quick menu:** configure a global shortcut or override it for individual systems; manage game options without leaving gameplay.
-- **Save management:** in-game saves, manual save states and automatic resume where supported. Availability varies by system.
-- **Display and performance options:** original aspect ratio, fullscreen stretch, integer scaling, compatible shaders, GPU-accelerated display and hardware emulation where supported, FPS and speed counters.
-- **System-specific settings:** keep different display, control and performance preferences for different platforms.
-- **Android game and app launcher:** browse installed apps and optionally set PocketLauncher as the Android home app.
-- **Personalisation:** Jet Black and Pearl White appearance options, accent colours and navigation animation preferences.
-- **Signed updates:** install compatible newer signed APKs over the previous signed version without resetting your setup.
+### A complete Android home experience
+
+- **Default Home app:** optionally make PocketLauncher your system Home launcher. Press your device's Android Home control to return to it.
+- **Native Android games and apps:** discover installed launchable games and apps in your Android profile and launch them directly from Games & Apps. No separate app drawer or emulator launcher needed for everyday browsing.
+- **Organise your Android library:** filter between games, apps, favourites and hidden entries; manually correct categories; use native app icons and smoothly scroll through your collection.
+- **Controller-first interface:** navigate the dashboard, collections, app catalogue, quick menu and settings using the physical D-pad, analogue sticks and face buttons. Touch is supported where available.
+- **Customisable presentation:** Jet Black and Pearl White themes, accent colours, console artwork and configurable navigation animations.
+- **Access device settings:** launch native Android Settings from the dashboard and open PocketLauncher's own settings separately.
+
+### Built-in retro emulation
+
+- **Ten integrated systems:** play Game Boy, Game Boy Color, Game Boy Advance, NES, SNES, Mega Drive/Genesis, Master System, Game Gear, PlayStation and PSP within PocketLauncher itself.
+- **No third-party emulator apps to install:** select a supported ROM or game image and launch it directly in the unified gaming experience. Supply your own game files and compatible BIOS where required.
+- **Internal or SD-card storage:** scan chosen game folders and launch compatible seekable disc images directly from storage, with a compatibility-copy fallback when needed.
+- **Integrated gameplay controls:** use your handheld's physical controls for games and open a consistent in-game quick menu.
+- **PS1 disc management:** virtual memory cards and in-game disc switching for supported multi-disc games.
+
+### Local saves, save states and quick menu
+
+- **Local in-game saves:** keep battery-backed saves, virtual memory cards and PSP Memory Stick saves on your device.
+- **Multiple local save-state slots:** save, load or delete compatible snapshots from the in-game quick menu. No third-party emulator or cloud account is needed for local save states.
+- **Resume gameplay:** recently played games can resume from compatible saved states; automatic resume is available for supported games and normal exit paths.
+- **Global and per-system shortcuts:** the default quick-menu shortcut is D-pad Left + B (hold); customise the global combination and hold duration or override them for individual systems.
+- **Quick save, quick load and fast-forward:** configurable gameplay actions where supported by the system. Fast-forward support and behaviour can vary.
+- **Save backups:** backup and restore supported save data. Save-state compatibility and portability vary by system and build; some states are local-only.
+
+### Graphics, shaders and performance options
+
+Fine-tune the way each supported console looks on your handheld, without opening a different emulator settings screen.
+
+| Option | What it does |
+| --- | --- |
+| Original aspect ratio | Keep the game's intended proportions. |
+| Fullscreen stretch | Fill the available screen at the device's native display ratio. |
+| Integer scaling | Use whole-pixel scaling for a crisp retro image where suitable. |
+| Crop and smoothing | Choose a different fit or adjust filtering where available. |
+| LCD Grid | Simulate a classic handheld LCD pixel grid. |
+| Scanlines | Add a retro scanline effect. |
+| DMG Green | Apply a Game Boy-inspired green display palette. |
+| GBA LCD Colour | Approximate the colour of a classic Game Boy Advance LCD. |
+| RGB Subpixels | Add a simulated subpixel structure. |
+| CRT Curvature | Simulate aspects of a curved CRT display. |
+| Shader intensity | Adjust compatible effects to suit your preference. |
+| PSP internal resolution | Select higher internal rendering resolutions where supported. |
+| FPS and speed overlay | Monitor game performance and rendering. |
+
+Graphics profiles can be configured independently by system. PocketLauncher supports GPU-accelerated display of software-emulated games and hardware GPU rendering for compatible cores such as PSP, with fallback options where supported. Not every shader, rendering mode or setting applies to every system; availability and performance depend on the game and device.
+
+### Your game collection, all in one place
+
+- **Automatic library scanning:** detect supported systems from your game folders and show the platforms you actually use.
+- **Virtual game cases:** browse a collection of platform-specific physical-style boxes and jewel cases, with front artwork and animated inspection.
+- **Artwork scraping:** find and cache cover artwork using your selected artwork providers, with manual game matching and background scraping.
+- **Favourites, search and recently played:** find the games you want to play, track play history and quickly return to your favourites.
+- **System-specific preferences:** keep display, control, shader and other compatible settings separate for each platform.
+- **Signed APK updates:** update compatible newer builds in place, retaining your library, artwork, settings and saves. The in-app GitHub updater is being validated for our upcoming public release.
 
 ## Device compatibility
 
@@ -115,10 +163,11 @@ The built-in updater is intended to check official GitHub releases and offer use
 ## Getting started
 
 1. Install an official PocketLauncher APK when a public test release is available.
-2. Open Retro and select your game storage folders using the library settings.
-3. Scan your collection and optionally enable your preferred artwork services.
-4. Select a game and press A to launch. Import your own compatible BIOS files where required.
-5. Open the in-game quick menu with the default D-pad Left + B shortcut, or customise it in settings.
+2. Optional: open PocketLauncher Settings using START and select **Default home app** to make PocketLauncher your everyday Android Home.
+3. Open **Games & Apps** to launch your installed Android games and apps.
+4. Open **Retro**, select your game storage folders and scan your collection. Optionally enable your preferred artwork services.
+5. Select a retro game and press A to launch it directly inside PocketLauncher. Import your own compatible BIOS files where required.
+6. Open the in-game quick menu with the default D-pad Left + B (hold) shortcut to manage saves, graphics and other supported options.
 
 PocketLauncher does not include game ROMs, disc images or proprietary BIOS files. Users must supply their own lawfully obtained game files.
 
@@ -172,9 +221,9 @@ PocketLauncher respects the work of emulator developers and the wider retro gami
 The earlier project documentation identifies GPL-3.0 as the intended license for the launcher itself; the complete repository license and component notices remain part of the pre-release review.
 
 - [Security and distribution review](docs/SECURITY-REVIEW.md)
-- [PSP integration notes](docs/PHASE-2.14.2.md)
-- [PSP save-state notes](docs/PHASE-2.14.4.md)
-- [Previous development history](https://github.com/SHAD0WDEM0N/PocketLauncher/blob/3dcb1cb38fd9039bcf07fc610a5f2759e9a6a97a/README.md)
+- [Android Home integration notes](docs/PHASE-2.11.md)
+- [Graphics and shader development notes](docs/PHASE-2.3.md)
+- [Previous development history, including PSP integration and save states](https://github.com/SHAD0WDEM0N/PocketLauncher/blob/3dcb1cb38fd9039bcf07fc610a5f2759e9a6a97a/README.md)
 
 PocketLauncher is an independent project and is not affiliated with the manufacturers, console platforms or game publishers referenced here.
 
