@@ -1,141 +1,132 @@
 #!/usr/bin/env python3
-"""Original 32×32 PocketLauncher pixel icons with a restrained palette."""
+"""Selected PocketLauncher concepts R2, A2, S1; original 32x32 pixel icons."""
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parents[1] / "app/src/main/res/drawable-nodpi"
-SIZE = 32
-INK = "#182332"
-DEEP = "#344150"
-STEEL = "#53667D"
-MID = "#8295AB"
-LIGHT = "#BBC8D1"
-SILVER = "#DFE6E8"
-TEAL = "#53B9BB"
+N = 32
 
+INK = "#172331"
 
-def sprite():
-    im = Image.new("RGBA", (SIZE, SIZE))
-    return im, ImageDraw.Draw(im)
+DARK = "#354556"
 
+STEEL = "#586E84"
 
-def rect(d, box, color):
-    d.rectangle(box, fill=color)
+MID = "#8CA0B2"
 
+LIGHT = "#B9C9D4"
 
-def retro():
-    im, d = sprite()
-    # Original twin-stick controller: bold shape, flat blue-grey plastic.
-    d.polygon([(6,5),(11,5),(13,7),(18,7),(20,5),(25,5),
-               (28,8),(29,13),(30,22),(29,26),(26,28),(22,27),
-               (19,22),(12,22),(9,27),(5,28),(2,26),(1,22),
-               (2,13),(3,8)], fill=INK)
-    d.polygon([(6,7),(10,7),(12,9),(19,9),(21,7),(25,7),
-               (27,9),(28,14),(28,22),(27,25),(25,26),(23,25),
-               (20,20),(11,20),(8,25),(6,26),(4,25),(3,22),
-               (4,14),(5,9)], fill=STEEL)
-    # A restrained top bevel and darker grip ends.
-    d.line([(4,14),(5,10),(7,8),(10,8),(12,10),(19,10),
-            (21,8),(24,8),(26,10)], fill=MID, width=1)
-    d.polygon([(4,19),(7,21),(9,21),(8,25),(6,26),(4,25)], fill=DEEP)
-    d.polygon([(24,21),(27,19),(27,25),(25,26),(23,25),(22,23)], fill=DEEP)
-    # Cross D-pad with 2-pixel-thick arms.
-    rect(d,(7,11,10,17),INK)
-    rect(d,(5,13,12,15),INK)
-    rect(d,(8,12,9,16),MID)
-    rect(d,(6,14,11,14),MID)
-    # Four coloured buttons, no text and no tiny cosmetic details.
-    for x,y,colour in ((22,10,"#D9AA47"),(25,13,"#C85D58"),
-                       (22,16,"#6AA773"),(19,13,"#5C9FC6")):
-        rect(d,(x,y,x+2,y+2),INK)
-        rect(d,(x,y,x+1,y+1),colour)
-    for x in (10,17):
-        d.ellipse((x,17,x+6,23), fill=INK)
-        d.ellipse((x+1,18,x+5,22), fill=MID)
-        d.ellipse((x+2,19,x+4,21), fill=DEEP)
-    rect(d,(14,12,16,13),INK)
-    rect(d,(15,15,16,15),INK)
-    rect(d,(14,10,16,10),TEAL)
-    return im
+PALE = "#DCE5E8"
 
+TEAL = "#59B9B5"
 
-def apps():
-    im, d = sprite()
-    # CD in the background, cartridge in front; a single four-square app badge.
-    d.ellipse((14,1,30,17),fill=INK)
-    d.ellipse((15,2,29,16),fill=LIGHT)
-    d.polygon([(21,2),(23,2),(24,8),(22,8),(19,3)],fill=SILVER)
-    d.polygon([(29,8),(29,10),(24,12),(23,10),(27,8)],fill="#96C5C6")
-    d.polygon([(18,4),(20,7),(19,8),(15,5)],fill="#B6ABD0")
-    d.ellipse((19,6,25,12),fill=STEEL)
-    d.ellipse((21,8,23,10),fill=INK)
-    # Blank, generic game cartridge: original label, no game artwork or logos.
-    d.polygon([(2,8),(19,8),(21,10),(21,27),(19,29),(2,29),
-               (1,27),(1,10)],fill=INK)
-    rect(d,(3,10,19,27),STEEL)
-    rect(d,(3,10,19,11),MID)
-    rect(d,(4,12,7,25),DEEP)
-    for y in (13,16,19,22):
-        rect(d,(4,y,7,y),MID)
-    rect(d,(9,13,17,23),INK)
-    rect(d,(10,14,16,22), "#316C83")
-    # A minimal abstract label: blue field, light stripe, teal blocks.
-    rect(d,(10,14,16,15),LIGHT)
-    rect(d,(11,18,13,20),TEAL)
-    rect(d,(14,19,16,21),MID)
-    rect(d,(9,25,11,25),DEEP)
-    # Instead of four busy individual icons, one uncluttered app-grid badge.
-    d.rounded_rectangle((20,19,30,30),radius=2,fill=INK)
-    rect(d,(21,20,29,29), "#2B777D")
-    rect(d,(21,20,29,20),TEAL)
-    for x in (22,26):
-        for y in (22,26):
-            rect(d,(x,y,x+2,y+2),SILVER)
-    return im
+TEAL_D = "#2B777D"
 
+RED = "#CE6860"
 
-# The same polygon offset is used for the outer edge and bevel; visible steps
-# are native pixels, not antialiased vector strokes.
-GEAR = [(13,1),(18,1),(19,5),(21,6),(25,4),(28,7),
-        (26,11),(27,13),(31,14),(31,18),(27,19),(26,21),
-        (28,25),(25,28),(21,26),(19,27),(18,31),(13,31),
-        (12,27),(10,26),(6,28),(3,25),(5,21),(4,19),
-        (0,18),(0,14),(4,13),(5,11),(3,7),(6,4),
-        (10,6),(12,5)]
+AMBER = "#E1AB52"
 
+BLUE = "#599DCD"
 
-def settings():
-    im,d=sprite()
-    d.polygon(GEAR,fill=INK)
-    # Use an inset of one native pixel for the cool metal face.
-    inner=[(round(15.5+(x-15.5)*.9),round(15.5+(y-15.5)*.9)) for x,y in GEAR]
-    d.polygon(inner,fill=MID)
-    d.line([(4,8),(6,6),(10,8),(13,6),(14,3),(17,3)], fill=LIGHT, width=1)
-    d.line([(27,22),(26,25),(25,26),(21,24),(18,26),(17,29),(14,29)],fill=STEEL,width=1)
-    d.ellipse((6,6,25,25),fill=INK)
-    d.ellipse((8,8,23,23),fill=DEEP)
-    # Two crossed tools, intentionally chunky at 32px. Wrench upper right.
-    d.line([(11,21),(21,11)], fill=INK, width=5)
-    d.line([(11,21),(21,11)], fill=LIGHT, width=3)
-    d.polygon([(19,8),(20,11),(22,12),(24,10),(24,13),(22,15),
-               (19,14),(17,12),(17,10)],fill=LIGHT)
-    d.line([(19,9),(19,11),(21,12),(23,10)], fill=DEEP,width=1)
-    d.line([(10,10),(20,20)],fill=INK,width=4)
-    d.line([(10,10),(17,17)],fill=SILVER,width=2)
-    d.line([(17,17),(21,21)],fill=TEAL,width=4)
-    d.line([(18,18),(21,21)],fill="#2C8990",width=1)
-    return im
+GREEN = "#7AAA79"
 
+def new():
+    i = Image.new("RGBA", (N,N), (0,0,0,0))
+    return i, ImageDraw.Draw(i)
+
+def box(d,xy,c): d.rectangle(xy, fill=c)
+
+def poly(d,p,c): d.polygon(p, fill=c)
+
+def line(d,p,c,width=1): d.line(p,fill=c,width=width)
+
+def oval(d,b,c): d.ellipse(b,fill=c)
+
+def cross(d,x,y,c=INK,hi=None):
+    box(d,(x+2,y,x+4,y+6),c)
+    box(d,(x,y+2,x+6,y+4),c)
+    if hi: box(d,(x+3,y+1,x+3,y+2),hi); box(d,(x+1,y+3,x+2,y+3),hi)
+
+def button(d,x,y,c):
+    poly(d,[(x+1,y),(x+3,y),(x+4,y+1),(x+4,y+3),(x+3,y+4),(x+1,y+4),(x,y+3),(x,y+1)],INK)
+    box(d,(x+1,y+1,x+3,y+3),c)
+    box(d,(x+1,y+1,x+2,y+1),PALE)
+
+def retro_2():
+    """Cream 8/16-bit-style pad with dark controls and two coral buttons."""
+    i,d=new()
+    poly(d,[(7,6),(24,6),(28,9),(30,13),(30,19),(27,24),(23,26),
+            (18,25),(13,25),(8,26),(4,24),(1,19),(1,13),(3,9)],INK)
+    poly(d,[(7,8),(24,8),(27,10),(28,14),(28,19),(26,22),(23,24),
+            (18,23),(13,23),(8,24),(5,22),(3,19),(3,14),(5,10)],MID)
+    poly(d,[(7,9),(24,9),(26,11),(27,14),(27,18),(24,21),(19,21),
+            (13,21),(7,21),(4,18),(4,14),(6,11)],LIGHT)
+    line(d,[(5,14),(7,10),(24,10),(26,13)],PALE)
+    cross(d,5,13,INK,STEEL)
+    oval(d,(18,12,27,21),STEEL)
+    button(d,19,16,RED); button(d,23,12,"#AA6D90")
+    box(d,(13,17,14,18),DARK);box(d,(16,17,17,18),DARK)
+    box(d,(13,11,17,12),TEAL_D)
+    return i
+
+def tile(d,x,y,c,depth):
+    poly(d,[(x+1,y),(x+12,y),(x+13,y+1),(x+13,y+12),(x+12,y+13),
+            (x+1,y+13),(x,y+12),(x,y+1)],INK)
+    box(d,(x+1,y+1,x+12,y+12),depth)
+    box(d,(x+2,y+2,x+11,y+10),c)
+    box(d,(x+2,y+2,x+11,y+2),MID)
+
+def apps_2():
+    """Four restrained, chunky app tiles with one large glyph per tile."""
+    i,d=new()
+    tile(d,1,1,"#4276A3","#2B465F")
+    tile(d,17,1,TEAL_D,"#23545A")
+    tile(d,1,17,"#A77B42","#624A30")
+    tile(d,17,17,"#71679E","#4B436C")
+    cross(d,4,4,PALE)
+    poly(d,[(21,4),(28,7),(28,8),(21,12)],PALE)
+    box(d,(4,21,12,27),PALE);box(d,(4,19,8,21),PALE);box(d,(5,22,11,26),AMBER)
+    for x in (20,25):
+        for y in (20,25):box(d,(x,y,x+3,y+3),PALE)
+    return i
+
+def gear_shape(d):
+    # Squared, stepped teeth, even thickness; shared outline palette.
+    outline=[(12,1),(19,1),(19,5),(21,6),(25,3),(29,7),(26,11),(27,12),
+             (31,12),(31,19),(27,19),(26,21),(29,25),(25,29),(21,26),
+             (19,27),(19,31),(12,31),(12,27),(10,26),(6,29),(2,25),
+             (5,21),(4,19),(0,19),(0,12),(4,12),(5,10),(2,6),(6,2),
+             (10,5),(12,4)]
+    poly(d,outline,INK)
+    inner=[(round(15.5+(x-15.5)*.88),round(15.5+(y-15.5)*.88)) for x,y in outline]
+    poly(d,inner,MID)
+    line(d,[(4,7),(6,5),(10,8),(13,6),(14,3),(17,3)],LIGHT)
+    line(d,[(17,29),(18,25),(21,24),(25,27),(27,25)],STEEL)
+    oval(d,(7,7,24,24),INK)
+
+def settings_1():
+    """Reference-inspired gear with two crossed tools, simplified."""
+    i,d=new();gear_shape(d)
+    oval(d,(9,9,22,22),DARK)
+    line(d,[(10,21),(21,10)],INK,5)
+    line(d,[(10,21),(21,10)],LIGHT,3)
+    poly(d,[(18,8),(19,11),(21,12),(24,10),(24,13),(22,15),(19,14),(17,12),(17,10)],LIGHT)
+    line(d,[(19,9),(19,11),(21,12),(23,10)],DARK)
+    line(d,[(10,10),(20,20)],INK,4)
+    line(d,[(10,10),(17,17)],PALE,2)
+    line(d,[(17,17),(22,22)],TEAL,4)
+    line(d,[(18,18),(22,22)],TEAL_D)
+    return i
 
 def main():
-    OUT.mkdir(parents=True,exist_ok=True)
-    for name,artwork in (("retro",retro),("apps",apps),("settings",settings)):
-        im=artwork()
-        assert im.size==(SIZE,SIZE) and im.mode=="RGBA"
-        assert im.getchannel("A").getextrema()==(0,255)
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name, artwork in (("retro", retro_2), ("apps", apps_2), ("settings", settings_1)):
+        im = artwork()
+        assert im.size == (N, N) and im.mode == "RGBA"
+        assert im.getchannel("A").getextrema() == (0, 255)
         assert not any(im.getchannel("A").histogram()[1:255])
-        im.save(OUT/f"dashboard_{name}.png",optimize=True)
+        im.save(OUT / f"dashboard_{name}.png", optimize=True)
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     main()

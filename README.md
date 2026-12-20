@@ -174,3 +174,7 @@ Larger, high-contrast 48×48 original sprites tuned for small handheld screens. 
 ### Phase 2.10.3 — Simple pixel icons (v0.20.3)
 
 The three home icons now use original, low-resolution 32×32 pixel sprites: a dark twin-stick controller, a cartridge/disc with a small app-grid badge, and a steel gear with crossed tools. Integer nearest-neighbour scaling gives even, clearly visible pixels. The dashboard keeps its existing dimensions, icon slots, text, themes and navigation. See [Phase 2.10.3 test notes](docs/PHASE-2.10.3.md).
+
+### Phase 2.10.4 — Selected home icons (v0.20.4)
+
+Owner-selected original concept sprites: R2 (classic controller), A2 (four app tiles), and S1 (gear and tools). The exact 32×32 transparent PNGs are bundled, with unchanged integer nearest-neighbour display, dashboard structure, themes and navigation. See [Phase 2.10.4 test notes](docs/PHASE-2.10.4.md).
