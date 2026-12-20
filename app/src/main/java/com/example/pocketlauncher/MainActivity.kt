@@ -1,6 +1,9 @@
 package com.example.pocketlauncher
 
 import android.os.Bundle
+import android.os.Build
+import android.app.role.RoleManager
+import android.content.pm.PackageManager
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.InputDevice
@@ -99,6 +102,63 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this,"Android blocked access to this application.",Toast.LENGTH_SHORT).show()
             refreshAndroidApps()
         }
+    }
+    // Home is always user-controlled. Older Android and firmware without the role UI
+    // can use the standard Default apps / Home app settings instead.
+    @Suppress("DEPRECATION")
+    private fun isDefaultHome():Boolean {
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+            val roles=getSystemService(RoleManager::class.java)
+            if(roles!=null && roles.isRoleAvailable(RoleManager.ROLE_HOME))
+                return roles.isRoleHeld(RoleManager.ROLE_HOME)
+        }
+        val home=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return packageManager.resolveActivity(home,PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName==packageName
+    }
+    private var homeRolePending=false
+    private val homeRoleLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
+        homeRolePending=false
+        if(isDefaultHome()){
+            viewModel.goHome()
+            Toast.makeText(this,"PocketLauncher is your home app.",Toast.LENGTH_SHORT).show()
+        }
+    }
+    private fun openHomeSettings(){
+        if(nativeLaunching||gameRunning||pickingFolder||homeRolePending)return
+        nativeLaunching=true
+        try{
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+        }catch(_:RuntimeException){
+            nativeLaunching=false
+            launchNative(Intent(Settings.ACTION_SETTINGS))
+        }
+    }
+    private fun requestHomeRole(){
+        if(nativeLaunching||gameRunning||pickingFolder||homeRolePending)return
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.Q){
+            val roles=getSystemService(RoleManager::class.java)
+            if(roles!=null&&roles.isRoleAvailable(RoleManager.ROLE_HOME)&&!roles.isRoleHeld(RoleManager.ROLE_HOME)){
+                try{
+                    homeRolePending=true
+                    homeRoleLauncher.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                    return
+                }catch(_:RuntimeException){homeRolePending=false}
+            }
+        }
+        openHomeSettings()
+    }
+    private fun homeRoleMenu(){
+        if(isFinishing||isDestroyed||gameRunning||nativeLaunching||pickingFolder||homeRolePending)return
+        val active=isDefaultHome()
+        val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle("Default home app")
+            .setMessage(if(active)"PocketLauncher is currently your home app. Press the system Home button to return to the dashboard. You can switch launchers at any time."
+                else "Make PocketLauncher your Android home app. Android will ask you to confirm. You can switch back at any time.")
+            .setPositiveButton(if(active)"Change home app" else "Set as home"){_,_->if(active)openHomeSettings() else requestHomeRole()}
+            .setNeutralButton(if(active)"Android settings" else "Home settings"){_,_->if(active)launchNative(Intent(Settings.ACTION_SETTINGS)) else openHomeSettings()}
+            .setNegativeButton("Back",null).create()
+        showControllerDialog(dialog)
     }
     private fun androidAppOptions(app:AndroidApp){
         if(isFinishing||isDestroyed||gameRunning||nativeLaunching||pickingFolder)return
@@ -224,7 +284,10 @@ class MainActivity : ComponentActivity() {
             .setOnCancelListener{biosMenu()}.create()
         showControllerDialog(dialog)
     }
+    private var activeControllerDialog:android.app.AlertDialog?=null
     private fun showControllerDialog(dialog:android.app.AlertDialog){
+        activeControllerDialog=dialog
+        dialog.setOnDismissListener{if(activeControllerDialog===dialog)activeControllerDialog=null}
         // Keep hardware B as Back, and A as the focused row/button's confirmation.
         var aPressed=false
         var bPressed=false
@@ -396,8 +459,23 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         clearDirection()
         viewModel.clearHeld()
-        if(!gameRunning&&!pickingFolder)resetOnResume=true
+        if(!gameRunning&&!pickingFolder&&!homeRolePending)resetOnResume=true
         super.onPause()
+    }
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if(intent.action==Intent.ACTION_MAIN){
+            // A singleTask Home entry brings the root back and closes activities above it.
+            // The core keeps its own session lock until battery-save and native cleanup finish.
+            activeControllerDialog?.dismiss()
+            clearDirection()
+            viewModel.clearHeld()
+            resetOnResume=false
+            nativeLaunching=false
+            gameRunning=false
+            viewModel.goHome()
+        }
     }
     override fun onResume(){
         super.onResume()
@@ -446,6 +524,7 @@ class MainActivity : ComponentActivity() {
                     when(action){
                         AndroidAction.Refresh->refreshAndroidApps()
                         AndroidAction.Settings->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))launchNative(Intent(Settings.ACTION_SETTINGS))
+                        AndroidAction.HomeRole->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))homeRoleMenu()
                         is AndroidAction.Launch->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))launchNative(appCatalog.launchIntent(action.app))
                         is AndroidAction.Manage->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))androidAppOptions(action.app)
                     }
@@ -455,6 +534,7 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this,object:OnBackPressedCallback(true){
             override fun handleOnBackPressed(){
                 if(viewModel.uiState.value.screen==Screen.DASHBOARD){
+                    if(isDefaultHome()){viewModel.goHome();return}
                     isEnabled=false
                     onBackPressedDispatcher.onBackPressed()
                     isEnabled=true
@@ -479,6 +559,9 @@ class MainActivity : ComponentActivity() {
                                 viewModel.scrapeProgress("Stopping online matching",0,1,"Keeping imported games…",online=true)
                                 scanJob?.cancel()
                             }
+                        }
+                        else if(action==LibraryAction.CORE_DIAGNOSTIC && (gameRunning || com.example.pocketlauncher.engine.CoreDiagnosticActivity.isSessionActive())){
+                            Toast.makeText(this@MainActivity,"Previous game is closing. Try again in a moment.",Toast.LENGTH_SHORT).show()
                         }
                         else if(action==LibraryAction.CORE_DIAGNOSTIC&&!transferBusy){
                             val state=viewModel.uiState.value

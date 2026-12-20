@@ -35,6 +35,35 @@ class AndroidAppLibraryTest {
         assertEquals(6,AndroidAppLibrary.move(0,7,-1,0))
         assertEquals(0,AndroidAppLibrary.move(6,7,1,0))
     }
+    @Test fun continuousScrollRevealsOnlyTheObscuredPartOfARow(){
+        fun delta(index:Int,anchorIndex:Int=0,anchorTop:Int=0)=
+            AndroidAppLibrary.revealDelta(index,anchorIndex,anchorTop,80,5,0,170)
+        assertEquals(0,delta(0))
+        assertEquals(0,delta(7))
+        assertEquals(80,delta(8)) // Third row: reveal 80 px, not a page jump.
+        assertEquals(40,delta(8,0,-40)) // Continue from an animation's partial offset.
+        assertEquals(-40,delta(0,0,-40)) // Reverse smoothly.
+        assertEquals(0,delta(5,0,-40))
+        assertEquals(-85,delta(0,4,0))
+        assertEquals(0,AndroidAppLibrary.revealDelta(3,0,0,0,5,0,170))
+    }
+    @Test fun homeRoleSettingAvailableDuringScanAndDoesNotChangeLibrary()=runTest{
+        val vm=MainViewModel()
+        vm.replaceAndroidApps(fixtures)
+        vm.libraryProgress("Matching metadata",true)
+        vm.onButton(PocketButton.START)
+        val row=com.example.pocketlauncher.ui.home.settingsItems.indexOf("Default home app")
+        assertTrue(row>=0)
+        repeat(row){vm.onButton(PocketButton.DOWN)}
+        vm.onButton(PocketButton.A)
+        assertEquals(AndroidAction.HomeRole,withTimeout(1000){vm.androidActions.first()})
+        assertEquals(Screen.SETTINGS,vm.uiState.value.screen)
+        assertTrue(vm.uiState.value.scanning)
+        vm.goHome()
+        assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
+        assertEquals(AndroidAppLibrary.ordered(fixtures),vm.uiState.value.androidApps)
+        assertTrue(vm.uiState.value.scanning)
+    }
     @Test fun dashboardOpensRetroAppsSettingsAndWorksDuringScrape()=runTest{
         val vm=MainViewModel()
         vm.libraryProgress("Loading ROMs",true)

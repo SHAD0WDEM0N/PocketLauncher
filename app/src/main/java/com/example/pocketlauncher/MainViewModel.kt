@@ -251,6 +251,9 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS && current.settingsIndex==5 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.UPDATE);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==6 && button==PocketButton.A){actionsChannel.trySend(LibraryAction.BIOS);return true}
         if(current.screen==Screen.SETTINGS && current.settingsIndex==7 && button==PocketButton.A){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANAGE_SYSTEMS);return true}
+        if(current.screen==Screen.SETTINGS && button==PocketButton.A && settingsItems.getOrNull(current.settingsIndex)=="Default home app"){
+            androidActionsChannel.trySend(AndroidAction.HomeRole);return true
+        }
         if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
         if(current.screen==Screen.GAME_LIBRARY && button==PocketButton.X){toggleFavourite(current.historyEntries.getOrNull(current.libraryIndex)?.key);return true}

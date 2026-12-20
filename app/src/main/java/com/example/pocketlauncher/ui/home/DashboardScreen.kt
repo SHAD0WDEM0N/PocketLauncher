@@ -1,6 +1,9 @@
 package com.example.pocketlauncher.ui.home
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,6 +38,8 @@ import com.example.pocketlauncher.apps.DashboardItem
 import com.example.pocketlauncher.theme.LocalPocketPalette
 import com.example.pocketlauncher.theme.PixelFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
 import kotlinx.coroutines.withContext
 
 /** Minimal smooth vector glyphs; use theme-aware outline colours, not pixel-art scaling. */
@@ -117,13 +122,22 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
                      onTab:(AppTab)->Unit,onOpen:(String)->Unit,onManage:(String)->Unit){
     val palette=LocalPocketPalette.current
     val entries=remember(state.androidApps,state.appPreferences,state.appTab){state.visibleAndroidApps}
-    val gridState=rememberLazyGridState()
-    LaunchedEffect(state.appTab,state.appIndex,entries.size){
-        if(state.appIndex in entries.indices){
-            val layout=gridState.layoutInfo
-            val visible=layout.visibleItemsInfo.firstOrNull{it.index==state.appIndex}
-            if(visible==null||visible.offset.y<layout.viewportStartOffset||visible.offset.y+visible.size.height>layout.viewportEndOffset)
-                gridState.scrollToItem(state.appIndex)
+    // A new filter starts at the top; within a filter, one continuous scroll surface.
+    val gridState=key(state.appTab){rememberLazyGridState()}
+    LaunchedEffect(state.appTab,state.appIndex,entries.size,entries.getOrNull(state.appIndex)?.id){
+        if(state.appIndex !in entries.indices)return@LaunchedEffect
+        val layout=snapshotFlow{gridState.layoutInfo}.first{
+            it.totalItemsCount==entries.size && it.visibleItemsInfo.isNotEmpty()
+        }
+        val anchor=layout.visibleItemsInfo.first()
+        val delta=AndroidAppLibrary.revealDelta(state.appIndex,anchor.index,anchor.offset.y,
+            anchor.size.height,layout.mainAxisItemSpacing,layout.viewportStartOffset,layout.viewportEndOffset)
+        if(delta!=0){
+            // Repeated D-pad/analogue events cancel and retarget from the current offset.
+            // Only distant jumps (wrapping or a refresh) use the lazy grid's long-distance animation.
+            val viewport=layout.viewportEndOffset-layout.viewportStartOffset
+            if(abs(delta)>viewport*3)gridState.animateScrollToItem(state.appIndex)
+            else gridState.animateScrollBy(delta.toFloat(),tween(durationMillis=145,easing=FastOutSlowInEasing))
         }
     }
     Column(modifier.padding(top=(7*unit).dp)){

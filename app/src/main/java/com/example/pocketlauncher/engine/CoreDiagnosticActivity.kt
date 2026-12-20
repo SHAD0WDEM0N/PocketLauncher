@@ -48,6 +48,7 @@ import android.util.Log
 class CoreDiagnosticActivity:Activity(){
     companion object {
         private val session=AtomicBoolean(false)
+        fun isSessionActive():Boolean=session.get()
         const val MAX_ROM=64*1024*1024
         private const val DiscLayoutLimit=16
     }

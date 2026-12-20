@@ -182,3 +182,7 @@ Owner-selected original concept sprites: R2 (classic controller), A2 (four app t
 ### Phase 2.10.5 — Minimal home outline icons (v0.20.5)
 
 The dashboard switches from pixel-art PNGs to modern, locally bundled vector outlines: a rounded gamepad, four simple circles, and a softly rounded cog. Cool blue-grey and mint outlines adapt to Jet Black and Pearl White. The existing layout, retro font, controls and all emulator functionality are retained. See [Phase 2.10.5 test notes](docs/PHASE-2.10.5.md).
+
+### Phase 2.11 — Android home integration and smooth app catalogue (v0.21.0)
+
+Opt-in default Android home app via system selection, original adaptive PocketLauncher application icon and continuously animated Games & Apps grid scrolling. Existing dashboard and system artwork remain unchanged. See [Phase 2.11 test notes](docs/PHASE-2.11.md).

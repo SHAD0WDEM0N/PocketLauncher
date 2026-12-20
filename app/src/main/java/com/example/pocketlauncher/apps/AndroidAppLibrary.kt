@@ -40,11 +40,27 @@ sealed interface AndroidAction {
     data class Launch(val app:AndroidApp):AndroidAction
     data class Manage(val app:AndroidApp):AndroidAction
     data object Settings:AndroidAction
+    data object HomeRole:AndroidAction
     data object Refresh:AndroidAction
 }
 
 object AndroidAppLibrary {
     const val COLUMNS=4
+
+    /** Distance in pixels needed to reveal the selected row, not jump to the next page. */
+    fun revealDelta(targetIndex:Int,anchorIndex:Int,anchorTop:Int,rowHeight:Int,rowSpacing:Int,
+                    viewportTop:Int,viewportBottom:Int):Int {
+        if(rowHeight<=0||viewportBottom<=viewportTop)return 0
+        val top=anchorTop+(targetIndex/COLUMNS-anchorIndex/COLUMNS)*(rowHeight+rowSpacing)
+        val bottom=top+rowHeight
+        // An unusually short viewport cannot show a full tile: align its leading edge.
+        return when{
+            rowHeight>viewportBottom-viewportTop->top-viewportTop
+            top<viewportTop->top-viewportTop
+            bottom>viewportBottom->bottom-viewportBottom
+            else->0
+        }
+    }
     fun ordered(apps:List<AndroidApp>)=apps.distinctBy{it.id}.sortedWith(
         compareBy<AndroidApp>{it.label.lowercase(Locale.ROOT)}.thenBy{it.id})
     fun filter(ordered:List<AndroidApp>,prefs:AppPreferences,tab:AppTab)=ordered.filter{app->
