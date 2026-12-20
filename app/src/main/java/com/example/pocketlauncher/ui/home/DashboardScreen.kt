@@ -70,8 +70,9 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
                 Column(Modifier.weight(1f).fillMaxHeight().pixelPanel(palette,selected).clickable{onChoice(item)}
                     .padding(horizontal=(5*unit).dp,vertical=(8*unit).dp),
                     verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                    DashboardGlyph(item,Modifier.size(minOf((73*unit).dp,h*.43f)))
-                    Spacer(Modifier.height((10*unit).dp))
+                    // Make the artwork the focal point, without changing card dimensions or controls.
+                    DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*.58f)))
+                    Spacer(Modifier.height((5*unit).dp))
                     Text(item.title,color=if(selected)palette.accent else palette.text,fontFamily=PixelFontFamily,
                         fontSize=(13*unit).sp,maxLines=2,textAlign=TextAlign.Center)
                     Spacer(Modifier.height((4*unit).dp))

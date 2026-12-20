@@ -166,3 +166,7 @@ Three destinations: Retro, Games & Apps, and native Android Settings. The apps l
 ### Phase 2.10.1 — Dashboard artwork (v0.20.1)
 
 The three home destinations have original, full-colour 48×48 pixel artwork with shaded plastic, a steel gear, contrasting outlines and coloured controls. Sprites are bundled locally and displayed with nearest-neighbour scaling; Jet Black and Pearl White share the same artwork. Home layout, app discovery, navigation and emulation remain unchanged. [Test notes](docs/PHASE-2.10.1.md).
+
+### Phase 2.10.2 — Dashboard artwork refinement (v0.20.2)
+
+Larger, high-contrast 48×48 original sprites tuned for small handheld screens. On a full-height dashboard, icons now occupy about 58% of card height instead of the previous 39%; artwork is centred and scaled with nearest-neighbour filtering. The same three destinations, card layout, themes and controls are retained. See [Phase 2.10.2 test notes](docs/PHASE-2.10.2.md).
