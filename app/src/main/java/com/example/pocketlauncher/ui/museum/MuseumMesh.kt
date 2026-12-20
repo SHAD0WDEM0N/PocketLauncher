@@ -34,7 +34,9 @@ object MuseumMeshes {
             .map { (a,b) -> Vec3(a,b,z) }
     }
     fun collectorCase(aspect:Float=CASE_WIDTH, depth:Float=CASE_DEPTH): MuseumModel {
-        val w=aspect.coerceIn(.70f,1.55f);val h=CASE_HEIGHT;val d=depth.coerceIn(.09f,.19f)
+        // PSP UMD cases are slimmer than the previous NES-based lower bound (.70).
+        // Preserve profile proportions while keeping a safe minimum for the bevel geometry.
+        val w=aspect.coerceIn(.55f,1.55f);val h=CASE_HEIGHT;val d=depth.coerceIn(.09f,.19f)
         val rings=listOf(
             ring(w-.026f,h-.026f,.023f,-d/2),
             ring(w,h,.030f,-d/2+.013f),
