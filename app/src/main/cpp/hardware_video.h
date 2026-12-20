@@ -15,6 +15,7 @@ public:
     bool start(const retro_game_geometry& geometry);
     bool present(unsigned width, unsigned height);
     void options(int scale, bool smooth){scaleMode=scale;linear=smooth;}
+    void fast(bool enabled){if(running)eglSwapInterval(display,enabled?0:1);}
     void endCore();
     void close();
     bool active() const { return running; }

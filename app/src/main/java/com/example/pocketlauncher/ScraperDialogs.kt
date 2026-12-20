@@ -147,7 +147,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                             if(game.tgdbId>0&&game.artPath.isNotBlank()){logs.add(game.title+": cached");return@map game}
                             if(blocked){logs.add(game.title+": skipped after API error");return@map game}
                             try{
-                                val query=ScraperMatching.clean(if(game.tgdbId>0)game.title else game.fileName.ifBlank{game.title})
+                                val query=ScraperMatching.clean(if(game.tgdbId>0)game.title else if(system.shortName=="PSP")game.headerTitle.ifBlank{game.fileName.ifBlank{game.title}} else game.fileName.ifBlank{game.title})
                                 val result=client.search(system.shortName,query)
                                 val exact=result.games.filter{ScraperMatching.normalized(it.title)==ScraperMatching.normalized(query)}
                                 val match=if(game.tgdbId>0)result.games.firstOrNull{it.id==game.tgdbId} else exact.singleOrNull()

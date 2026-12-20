@@ -81,10 +81,12 @@ object PocketEngine {
     private external fun nativeInit(): String
     private external fun nativeShutdown()
     private external fun nativeGetStatus(): String
+    external fun nativeSetDiscFiles(paths:Array<String>,descriptors:IntArray):Boolean
     external fun nativeOpen(directory:String,rom:ByteArray,coreId:String,path:String,saveDirectory:String):String
     external fun nativeOpenPsp(directory:String,path:String,saveDirectory:String,surface:android.view.Surface,resolution:Int):String
     external fun nativeHardwareFrames():Long
     external fun nativeHardwareOptions(scale:Int,smooth:Boolean)
+    external fun nativeHardwareFast(fast:Boolean)
     external fun nativeHardwareFailure():String
     external fun nativeGpuTestOpen(surface:android.view.Surface):String
     external fun nativeGpuTestDevice():String

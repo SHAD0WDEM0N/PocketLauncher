@@ -61,6 +61,32 @@ class PspImageTest {
             assertFalse(PspImage.isPsp("cso",image.size.toLong(),reader(image)))
         }
     }
+    @Test fun extractsMetadataFromIsoAndCompressedCso(){
+        val image=iso().copyOf(24*2048)
+        val root=18*2048
+        put(image,root+2,19);put(image,root+10,2048)
+        val dir=19*2048
+        image[dir]=44;put(image,dir+2,20);put(image,dir+10,128);image[dir+32]=9
+        "PARAM.SFO".toByteArray().copyInto(image,dir+33)
+        val sfo=ByteArray(128)
+        sfo[1]='P'.code.toByte();sfo[2]='S'.code.toByte();sfo[3]='F'.code.toByte()
+        put(sfo,8,52);put(sfo,12,72);put(sfo,16,2)
+        put(sfo,20,0,2);put(sfo,24,10);put(sfo,32,0)
+        put(sfo,36,6,2);put(sfo,40,10);put(sfo,48,16)
+        "TITLE".toByteArray().copyInto(sfo,52)
+        "DISC_ID".toByteArray().copyInto(sfo,58)
+        "Test Game".toByteArray().copyInto(sfo,72)
+        "ULUS10439".toByteArray().copyInto(sfo,88)
+        sfo.copyInto(image,20*2048)
+        for((extension,content) in listOf("iso" to image,"cso" to cso(image,true))){
+            val m=PspImage.metadata(extension,content.size.toLong(),reader(content))
+            assertEquals("Test Game",m.title)
+            assertEquals("ULUS10439",m.discId)
+            assertEquals("USA",m.region)
+        }
+        put(sfo,8,9999)
+        assertTrue(PspImage.parseSfo(sfo).isEmpty())
+    }
     @Test fun pspDoesNotAdvertiseUnsupportedResume(){
         assertNull(ResumeIndex.key(CoreSpec.PPSSPP,"a".repeat(40)))
     }

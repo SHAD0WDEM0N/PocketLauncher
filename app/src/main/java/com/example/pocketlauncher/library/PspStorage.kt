@@ -21,7 +21,9 @@ object PspStorage {
             buffer.array()
         }catch(_:IOException){null}
     }
-    fun identify(context:Context,uri:Uri,extension:String):String?{
+    data class Identification(val hash:String,val metadata:PspImage.Metadata)
+    fun identify(context:Context,uri:Uri,extension:String):String?=inspect(context,uri,extension,false)?.hash
+    fun inspect(context:Context,uri:Uri,extension:String,withMetadata:Boolean=true):Identification?{
         if(uri.scheme!="content"||extension !in PspImage.extensions)return null
         val descriptor=context.contentResolver.openFileDescriptor(uri,"r")?:return null
         android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use{input->
@@ -29,7 +31,7 @@ object PspStorage {
             val size=try{channel.size()}catch(_:IOException){return null}
             val reader={offset:Long,count:Int->read(channel,offset,count)}
             if(!PspImage.isPsp(extension,size,reader))return null
-            return PspImage.identity(size,reader)
+            return Identification(PspImage.identity(size,reader),if(withMetadata)PspImage.metadata(extension,size,reader) else PspImage.Metadata())
         }
     }
     fun stage(context:Context,uri:Uri,extension:String,expected:String,root:File,stopped:()->Boolean,progress:(String)->Unit):File{

@@ -23,3 +23,7 @@ g++ -std=c++17 -shared -fPIC -I"$HEADER" -I"$TMP/include" -I"$JAVA_HOME/include"
 "$JAVA_HOME/bin/javac" -d "$TMP/classes" tests/native/PocketEngine.java
 LD_LIBRARY_PATH="$TMP${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$JAVA_HOME/bin/java" -cp "$TMP/classes" \
     com.example.pocketlauncher.engine.PocketEngine "$TMP/libpocket-engine.so"
+
+# Ensure the same production VFS opens read-only disc descriptors and preserves independent offsets.
+g++ -std=c++17 -I"$HEADER" -I"$ROOT/app/src/main/cpp" "$ROOT/tests/native/disc_vfs_test.cpp" -o "$TMP/disc-vfs-test"
+(cd "$TMP" && ./disc-vfs-test)

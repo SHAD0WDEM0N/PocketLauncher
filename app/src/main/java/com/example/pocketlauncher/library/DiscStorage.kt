@@ -79,6 +79,17 @@ object DiscStorage {
         }
         return digest.digest().joinToString(""){"%02X".format(Locale.ROOT,it.toInt() and 255)}
     }
+    /** Stage only tiny validated descriptors. Content files remain on the selected storage volume. */
+    fun direct(context:Context,plan:DiscPlan,root:File,session:DirectDiscSession,stopped:()->Boolean):File?{
+        validate(plan)
+        for(m in plan.members){
+            if(stopped())throw IOException("Cancelled")
+            val target=File(root,m.name)
+            if(m.text!=null)target.writeText(m.text)
+            else if(!session.add(context,Uri.parse(m.source.uri),target,m.source.size))return null
+        }
+        return File(root,plan.entry)
+    }
     fun stage(context:Context,plan:DiscPlan,root:File,stopped:()->Boolean,progress:(String)->Unit):File{
         validate(plan)
         val needed=plan.members.filter{it.text==null}.sumOf{it.source.size.coerceAtLeast(0)}

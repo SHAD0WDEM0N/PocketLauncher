@@ -1,5 +1,6 @@
 #include "pocket_engine.h"
 #include "libretro.h"
+#include "disc_vfs.h"
 #ifdef __ANDROID__
 #include "hardware_video.h"
 #include <android/native_window_jni.h>
@@ -59,6 +60,11 @@ bool environment(unsigned cmd,void* data){
     }
 #endif
 #endif
+    if(cmd==RETRO_ENVIRONMENT_GET_VFS_INTERFACE&&data&&!DiscVfs::files.empty()&&(isPsp||isPsx)){
+        auto* info=static_cast<retro_vfs_interface_info*>(data);
+        if(info->required_interface_version>3)return false;
+        info->required_interface_version=3;info->iface=&DiscVfs::iface;DiscVfs::requested=true;return true;
+    }
     switch(cmd){
     case RETRO_ENVIRONMENT_GET_CAN_DUPE: if(data)*static_cast<bool*>(data)=true;return data!=nullptr;
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
@@ -101,7 +107,7 @@ bool environment(unsigned cmd,void* data){
         }
         if(isPsp&&v->key){
             if(!strcmp(v->key,"ppsspp_backend")){v->value="opengl";return true;}
-            if(!strcmp(v->key,"ppsspp_internal_resolution")){v->value=pspResolution==2?"960x544":"480x272";return true;}
+            if(!strcmp(v->key,"ppsspp_internal_resolution")){static const char* values[]={"480x272","960x544","1440x816","1920x1088"};v->value=values[pspResolution-1];return true;}
             if(!strcmp(v->key,"ppsspp_cpu_core")){v->value="JIT";return true;}
             if(!strcmp(v->key,"ppsspp_software_rendering")||!strcmp(v->key,"ppsspp_cache_iso")||
                !strcmp(v->key,"ppsspp_detect_vsync_swap_interval")||!strcmp(v->key,"ppsspp_enable_wlan")||
@@ -195,6 +201,7 @@ void closeCore(){
     disk={};isPsx=false;isMgba=false;isPsp=false;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
+    DiscVfs::requested=false;
     directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
@@ -222,6 +229,7 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     fn_retro_set_video_refresh(video);fn_retro_set_audio_sample(sample);fn_retro_set_audio_sample_batch(batch);
     fn_retro_set_input_poll(poll);fn_retro_set_input_state(input);
     fn_retro_init();initialized=true;
+    if(!DiscVfs::files.empty()&&!DiscVfs::requested){error="Core did not accept direct disc access";closeCore();return false;}
     return true;
 }
 std::string str(JNIEnv* env,jstring value){
@@ -232,6 +240,23 @@ std::string str(JNIEnv* env,jstring value){
 }
 #define JNI_METHOD(name) Java_com_example_pocketlauncher_engine_PocketEngine_##name
 extern "C" {
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSetDiscFiles)(JNIEnv* env,jobject,jobjectArray paths,jintArray descriptors){
+    std::lock_guard<std::mutex> l(mutex);
+    if(loaded||handle||!paths||!descriptors)return JNI_FALSE;
+    const jsize n=env->GetArrayLength(paths);
+    if(n!=env->GetArrayLength(descriptors)||n>128)return JNI_FALSE;
+    std::vector<jint> fds(n);if(n)env->GetIntArrayRegion(descriptors,0,n,fds.data());
+    std::unordered_map<std::string,int> next;
+    for(jsize i=0;i<n;++i){
+        auto value=static_cast<jstring>(env->GetObjectArrayElement(paths,i));
+        auto path=str(env,value);if(value)env->DeleteLocalRef(value);
+        struct stat st{};
+        if(path.empty()||fds[i]<0||fstat(fds[i],&st)!=0||!S_ISREG(st.st_mode)||st.st_size<=0||
+           (fcntl(fds[i],F_GETFL)&O_ACCMODE)!=O_RDONLY||
+           !next.emplace(path,fds[i]).second)return JNI_FALSE;
+    }
+    DiscVfs::files=std::move(next);return JNI_TRUE;
+}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.16.0-libretro");}
 JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGetStatus)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(ready?"READY":"NOT_INIT");}
@@ -276,7 +301,7 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenPsp)(JNIEnv* env,jobject,jstring 
     if(!window)return env->NewStringUTF("No GPU surface");
     const bool attached=hardware.attach(window);ANativeWindow_release(window);
     if(!attached)return env->NewStringUTF("Unable to attach PSP surface");
-    pspResolution=resolution==2?2:1;
+    pspResolution=std::clamp(static_cast<int>(resolution),1,4);
     if(!openCore(str(env,dir),str(env,saves),"ppsspp")){
         const std::string why=error;closeCore();return env->NewStringUTF(why.c_str());
     }
@@ -303,6 +328,9 @@ JNIEXPORT jlong JNICALL JNI_METHOD(nativeHardwareFrames)(JNIEnv*,jobject){
 }
 JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareOptions)(JNIEnv*,jobject,jint scale,jboolean smooth){
     std::lock_guard<std::mutex> l(mutex);if(hardware.active())hardware.options(std::clamp(scale,0,3),smooth==JNI_TRUE);
+}
+JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareFast)(JNIEnv*,jobject,jboolean fast){
+    std::lock_guard<std::mutex> l(mutex);hardware.fast(fast==JNI_TRUE);
 }
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeHardwareFailure)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);

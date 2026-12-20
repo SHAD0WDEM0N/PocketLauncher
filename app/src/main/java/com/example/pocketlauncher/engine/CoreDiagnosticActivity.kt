@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.LockSupport
 import java.io.File
 import com.example.pocketlauncher.library.DiscStorage
+import com.example.pocketlauncher.library.DirectDiscSession
 import com.example.pocketlauncher.library.RomLibrary
 import com.example.pocketlauncher.library.PspStorage
 import android.view.Surface
@@ -65,6 +66,7 @@ class CoreDiagnosticActivity:Activity(){
     private lateinit var statsView:TextView
     private lateinit var loadingView:TextView
     private val pspSurface=AtomicReference<Surface?>(null)
+    @Volatile private var directAttempted=false
     @Volatile private var gameWorker:Thread?=null
     private val analog=AtomicReference(IntArray(4))
     @Volatile private var discInfo=intArrayOf(0,-1)
@@ -232,8 +234,16 @@ class CoreDiagnosticActivity:Activity(){
         gameWorker=Thread({runGame(Uri.parse(uri))},"PocketLibretro").also{it.start()}
     }
     private fun error(text:String){runOnUiThread{
-        if(!isFinishing&&!isDestroyed)AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("PocketLauncher").setMessage(text)
-            .setPositiveButton("Return"){_,_->finish()}.setOnCancelListener{finish()}.show()
+        if(!isFinishing&&!isDestroyed){
+            val dialog=AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("PocketLauncher").setMessage(text)
+                .setPositiveButton("Return"){_,_->finish()}.setOnCancelListener{finish()}
+            if(directAttempted&&!intent.getBooleanExtra("forceDiscCopy",false)){
+                dialog.setNeutralButton("Retry with copying"){_,_->
+                    startActivity(android.content.Intent(intent).putExtra("forceDiscCopy",true));finish()
+                }
+            }
+            dialog.show()
+        }
     }}
     private fun isMenuOpen()=::drawer.isInitialized&&drawer.visibility==View.VISIBLE
     private fun openMenu(){
@@ -274,8 +284,8 @@ class CoreDiagnosticActivity:Activity(){
             "display"->if(platform=="PSP")listOf(
                 "Aspect: "+displayNames[video.scaleMode] to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()},
                 ("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()},
-                "Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,2)+"× (next launch)" to {
-                    prefs.edit().putInt("psp_resolution",if(prefs.getInt("psp_resolution",1)==2)1 else 2).apply();rebuildMenu()
+                "Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)" to {
+                    prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
                 },
                 ("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")},
                 "Back" to {go("main")})
@@ -329,7 +339,7 @@ class CoreDiagnosticActivity:Activity(){
                 add("Display & graphics" to {go("display")})
                 add("Audio" to {go("audio")})
                 add("Controls" to {go("controls")})
-                if(platform!="PSP")add(("Fast forward: "+if(fastForward.get())"2× (muted)" else "Off") to {fastForward.set(!fastForward.get());rebuildMenu()})
+                add(("Fast forward: "+if(fastForward.get())"2× (muted)" else "Off") to {fastForward.set(!fastForward.get());rebuildMenu()})
                 add("Exit to collection" to {go("exit")})
             }
         }
@@ -371,6 +381,7 @@ class CoreDiagnosticActivity:Activity(){
         var nativeStarted=false
         var stagedRom:File?=null
         var stagedDirectory:File?=null
+        var directSession:DirectDiscSession?=null
         var save:BatteryStore?=null
         val playClock=com.example.pocketlauncher.library.PlaytimeClock()
         val historyKey=com.example.pocketlauncher.library.GameHistory.key(platform,intent.getStringExtra("gameSha").orEmpty())
@@ -423,9 +434,15 @@ class CoreDiagnosticActivity:Activity(){
                 cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith("pocket-psx-")}?.forEach{it.deleteRecursively()}
                 val temp=File(cacheDir,"pocket-psx-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create disc staging folder")}
                 stagedDirectory=temp
-                stagedRom=DiscStorage.stage(this,plan,temp,{stopped.get()}){message->
-                    runOnUiThread{if(!isDestroyed)loadingView.text=message+"\nB Cancel"}
-                }
+                val direct=DirectDiscSession().also{directSession=it}
+                stagedRom=if(intent.getBooleanExtra("forceDiscCopy",false))null else DiscStorage.direct(this,plan,temp,direct){stopped.get()}
+                if(stagedRom==null){
+                    direct.close();directSession=null
+                    temp.listFiles()?.forEach{it.delete()}
+                    stagedRom=DiscStorage.stage(this,plan,temp,{stopped.get()}){message->
+                        runOnUiThread{if(!isDestroyed)loadingView.text="Compatibility copy\n"+message+"\nB Cancel"}
+                    }
+                }else Log.i("PocketLibretro","PS1 direct seekable storage: no ROM copy")
                 runOnUiThread{if(!isDestroyed)loadingView.text="Starting PlayStation…"}
                 hash
             }else if(psp){
@@ -435,8 +452,17 @@ class CoreDiagnosticActivity:Activity(){
                 cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith("pocket-psp-")}?.forEach{it.deleteRecursively()}
                 val temp=File(cacheDir,"pocket-psp-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create PSP staging folder")}
                 stagedDirectory=temp
-                stagedRom=PspStorage.stage(this,uri,extension,hash,temp,{stopped.get()}){message->
-                    runOnUiThread{if(!isDestroyed)loadingView.text=message+"\nB Cancel"}
+                val identity=PspStorage.identify(this,uri,extension)
+                if(identity==null||!identity.equals(hash,true))throw IOException("PSP image changed; rescan library")
+                val direct=DirectDiscSession().also{directSession=it}
+                val alias=File(temp,"game.$extension")
+                if(!intent.getBooleanExtra("forceDiscCopy",false)&&direct.add(this,uri,alias)){
+                    stagedRom=alias;Log.i("PocketLibretro","PSP direct seekable storage: no ROM copy")
+                }else{
+                    direct.close();directSession=null
+                    stagedRom=PspStorage.stage(this,uri,extension,hash,temp,{stopped.get()}){message->
+                        runOnUiThread{if(!isDestroyed)loadingView.text="Compatibility copy\n"+message+"\nB Cancel"}
+                    }
                 }
                 runOnUiThread{if(!isDestroyed)loadingView.text="Starting PPSSPP…\nB Cancel"}
                 hash
@@ -451,6 +477,7 @@ class CoreDiagnosticActivity:Activity(){
                 ""
             }
             if(stopped.get())return
+            directSession?.let{directAttempted=true;if(!PocketEngine.nativeSetDiscFiles(it.paths,it.fds))throw IOException("Could not register read-only disc handles")}
             val err=if(psp){
                 val until=System.nanoTime()+5_000_000_000L
                 while(pspSurface.get()==null&&!stopped.get()&&System.nanoTime()<until)LockSupport.parkNanos(20_000_000)
@@ -569,6 +596,7 @@ class CoreDiagnosticActivity:Activity(){
                     peak=0;measuredEpoch=epoch
                 }
                 if(fast!=previousFast){
+                    if(psp)PocketEngine.nativeHardwareFast(fast)
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
                     pending=ShortArray(0);pendingOffset=0;primed=0;deadline=System.nanoTime();previousFast=fast
                     meter.reset(deadline,frames,presentedCount());peak=0
@@ -654,7 +682,10 @@ class CoreDiagnosticActivity:Activity(){
             try{track?.stop()}catch(_:Exception){}
             try{track?.release()}catch(_:Exception){}
             manager.abandonAudioFocusRequest(focus)
-            try{if(nativeStarted)PocketEngine.nativeClose()}finally{stagedRom?.delete();stagedDirectory?.deleteRecursively();session.set(false)}
+            try{if(nativeStarted)PocketEngine.nativeClose()}finally{
+                if(directSession!=null){try{PocketEngine.nativeSetDiscFiles(emptyArray(),IntArray(0))}finally{directSession?.close()}}
+                stagedRom?.delete();stagedDirectory?.deleteRecursively();session.set(false)
+            }
             runOnUiThread{
                 running=false
                 if(!isFinishing&&!isDestroyed){

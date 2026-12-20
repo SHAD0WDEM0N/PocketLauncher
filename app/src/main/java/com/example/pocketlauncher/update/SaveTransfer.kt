@@ -17,6 +17,10 @@ object SaveTransfer{
     private const val MAX_TOTAL=256L*1024*1024
     private const val HISTORY_ENTRY="pocketlauncher/game-history.tsv"
     private val allowed=Regex("(?:saves/[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|pcsx-e18c574)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd)")
+    // Memory Stick user-save files only; never flash0, system assets, or ROM data.
+    private val pspSave=Regex("psp/memstick/(?:PSP/)?SAVEDATA/[A-Za-z0-9_-]{1,80}/[A-Za-z0-9_. -]{1,100}")
+    private fun allowedFile(name:String)=allowed.matches(name)||(pspSave.matches(name)&&
+        name.split('/').none{it=="."||it==".."}) 
     private fun relative(name:String)=name.removePrefix("files/").removePrefix("libretro/")
     fun export(context:Context,uri:Uri):Int{
         val root=File(context.filesDir,"libretro")
@@ -31,7 +35,8 @@ object SaveTransfer{
             }
             root.walkTopDown().filter{it.isFile}.forEach{f->
                 val name=f.relativeTo(root).invariantSeparatorsPath
-                if(allowed.matches(name)){
+                if(allowedFile(name)){
+                    if(f.length()>MAX_ENTRY)throw IOException("Save file exceeds backup size limit: "+f.name)
                     zip.putNextEntry(ZipEntry("libretro/"+name));f.inputStream().use{it.copyTo(zip)};zip.closeEntry();count++
                 }
             }
@@ -48,7 +53,7 @@ object SaveTransfer{
                 if(++entries>4096)throw IOException("Too many backup entries")
                 val name=relative(entry.name)
                 if(entry.isDirectory){zip.closeEntry();continue}
-                if(name!=HISTORY_ENTRY&&!allowed.matches(name))throw IOException("Unexpected backup entry: "+entry.name.take(100))
+                if(name!=HISTORY_ENTRY&&!allowedFile(name))throw IOException("Unexpected backup entry: "+entry.name.take(100))
                 val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
                 while(true){val n=zip.read(buffer);if(n<0)break
                     total+=n

@@ -236,3 +236,10 @@ GLES 3.x Libretro hardware-rendering foundation and opt-in GPU diagnostic. No ne
 - Native OpenGL ES hardware rendering through the previously validated GPU host, 1×/2× internal resolution (takes effect on next launch), aspect/scaling and smoothing, existing controller/quick menu and performance overlay.
 - PSP uses in-game Memory Stick saves. Save states, automatic state resume, PSP save transfer, PSP-specific shaders, fast-forward, Vulkan and other PSP image formats are deferred. Existing software cores retain their current display options and state namespaces.
 - Device acceptance: PSP scan, boot, graphics/audio, controls, quick menu, resolution, in-game save persistence, repeat launch; regressions for GPU diagnostics, PS1, GB/GBC/GBA, other systems and artwork.
+
+### Phase 2.14.3 — direct disc access and PSP library improvements (v0.24.2, development)
+
+- PSP and PS1 use a read-only Libretro VFS for seekable Storage Access Framework descriptors; only small local descriptor files and empty aliases are created. Non-seekable storage uses the previous compatibility-copy path, and direct-load errors offer an explicit compatibility retry. No new broad storage permissions.
+- PSP title, region and identifier come from the image's PARAM.SFO; embedded ICON0 artwork is a fallback, replaceable by online box art. Rescans update unmatched titles while keeping content identity and existing data.
+- PSP 1×–4× internal resolution, best-effort muted 2× fast-forward, and Memory Stick SAVEDATA backup/restore (bounded paths, never overwrites existing saves).
+- Device acceptance includes SD-card direct boot for ISO/CSO and PS1 CHD/CUE/BIN/playlist, artwork/rename, disc switching, and existing save/graphics regressions. PSP save states and automatic resume remain gated pending direct-I/O acceptance and hardware-state testing.

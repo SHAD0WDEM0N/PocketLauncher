@@ -154,7 +154,10 @@ class RomLibrary(private val context:Context) {
     private suspend fun exactCover(system:String,game:SampleGame,file:File,timeoutMs:Int=12000):String {
         val deadline=android.os.SystemClock.elapsedRealtime()+timeoutMs
         val playlist=catalogName(system)
-        for(name in ArtworkMatch.exactCandidates(game.fileName,game.canonicalName,game.title)){
+        val title=game.canonicalName.ifBlank{game.headerTitle}
+        val guesses=ArtworkMatch.exactCandidates(game.fileName,title,game.title)+
+            (if(system=="PSP"&&game.region.isNotBlank()) ArtworkMatch.exactCandidates("", "", game.title+" ("+game.region+")") else emptyList())
+        for(name in guesses.distinct()){
             val remaining=deadline-android.os.SystemClock.elapsedRealtime()
             if(remaining<=0)return ""
             val path="/Named_Boxarts/"+segment(name)
@@ -214,7 +217,7 @@ class RomLibrary(private val context:Context) {
         return result
     }
     suspend fun libretroArtwork(system:String,game:SampleGame,replace:Boolean,report:(String)->Unit):SampleGame{
-        if(!replace&&game.artPath.isNotBlank()&&File(game.artPath).isFile)return game
+        if(!replace&&game.artPath.isNotBlank()&&!game.artPath.endsWith("_psp_icon.png")&&File(game.artPath).isFile)return game
         val repo=catalogName(system).replace(' ','_')
         val file=File(artwork,game.sha1+"_libretro.png")
         if(file.isFile&&!replace){report("Libretro cached");return game.copy(artPath=file.absolutePath)}
@@ -222,7 +225,7 @@ class RomLibrary(private val context:Context) {
         if(direct.isNotBlank()){report("Libretro exact filename");return game.copy(artPath=direct)}
         val names=coverIndex(system)
         if(names.isEmpty()){report("Libretro: exact cover not found; index unavailable (network or quota)");return game}
-        val chosen=ArtworkMatch.choose(names,game.fileName,game.canonicalName,game.title,game.region)
+        val chosen=ArtworkMatch.choose(names,game.fileName,game.canonicalName.ifBlank{game.headerTitle},game.title,game.region)
         if(chosen==null){report("No unambiguous Libretro cover");return game}
         val bytes=download("https://raw.githubusercontent.com/libretro-thumbnails/"+repo+"/master/Named_Boxarts/"+segment(chosen),6*1024*1024)
             ?:download("https://thumbnails.libretro.com/"+segment(catalogName(system))+"/Named_Boxarts/"+segment(chosen),6*1024*1024)
@@ -232,7 +235,7 @@ class RomLibrary(private val context:Context) {
         return game.copy(artPath=file.absolutePath)
     }
     suspend fun twilightArtwork(system:String,game:SampleGame,client:TwilightClient,report:(String)->Unit):SampleGame{
-        if(game.artPath.isNotBlank()&&File(game.artPath).isFile)return game
+        if(game.artPath.isNotBlank()&&!game.artPath.endsWith("_psp_icon.png")&&File(game.artPath).isFile)return game
         val file=File(artwork,game.sha1+"_twilight.png")
         if(file.isFile){report("Twilight cached");return game.copy(artPath=file.absolutePath)}
         if(system=="PSP"){report("PSP: Libretro artwork");return libretroArtwork(system,game,false,report)}
@@ -299,13 +302,23 @@ class RomLibrary(private val context:Context) {
                 val extension=DiscLayout.extension(candidate.name)
                 if(extension in PspImage.extensions){
                     if(forced!=null&&forced!="PSP"){skipped++;continue}
-                    val identity=try{PspStorage.identify(context,candidate.uri,extension)}catch(_:IOException){null}
-                    if(identity==null){skipped++;continue}
+                    val inspected=try{PspStorage.inspect(context,candidate.uri,extension)}catch(_:IOException){null}
+                    if(inspected==null){skipped++;continue}
+                    val identity=inspected.hash
+                    val meta=inspected.metadata
                     if(!seen.add(identity)){duplicates++;continue}
-                    val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PSP disc image",colors[9],
-                        candidate.uri.toString(),candidate.name,identity,"")
+                    val iconFile=File(artwork,identity+"_psp_icon.png")
+                    val embedded=meta.icon
+                    if(embedded!=null&&!iconFile.isFile)storeCover(iconFile,embedded,512,512)
+                    val icon=iconFile.takeIf{it.isFile}?.absolutePath.orEmpty()
+                    val fresh=SampleGame(meta.title.ifBlank{RomIdentity.displayName(candidate.name)},"PSP disc image",colors[9],
+                        candidate.uri.toString(),candidate.name,identity,"",headerTitle=meta.title,region=meta.region,artPath=icon)
                     val old=previous["PSP" to identity]
-                    grouped.getValue("PSP").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName)?:fresh)
+                    // An unchanged fingerprint preserves history, states, and covers, not an obsolete unverified filename/title.
+                    val merged=old?.copy(uri=fresh.uri,fileName=fresh.fileName,headerTitle=fresh.headerTitle,
+                        title=if(old.matched||old.tgdbId>0)old.title else fresh.title,
+                        region=old.region.ifBlank{fresh.region},artPath=old.artPath.ifBlank{icon})?:fresh
+                    grouped.getValue("PSP").add(merged)
                     continue
                 }
                 if(forced=="PSP"){skipped++;continue}
@@ -320,7 +333,7 @@ class RomLibrary(private val context:Context) {
                         val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PlayStation disc",colors[8],
                             candidate.uri.toString(),candidate.name,identity,"",discPlan=plan)
                         val old=previous["PS1" to identity]
-                        grouped.getValue("PS1").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan)?:fresh)
+                        grouped.getValue("PS1").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan,title=if(old.matched||old.tgdbId>0)old.title else fresh.title)?:fresh)
                     }catch(e:IOException){skipped++}
                     continue
                 }
@@ -333,7 +346,7 @@ class RomLibrary(private val context:Context) {
                 val fresh=SampleGame(RomIdentity.displayName(candidate.name),"Local ROM",colors[emptySystems.indexOfFirst{it.shortName==system}],
                     candidate.uri.toString(),candidate.name,hashes.first,hashes.second,header.title)
                 val old=previous[system to fresh.sha1]
-                grouped.getValue(system).add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,headerTitle=fresh.headerTitle)?:fresh)
+                grouped.getValue(system).add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,headerTitle=fresh.headerTitle,title=if(old.matched||old.tgdbId>0)old.title else fresh.title)?:fresh)
             }
         }
         val snapshot=LibrarySnapshot(root?.toString().orEmpty(),emptySystems.map{it.copy(games=grouped.getValue(it.shortName).sortedBy{g->g.title.lowercase(Locale.ROOT)})})
@@ -377,7 +390,8 @@ class RomLibrary(private val context:Context) {
                 coroutineContext.ensureActive()
                 if(g.tgdbId>0 || g.matched)return@map g
                 val exact=if(system.shortName in setOf("PS1","PSP"))null else records[g.sha1]
-                val named=byName[ScraperMatching.normalized(g.fileName)].orEmpty()
+                val named=(byName[ScraperMatching.normalized(g.fileName)].orEmpty()+
+                    if(system.shortName=="PSP")byName[ScraperMatching.normalized(g.headerTitle)].orEmpty() else emptyList()).distinct()
                 val match=exact ?: named.firstOrNull{it.name.equals(g.fileName.substringBeforeLast('.'),true)} ?: named.singleOrNull()
                 if(match==null)g else g.copy(title=RomIdentity.displayName(match.name+".rom"),
                     subtitle=fields["genre"]?.get(match.crc).orEmpty().ifBlank{"ROM identified"},
@@ -391,7 +405,7 @@ class RomLibrary(private val context:Context) {
         // Prioritize metadata for every system before fetching covers. Limit automatic network work
         // to 60 seconds; a subsequent manual scraper operation can fill any remaining covers.
         val deadline=android.os.SystemClock.elapsedRealtime()+60_000L
-        val missing=systems.map{system->system.games.indices.filter{system.games[it].artPath.isBlank()}}
+        val missing=systems.map{system->system.games.indices.filter{system.games[it].artPath.isBlank()||system.games[it].artPath.endsWith("_psp_icon.png")}}
         val pending=missing.sumOf{it.size}
         val rounds=missing.maxOfOrNull{it.size}?:0
         var done=0
@@ -407,7 +421,10 @@ class RomLibrary(private val context:Context) {
                 if(remaining<=0){deferred++;continue}
                 done++
                 onProgress("Downloading artwork",done,pending,g.title)
-                val art=try{cover(system.shortName,g,minOf(6000L,remaining).toInt())}catch(e:IOException){""}
+                val art=try{
+                    if(system.shortName=="PSP")libretroArtwork("PSP",g,false,{}).artPath
+                    else cover(system.shortName,g,minOf(6000L,remaining).toInt())
+                }catch(e:IOException){""}
                 if(art.isNotBlank()){
                     val games=system.games.toMutableList()
                     games[i]=g.copy(artPath=art)
