@@ -1,258 +1,185 @@
 # PocketLauncher
 
-> **Android-first, controller-first retro gaming operating system.**  
-> Designed to feel like a dedicated handheld console, not a generic Android app.
+**A controller-first gaming experience for Android handhelds.**
+
+PocketLauncher is an independent project by Upkite Studios that aims to turn an Android gaming handheld into a dedicated, console-like experience. Browse your game collection, launch retro games, manage saves and open your installed Android games — all from one unified interface, designed around physical controls.
+
+**Current development version: v0.25.0 · Phase 2.15.1 · First public beta in preparation**
+
+[Supported systems](#supported-systems) · [Tested devices](#device-compatibility) · [Roadmap](#roadmap) · [Report an issue](https://github.com/SHAD0WDEM0N/PocketLauncher/issues)
+
+## Why we're making PocketLauncher
+
+Android handhelds are incredibly capable, but getting them set up for retro gaming often means managing several emulators, switching between apps, configuring controls and display settings repeatedly, and maintaining separate game libraries.
+
+We want to make that experience simpler.
+
+Our end goal is a polished, self-contained gaming launcher that feels like the natural home screen of a handheld console, rather than a collection of separate Android applications. PocketLauncher brings game discovery, artwork, emulation, controller navigation and save management together, so you can spend more time playing and less time configuring.
+
+The project is built around four priorities:
+
+- **One place to play:** launch supported retro systems directly inside PocketLauncher, without switching between separate emulator apps.
+- **Designed for handhelds:** intuitive physical-controller navigation, readable menus, responsive layouts and minimal distractions.
+- **Make your collection your own:** attractive virtual game cases, cover artwork, favourites, recently played games and per-system preferences.
+- **Keep things simple:** consistent controls, reliable saves and easy updates, while respecting the capabilities of different devices.
+
+PocketLauncher is an Android launcher and gaming frontend, not a replacement Android operating system or custom firmware.
+
+## Current project status
+
+The project is in active development, approaching its first public beta. The current internal release candidate, **v0.25.0**, includes ten integrated retro systems, a unified game library and Android app launcher, and permanently signed APKs.
+
+Latest development milestones:
+
+- Native PSP gameplay, artwork matching, save states and resume support.
+- Direct access to compatible SD-card game images, with a compatibility fallback where necessary.
+- Rendering improvements for software-rendered and hardware-rendered games.
+- Global quick-menu shortcuts with optional per-system overrides.
+- Successful in-place signed APK updates, retaining game libraries, artwork, settings and saves on the Konkr Pocket Advance.
+- Automated APK signing, integrity and security checks.
+
+**Known issue:** Google Play Protect has displayed an installation warning on the Konkr Pocket Advance. The exact v0.25.0 APK returned no malicious detections on VirusTotal, and an appeal has been submitted to Google. This does not establish Play Protect clearance. Public beta distribution remains on hold while the warning is investigated; testers should not be asked to disable their security protection.
+
+## Supported systems
+
+These systems are currently integrated and have been working in development testing. Compatibility varies by game and device; this is not a guarantee that every title works.
+
+| System | Status |
+| --- | --- |
+| Nintendo Game Boy (GB) | ✅ Tested / working |
+| Nintendo Game Boy Color (GBC) | ✅ Tested / working |
+| Nintendo Game Boy Advance (GBA) | ✅ Tested / working |
+| Nintendo Entertainment System (NES) | ✅ Tested / working |
+| Super Nintendo Entertainment System (SNES) | ✅ Tested / working |
+| Sega Mega Drive / Genesis | ✅ Tested / working |
+| Sega Master System | ✅ Tested / working |
+| Sega Game Gear | ✅ Tested / working |
+| Sony PlayStation (PS1 / PSX) | ✅ Tested / working |
+| Sony PlayStation Portable (PSP) | ✅ Tested / working |
+
+### Upcoming systems
+
+We want to expand the built-in emulation library without compromising the stability or speed of the existing systems.
+
+| System | Planned status |
+| --- | --- |
+| Sega Dreamcast | Next integration target |
+| Nintendo 64 (N64) | Planned after Dreamcast |
+| Nintendo DS | Planned for future development |
+| Sega Saturn | Under consideration |
+
+Future systems are subject to performance, controller support and compatibility testing. No release dates or device-specific performance guarantees have been announced.
+
+## Features
+
+- **Unified home dashboard:** Retro, Games & Apps, recently played and device settings.
+- **Controller-first navigation:** use the D-pad, analogue sticks and buttons to browse games, menus and settings.
+- **Integrated emulation:** start supported retro games directly from the library.
+- **Game collection:** scan selected storage folders, display detected systems, search, favourite games and track play history.
+- **Physical-style game cases and cover artwork:** automated artwork scraping, cached covers, manual matching and a collection-style presentation.
+- **Quick menu:** configure a global shortcut or override it for individual systems; manage game options without leaving gameplay.
+- **Save management:** in-game saves, manual save states and automatic resume where supported. Availability varies by system.
+- **Display and performance options:** original aspect ratio, fullscreen stretch, integer scaling, compatible shaders, GPU-accelerated display and hardware emulation where supported, FPS and speed counters.
+- **System-specific settings:** keep different display, control and performance preferences for different platforms.
+- **Android game and app launcher:** browse installed apps and optionally set PocketLauncher as the Android home app.
+- **Personalisation:** Jet Black and Pearl White appearance options, accent colours and navigation animation preferences.
+- **Signed updates:** install compatible newer signed APKs over the previous signed version without resetting your setup.
+
+## Device compatibility
+
+PocketLauncher is intended for Android gaming handhelds, especially those with built-in physical controls. The table reflects real testing by the project owner so far, rather than a list of devices assumed to be compatible.
+
+| Device | Status | Notes |
+| --- | --- | --- |
+| KONKR Pocket Advance | ✅ Tested — confirmed working | Primary test device; 3:2 display. v0.25.0 gameplay, shortcuts and in-place update confirmed; Play Protect warning under review. |
+| AYANEO Pocket Micro | ✅ Tested — confirmed working | Earlier hands-on compatibility testing; latest release candidate still to be revalidated. |
+| AYANEO Pocket S 1K | 🟡 Pending testing | Planned 16:9 interface, scaling, performance and controller validation. |
+| Retroid Pocket G2 | 🟡 Pending testing | Planned compatibility, rendering and controller validation. |
+
+Current APKs are ARM64 and require Android 8.0 or later. Meeting the minimum requirements is not a guarantee of compatibility or emulation performance.
+
+**Your device isn't listed? We would love to hear from you.** The goal is to support as many suitable Android handhelds as possible, including different screen shapes, GPUs and controller layouts. Community feedback will help us identify problems we cannot reproduce on our own hardware.
+
+## Downloads and updates
+
+The first public test release is being prepared. When it is ready, download the official signed APK from the [GitHub Releases page](https://github.com/SHAD0WDEM0N/PocketLauncher/releases).
+
+- [Official releases](https://github.com/SHAD0WDEM0N/PocketLauncher/releases) — public downloads and release notes when available.
+- [GitHub Actions](https://github.com/SHAD0WDEM0N/PocketLauncher/actions) — internal development and verification builds; not recommended as the public distribution channel.
+- [Current release candidate notes](docs/PHASE-2.15.1.md) — v0.25.0 development changes.
+
+Once a compatible permanently signed version is installed, subsequent releases signed with the same certificate can normally be installed over it. Older development APKs signed with a different key may require a one-time migration. Back up your data before changing versions.
+
+The built-in updater is intended to check official GitHub releases and offer user-confirmed updates. End-to-end testing will take place when the first public release is available.
+
+## Getting started
+
+1. Install an official PocketLauncher APK when a public test release is available.
+2. Open Retro and select your game storage folders using the library settings.
+3. Scan your collection and optionally enable your preferred artwork services.
+4. Select a game and press A to launch. Import your own compatible BIOS files where required.
+5. Open the in-game quick menu with the default D-pad Left + B shortcut, or customise it in settings.
+
+PocketLauncher does not include game ROMs, disc images or proprietary BIOS files. Users must supply their own lawfully obtained game files.
+
+## Roadmap
+
+### Before the first public beta
+
+- [x] Integrated handheld and classic console systems, including PSP.
+- [x] Game library scanning, artwork, favourites and recent games.
+- [x] Integrated saves and quick-menu controls.
+- [x] Permanent APK signing and successful in-place update testing.
+- [x] Global and per-system quick-menu shortcuts.
+- [ ] Resolve the Play Protect warning.
+- [ ] Revalidate Pocket Micro and test Pocket S 1K and Retroid Pocket G2.
+- [ ] Validate 3:2, 16:9 and other display layouts.
+- [ ] Complete public installation guidance, privacy information, license notices and distribution review.
+- [ ] Publish the first signed public test release and validate the in-app updater.
+
+### After the first public beta
+
+- [ ] Improve compatibility, performance, controller handling and artwork matching based on tester feedback.
+- [ ] Integrate additional systems, starting with Dreamcast and then Nintendo 64.
+- [ ] Explore Nintendo DS and Sega Saturn support.
+- [ ] Continue refining the collection interface, accessibility, save management and the overall console experience.
+
+This roadmap is a direction of travel, not a fixed schedule. Stability and the experience of existing users take priority over adding systems quickly.
+
+## Feedback and testing
+
+Feedback is welcome! Help shape PocketLauncher by reporting bugs, compatibility issues and suggestions through [GitHub Issues](https://github.com/SHAD0WDEM0N/PocketLauncher/issues). If your device works well, we would appreciate a positive compatibility report too.
+
+When reporting an issue, please include:
+
+- Device model and Android version.
+- PocketLauncher version.
+- Affected system or feature, and the game title if relevant.
+- What happened, what you expected, and steps to reproduce.
+- Whether the issue affects other games or platforms.
+- Screenshots or relevant diagnostic output, if available.
+
+Please do not share ROMs, BIOS files, private API keys, signing keys or personal information in public reports.
+
+## Development transparency
+
+PocketLauncher is a passion project directed and tested by its creator, with AI assistance used in its development — including code, troubleshooting, documentation and design exploration. Changes are reviewed and iteratively tested on physical handhelds. As an early-stage project, bugs and compatibility limitations are expected, and we welcome constructive feedback.
+
+## Licensing and acknowledgements
+
+PocketLauncher respects the work of emulator developers and the wider retro gaming community. Integrated emulator components retain their respective upstream licenses and attribution requirements. Some components have non-commercial distribution restrictions. Full licensing and redistribution documentation is being reviewed before public distribution.
+
+The earlier project documentation identifies GPL-3.0 as the intended license for the launcher itself; the complete repository license and component notices remain part of the pre-release review.
+
+- [Security and distribution review](docs/SECURITY-REVIEW.md)
+- [PSP integration notes](docs/PHASE-2.14.2.md)
+- [PSP save-state notes](docs/PHASE-2.14.4.md)
+- [Previous development history](https://github.com/SHAD0WDEM0N/PocketLauncher/blob/3dcb1cb38fd9039bcf07fc610a5f2759e9a6a97a/README.md)
+
+PocketLauncher is an independent project and is not affiliated with the manufacturers, console platforms or game publishers referenced here.
 
 ---
 
-## 🎮 The Vision
+**Made for handheld gaming enthusiasts, by a handheld gaming enthusiast.**
 
-Most Android retro gaming frontends act as external application dispatchers—kicking you out into separate emulator apps, losing UI consistency, and cluttering the experience.
-
-**PocketLauncher** takes a console-first approach:
-
-```
-PocketLauncher (Jetpack Compose UI)
-       │
-       ▼
-Native libretro Host Runtime (C++ / JNI)
-       │
-       ▼
-Direct libretro Cores (mGBA / FCEUmm / Snes9x / Genesis Plus GX)
-       │
-       ▼
-Games (GB / GBC / GBA / NES / SNES / Mega Drive / Master System / Game Gear)
-```
-
-PocketLauncher handles the entire experience under one unified roof:
-- **Zero app switching**: Runs game emulation directly inside the host runtime.
-- **Unified state**: Save states, playtime tracking, game library management, and controller mapping remain integrated.
-- **Distraction-free**: MinUI / NextUI simplicity paired with Analogue OS-inspired presentation.
-
----
-
-## 🎯 Target Hardware
-
-Engineered and optimized for dedicated Android retro handhelds:
-- **Konkr Pocket Advance**: Primary test device (Phase 2.3 verified).
-- **Retroid Pocket G2**: Secondary test hardware.
-- **Mangmi Pocket Air Y**: Low-overhead target ensuring maximum performance and battery longevity.
-- **Universal Android Handhelds & Controllers**: Retroid, Ayn, Anbernic, Logitech G Cloud, Razer Kishi, Backbone One, and Bluetooth gamepads.
-
----
-
-## 🕹️ Systems & Cores
-
-Phase 2.4 (v0.14.0 development candidate) expands the verified Game Boy host:
-- **GB / GBC / GBA:** pinned mGBA (unchanged).
-- **NES:** pinned FCEUmm (.nes).
-- **SNES:** pinned Snes9x (.sfc / .smc).
-
-Original GPU/Canvas rendering, artwork and save files remain supported. See [Phase 2.4 notes](docs/PHASE-2.4.md) for KPA tests, upstream source and licensing information. Snes9x is non-commercial only. No game ROMs are included.
-
----
-
-## ✨ Features
-
-- **Console Operating System Feel**: Choose Jet Black or Pearl White, with silver-edged panels and blue focus, crisp status bar (clock, battery, Wi-Fi), and contextual bottom button legend (`A` Select, `B` Back, `X` Search, `Y` System).
-- **Controller-First Navigation**: 100% operable via physical D-pad, face buttons (A/B/X/Y), bumpers/triggers (L1/R1/L2/R2), and Start/Select. Zero touch required.
-- **Hardware Input Diagnostic**: Built-in visual hardware controller test screen displaying real-time button actuation, stick deflection, and keycodes.
-- **Native JNI Engine**: C++20 / C++17 foundation (`libpocketlauncher.so`) built with CMake and Android NDK for minimal input latency and high frame pacing consistency.
-
----
-
-## 🚀 Releases
-
-### **PocketLauncher 0.2 (First New Model Release)**
-- **Phase 0: Foundation Architecture**
-  - Modern Jetpack Compose UI architecture with customizable Console Theme tokens.
-  - Native JNI bridge (`PocketEngine` / `native-lib.cpp`) with native runtime version reporting.
-  - `PocketInput` unified controller event routing and button mapping.
-  - Integrated Hardware Input Diagnostic Screen (`Settings -> Input Test`).
-  - Native build support for `arm64-v8a`, `armeabi-v7a`, and `x86_64`.
-
-Download the standalone APK directly from the [Releases](https://github.com/SHAD0WDEM0N/PocketLauncher/releases) page.
-
----
-
-## 🛠️ Building from Source
-
-### Prerequisites
-- **Android Studio Ladybug (2024.2.1)** or newer
-- **JDK 17** or **JDK 21**
-- **Android SDK API 36** (minimum SDK 26 / Android 8.0)
-- **Android NDK** (r27 / r28)
-- **CMake 3.22.1+**
-
-### Build Commands
-```bash
-# Clone the repository
-git clone https://github.com/SHAD0WDEM0N/PocketLauncher.git
-cd PocketLauncher
-
-# Build Debug APK
-./gradlew assembleDebug
-
-# Build Release APK
-./gradlew assembleRelease
-```
-
-The compiled APK will be located in:
-`app/build/outputs/apk/debug/app-debug.apk`
-
----
-
-## 🗺️ Roadmap
-
-- [x] **Phase 0**: Foundation, JNI Bridge, Console Theme, Input Test & Mapping
-- [ ] **Phase 1**: Hardware Input Abstraction, custom remapping, stick deadzones
-- [ ] **Phase 2**: Libretro C Host integration & audio/video frame buffer pipe
-- [ ] **Phase 3**: mGBA core compilation & first in-launcher GBA boot
-- [ ] **Phase 4**: Game Library Scanner, ROM metadata, and cover art caching
-- [ ] **Phase 5**: Save state manager & playtime logging
-- [ ] **Phase 6**: Quick Resume & suspend state
-
----
-
-## 📄 License
-
-GPL-3.0 License. See `LICENSE` for details.
-All libretro cores remain the intellectual property of their respective authors under their respective open-source licenses.
-
-### Phase 2.5 — Sega cartridges (v0.15.0)
-
-Mega Drive / Genesis, Master System and Game Gear join the existing five platforms using Genesis Plus GX. Original per-platform profiles, GPU and Canvas rendering, overlays and background library scraping are retained. See [Phase 2.5 notes](docs/PHASE-2.5.md). Genesis Plus GX is non-commercial only; no game ROMs or BIOS are included.
-
-### Phase 2.6 — PlayStation (v0.16.0)
-
-Adds PCSX-ReARMed, CHD/PBP/BIN-CUE/M3U disc loading, BIOS import, virtual memory cards, digital/DualShock controls and in-game disc switching. See [Phase 2.6 notes](docs/PHASE-2.6.md) for supported formats, staging storage and testing. No BIOS or game images bundled.
-
-### Phase 2.7 — Pocket Retro (v0.17.0)
-
-Original 64×48 pixel console artwork, Silkscreen display typography, phosphor-green focus, clean square selection panels, and the existing 3D collection carousel. The launcher now shows only detected or manually pinned systems; Manage systems can link a dedicated ROM folder to a supported console. See [Phase 2.7 notes](docs/PHASE-2.7.md).
-
-### Phase 2.7.1 — BIOS management (v0.17.1)
-
-Settings > BIOS > PlayStation shows installed BIOS files and the existing verified importer. This platform selection is independent of the visible library and can be extended as future BIOS importers are implemented.
-
-### Phase 2.7.2 — permanent signing (v0.17.2)
-
-Master CI produces permanently signed ARM64 candidates using the same owner-controlled signing certificate on every build. See [one-time signing setup and migration](docs/SIGNING.md). Stable releases use the same key and can be installed through the in-app updater.
-
-### Phase 2.8 — Pocket Library (v0.18.0 development candidate)
-
-Controller-first Recently played and Favourites accessible via SELECT on the system selector, persistent per-game playtime, and game-history backup/restore. All supported platforms share the same library view; no changes to emulation cores or save formats. See [Phase 2.8 notes](docs/PHASE-2.8.md).
-
-### Phase 2.8.1 — Cobalt (v0.18.1)
-
-An early-2000s-inspired indigo and ice-blue colour direction with cool metallic panels, original pixel console art and the existing slimline layout. The updated palette extends through launcher screens, native menus and the quick menu without affecting emulation shaders.
-
-### Phase 2.8.2 — Neutral / chrome appearance (v0.18.2)
-
-Settings > Appearance offers Jet Black and Pearl White with actual black/white backdrops, chrome-edged hardware cards and console-specific colour inserts. The choice persists across restarts and applies to system navigation, library, settings, native dialogs and the quick menu. Gameplay rendering settings do not change.
-
-### Phase 2.9 — Collector Mode (v0.19.0)
-
-Introduced platform-specific physical packaging and optional media models. See [Phase 2.9 notes](docs/PHASE-2.9.md).
-
-### Phase 2.9.1 — Box collection polish (v0.19.1)
-
-All consoles now use their physical box or jewel-case presentation exclusively, matching the existing box-art scrapers. Inspection has a subtle automatic front-facing sway and bob, with no manual rotation or R2 media switch. The shelf, cached artwork, game metadata, gameplay and controller launch/back/match/favourite actions are retained. See [Phase 2.9.1 KPA tests](docs/PHASE-2.9.1.md).
-
-### Phase 2.10 — Home dashboard and Android collection (v0.20.0)
-
-Three destinations: Retro, Games & Apps, and native Android Settings. The apps library discovers installed launcher activities, with game/app filtering, favourites, hidden apps, manual categorisation and original icons. START opens PocketLauncher Settings. Default Android Home role is deferred until dashboard testing. See [Phase 2.10 notes](docs/PHASE-2.10.md).
-
-### Phase 2.10.1 — Dashboard artwork (v0.20.1)
-
-The three home destinations have original, full-colour 48×48 pixel artwork with shaded plastic, a steel gear, contrasting outlines and coloured controls. Sprites are bundled locally and displayed with nearest-neighbour scaling; Jet Black and Pearl White share the same artwork. Home layout, app discovery, navigation and emulation remain unchanged. [Test notes](docs/PHASE-2.10.1.md).
-
-### Phase 2.10.2 — Dashboard artwork refinement (v0.20.2)
-
-Larger, high-contrast 48×48 original sprites tuned for small handheld screens. On a full-height dashboard, icons now occupy about 58% of card height instead of the previous 39%; artwork is centred and scaled with nearest-neighbour filtering. The same three destinations, card layout, themes and controls are retained. See [Phase 2.10.2 test notes](docs/PHASE-2.10.2.md).
-
-### Phase 2.10.3 — Simple pixel icons (v0.20.3)
-
-The three home icons now use original, low-resolution 32×32 pixel sprites: a dark twin-stick controller, a cartridge/disc with a small app-grid badge, and a steel gear with crossed tools. Integer nearest-neighbour scaling gives even, clearly visible pixels. The dashboard keeps its existing dimensions, icon slots, text, themes and navigation. See [Phase 2.10.3 test notes](docs/PHASE-2.10.3.md).
-
-### Phase 2.10.4 — Selected home icons (v0.20.4)
-
-Owner-selected original concept sprites: R2 (classic controller), A2 (four app tiles), and S1 (gear and tools). The exact 32×32 transparent PNGs are bundled, with unchanged integer nearest-neighbour display, dashboard structure, themes and navigation. See [Phase 2.10.4 test notes](docs/PHASE-2.10.4.md).
-
-### Phase 2.10.5 — Minimal home outline icons (v0.20.5)
-
-The dashboard switches from pixel-art PNGs to modern, locally bundled vector outlines: a rounded gamepad, four simple circles, and a softly rounded cog. Cool blue-grey and mint outlines adapt to Jet Black and Pearl White. The existing layout, retro font, controls and all emulator functionality are retained. See [Phase 2.10.5 test notes](docs/PHASE-2.10.5.md).
-
-### Phase 2.11 — Android home integration and smooth app catalogue (v0.21.0)
-
-Opt-in default Android home app via system selection, original adaptive PocketLauncher application icon and continuously animated Games & Apps grid scrolling. Existing dashboard and system artwork remain unchanged. See [Phase 2.11 test notes](docs/PHASE-2.11.md).
-
-### Phase 2.11.1 — App catalogue polish and controller glyphs (v0.21.1)
-
-Continuous frame-clock-driven focus scrolling with bounded endpoints, preloaded app icons and touch/controller focus coordination. Original controller-shaped button hints replace boxed letters. See [Phase 2.11.1 test notes](docs/PHASE-2.11.1.md).
-
-### Phase 2.12 — Quick Access and modern typography (v0.22.0)
-
-SELECT from the dashboard opens unified recent games/apps, favourites and explicit resume from existing save states. Search and usage-aware sorting stay local, and the launcher uses readable system sans-serif headings instead of pixel typography. See [Phase 2.12 test notes](docs/PHASE-2.12.md).
-
-### Phase 2.12.1 — Home recents
-The conditional Recently played dashboard card replaces the Quick Access hub and resumes the latest compatible manual or automatic state. Favourite ROMs display a gold star on their cases. See [Phase 2.12.1](docs/PHASE-2.12.1.md).
-
-### Phase 2.12.2 — Three-card carousel and resume fix
-Recently played is permanent, scrolls into the three-card dashboard and shows only five recent games. GB Super Game Boy borders are disabled and cold state restoration is fixed at the JNI boundary. See [Phase 2.12.2](docs/PHASE-2.12.2.md).
-
-## Phase 2.13 (development)
-
-Optional pinned Android shortcuts, home layout, accent colours, navigation animation controls and modern system icons. See [Phase 2.13](docs/PHASE-2.13.md).
-
-## Phase 2.13.1 (development)
-
-Automatic Play Store/Aurora shortcuts and colourful hardware illustrations. See [Phase 2.13.1](docs/PHASE-2.13.1.md).
-
-## Phase 2.13.2 (development)
-
-More recognisable original-hardware-inspired colour illustrations for all nine systems. See [Phase 2.13.2](docs/PHASE-2.13.2.md).
-
-## Phase 2.13.3 (development)
-
-Game Boy Advance artwork refined against the original AGB-001. See [Phase 2.13.3](docs/PHASE-2.13.3.md).
-
-## Phase 2.13.4 (development)
-
-Game Boy Advance casing silhouette refined with the original AGB-001 front profile. See [Phase 2.13.4](docs/PHASE-2.13.4.md).
-
-## Phase 2.13.5 (development)
-
-Cross-platform artwork reliability, direct Libretro cover lookup and a smaller box-art index. See [Phase 2.13.5](docs/PHASE-2.13.5.md).
-
-## Phase 2.14.1 (development)
-
-GLES 3.x Libretro hardware-rendering foundation and opt-in GPU diagnostic. No new gameplay core yet. See [Phase 2.14.1](docs/PHASE-2.14.1.md).
-
-### Phase 2.14.2 — PSP native GPU bring-up (v0.24.1, development)
-
-- PPSSPP v1.19.3 ARM64 Libretro core, pinned source and bundled redistributable replacement assets; no user BIOS required.
-- Verified PSP ISO and CISO v1 CSO detection, separate from PS1 disc handling. Files are staged from the selected storage provider with progress/cancellation and sampled identity revalidation.
-- Native OpenGL ES hardware rendering through the previously validated GPU host, 1×/2× internal resolution (takes effect on next launch), aspect/scaling and smoothing, existing controller/quick menu and performance overlay.
-- PSP uses in-game Memory Stick saves. Save states, automatic state resume, PSP save transfer, PSP-specific shaders, fast-forward, Vulkan and other PSP image formats are deferred. Existing software cores retain their current display options and state namespaces.
-- Device acceptance: PSP scan, boot, graphics/audio, controls, quick menu, resolution, in-game save persistence, repeat launch; regressions for GPU diagnostics, PS1, GB/GBC/GBA, other systems and artwork.
-
-### Phase 2.14.4 — PSP save states and automatic resume (v0.24.4, development)
-
-- PSP quick menu now includes ten manual slots, save/load/delete and a separate automatic resume slot on explicit Exit to collection. Recent games can resume a valid slot after PPSSPP's boot-ready signal.
-- The pinned upstream GLES core uses a small local state bridge: pause on the owner thread, allocate the exact serialized bytes inside the core, resume the thread, and discard old audio on load. PSP states allow up to 128 MiB, are atomic and store a content identity and SHA-256 checksum; other cores retain their existing formats and limits.
-- PSP states are private to this build and not imported or exported by the backup ZIP. The upstream pointer reader is not a bounded parser. In-game Memory Stick saves still participate in backup. A forced close/background termination is not guaranteed to save a PSP state.
-- Device acceptance: save/load in gameplay, different slots, deletion, explicit exit/relaunch via recent games, direct SD-card ISO/CSO, audio/graphics after restore and previous core regression.
-
-### Phase 2.14.3.1 — PSP disc-ID boxart matching (v0.24.3, development)
-
-- PSP Redump serial lookup matches the full retail title from PARAM.SFO DISC_ID, even with abbreviated embedded titles and renamed ISO/CSO files. Existing entries are upgraded in place from the original SD-card file.
-- Embedded menu icons are not counted as box covers, and the case uses a labelled fallback design until genuine portrait boxart is found. Libretro settings now include a PSP-only missing-cover sweep.
-- Includes the refined PSP-3000 colour and outline system icons. Direct disc access and save identities are unchanged.
-
-### Phase 2.14.3 — direct disc access and PSP library improvements (v0.24.2, development)
-
-- PSP and PS1 use a read-only Libretro VFS for seekable Storage Access Framework descriptors; only small local descriptor files and empty aliases are created. Non-seekable storage uses the previous compatibility-copy path, and direct-load errors offer an explicit compatibility retry. No new broad storage permissions.
-- PSP title, region and identifier come from the image's PARAM.SFO; embedded ICON0 artwork is a fallback, replaceable by online box art. Rescans update unmatched titles while keeping content identity and existing data.
-- PSP 1×–4× internal resolution, best-effort muted 2× fast-forward, and Memory Stick SAVEDATA backup/restore (bounded paths, never overwrites existing saves).
-- Device acceptance includes SD-card direct boot for ISO/CSO and PS1 CHD/CUE/BIN/playlist, artwork/rename, disc switching, and existing save/graphics regressions. PSP save states and automatic resume remain gated pending direct-I/O acceptance and hardware-state testing.
+Thank you for being part of the journey.
