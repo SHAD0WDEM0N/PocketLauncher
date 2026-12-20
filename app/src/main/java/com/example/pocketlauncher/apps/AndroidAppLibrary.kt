@@ -15,7 +15,7 @@ data class AndroidApp(
     val id:String get()="$packageName/$activityName"
 }
 
-enum class DashboardItem(val title:String) { RETRO("Retro"), APPS("Games & apps"), SETTINGS("Settings") }
+enum class DashboardItem(val title:String) { RETRO("Retro"), APPS("Games & apps"), SETTINGS("Settings"), RECENT("Recently played") }
 enum class AppTab(val title:String) { ALL("All"), GAMES("Games"), APPS("Apps"), FAVOURITES("Favourites"), HIDDEN("Hidden") }
 
 data class AppPreferences(

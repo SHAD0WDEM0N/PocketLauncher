@@ -119,7 +119,7 @@ private data class Surface(val points: List<Vec3>,val depth: Float,val color: Co
 
 /** Projects real XYZ polygon meshes onto the Compose canvas. No extra rendering dependency. */
 @Composable
-fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier, idlePhase: State<Float>?=null) {
+fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, modifier: Modifier=Modifier, idlePhase: State<Float>?=null, favourite:Boolean=false) {
     val cover=produceState<Bitmap?>(null,game.artPath) {
         value=withContext(Dispatchers.IO) {
             if(game.artPath.isBlank())null else {
@@ -199,6 +199,29 @@ fun MuseumObject(game: SampleGame, system: String, yaw: Float, pitch: Float, mod
                     drawIntoCanvas { canvas -> canvas.nativeCanvas.drawBitmap(texture,matrix,p) }
                 }
             }
+        }
+        if(favourite){
+            val corner=model.labels.first{it.side==CaseSide.FRONT}.corners[1]
+            val anchor=project(corner.rotated(drawYaw,drawPitch))
+            val radius=(scale*.087f).coerceAtLeast(2f)
+            val c=Offset(anchor.x-radius*.45f,anchor.y+radius*.48f)
+            val star=Path().apply{
+                for(i in 0..9){
+                    val angle=-PI/2+i*PI/5
+                    val r=if(i%2==0)radius else radius*.46f
+                    val x=c.x+cos(angle).toFloat()*r
+                    val y=c.y+sin(angle).toFloat()*r
+                    if(i==0)moveTo(x,y) else lineTo(x,y)
+                }
+                close()
+            }
+            drawCircle(Brush.radialGradient(listOf(Color(0x66FFD35B),Color.Transparent),c,radius*1.55f),
+                radius*1.55f,c)
+            drawPath(star,Color(0xFF493815),style=androidx.compose.ui.graphics.drawscope.Stroke(radius*.16f))
+            drawPath(star,Brush.verticalGradient(listOf(Color(0xFFFFF6C2),Color(0xFFFFC13A),Color(0xFFD48B1A)),c.y-radius,c.y+radius))
+            val glint=c+Offset(-radius*.24f,-radius*.35f)
+            drawLine(Color.White,glint-Offset(radius*.19f,0f),glint+Offset(radius*.19f,0f),radius*.085f,androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(Color.White,glint-Offset(0f,radius*.19f),glint+Offset(0f,radius*.19f),radius*.085f,androidx.compose.ui.graphics.StrokeCap.Round)
         }
     }
 }

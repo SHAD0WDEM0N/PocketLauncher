@@ -11,8 +11,7 @@ import java.io.File
 import java.util.Locale
 
 enum class QuickCategory(val title:String) {
-    RECENT("Recently played"), FAVOURITES("Favourites"), CONTINUE("Continue playing"), SEARCH("Search");
-    companion object{val cards=listOf(RECENT,FAVOURITES,CONTINUE)}
+    RECENT("Recently played"), SEARCH("Search")
 }
 enum class QuickSort(val title:String) {
     DEFAULT("Recommended"), AZ("A–Z"), RECENT("Recently played"), MOST_USED("Most played / opened")
@@ -33,11 +32,17 @@ data class NativeUsage(val lastOpened:Long=0L,val launches:Long=0L){
     }
 }
 
-/** Auto-resume only from a real manually created state in the installed core's namespace. */
+/** Resume from a complete manual or dedicated automatic state in the installed core namespace. */
 data class ResumeSlot(val slot:Int,val modifiedAt:Long)
 object ResumeIndex {
     private val sha=Regex("[0-9a-f]{40}")
     const val MAX_STATE_BYTES=16L*1024*1024
+    const val AUTO_SLOT=11
+    fun validSlot(slot:Int)=slot in 1..AUTO_SLOT
+    fun fileName(slot:Int):String{
+        require(validSlot(slot))
+        return if(slot==AUTO_SLOT)"resume.state" else "slot-$slot.state"
+    }
     fun key(core:CoreSpec,hash:String):String?{
         val normalized=hash.lowercase(Locale.ROOT)
         return if(normalized.matches(sha))"${core.stateNamespace}/$normalized" else null
@@ -48,9 +53,9 @@ object ResumeIndex {
             val namespace=File(root,core.stateNamespace)
             for(dir in namespace.listFiles().orEmpty()){
                 if(!dir.isDirectory||!dir.name.matches(sha))continue
-                val candidates=(1..10).mapNotNull{slot->
-                    val base=File(dir,"slot-$slot.state")
-                    val backup=File(dir,"slot-$slot.state.bak")
+                val candidates=(1..AUTO_SLOT).mapNotNull{slot->
+                    val base=File(dir,fileName(slot))
+                    val backup=File(dir,fileName(slot)+".bak")
                     // AtomicFile restores the backup in preference to an incomplete base.
                     val effective=if(backup.isFile)backup else base
                     if(effective.isFile&&effective.length() in 1..MAX_STATE_BYTES)
@@ -108,9 +113,10 @@ object QuickLibrary{
         val words=query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter{it.isNotBlank()}
         val visible=entries.filter{entry->
             when(category){
-                QuickCategory.RECENT->entry.lastUsed>0
-                QuickCategory.FAVOURITES->entry.favourite
-                QuickCategory.CONTINUE->entry is QuickEntry.Retro&&entry.resume!=null
+                QuickCategory.RECENT->when(entry){
+                    is QuickEntry.Retro->entry.lastUsed>0||entry.resume!=null
+                    is QuickEntry.Native->entry.isGame&&entry.lastUsed>0
+                }
                 QuickCategory.SEARCH->{
                     val extra=when(entry){
                         is QuickEntry.Retro->entry.system.name+" "+entry.system.shortName+" "+entry.game.fileName
@@ -122,7 +128,7 @@ object QuickLibrary{
             }
         }
         val az=compareBy<QuickEntry>{it.title.lowercase(Locale.ROOT)}.thenBy{it.id}
-        val recent=compareByDescending<QuickEntry>{it.lastUsed}.then(az)
+        val recent=compareByDescending<QuickEntry>{maxOf(it.lastUsed,(it as? QuickEntry.Retro)?.resume?.modifiedAt?:0L)}.then(az)
         val order=when(sort){
             QuickSort.AZ->az
             QuickSort.RECENT->recent
@@ -132,8 +138,7 @@ object QuickLibrary{
                 .then(az)
             QuickSort.DEFAULT->when(category){
                 QuickCategory.RECENT->recent
-                QuickCategory.CONTINUE->compareByDescending<QuickEntry>{(it as? QuickEntry.Retro)?.resume?.modifiedAt?:0}.then(az)
-                else->az
+                QuickCategory.SEARCH->az
             }
         }
         return visible.sortedWith(order)

@@ -27,9 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT }
-enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, GAME_LIBRARY, APPEARANCE, QUICK_ACCESS, QUICK_LIST }
-enum class GameLibraryTab { RECENT, FAVOURITES }
-data class HistoryEntry(val systemIndex:Int,val gameIndex:Int,val system:SampleSystem,val game:SampleGame,val key:String,val record:GameHistory)
+enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, APPEARANCE, QUICK_LIST }
 data class PocketUiState(
     val screen: Screen = Screen.DASHBOARD,
     val menuIndex: Int = 0,
@@ -52,8 +50,6 @@ data class PocketUiState(
     val inputEvents: List<ButtonEvent> = emptyList(),
     val currentlyHeld: Set<PocketButton> = emptySet(),
     val gameHistory:Map<String,GameHistory> = emptyMap(),
-    val libraryTab:GameLibraryTab = GameLibraryTab.RECENT,
-    val libraryIndex:Int = 0,
     val detailsReturn:Screen = Screen.HOME,
     val appearance:PocketAppearance=PocketAppearance.BLACK,
     val appearanceIndex:Int=0,
@@ -66,7 +62,6 @@ data class PocketUiState(
     val appsError:Boolean=false,
     val nativeUsage:Map<String,NativeUsage> = emptyMap(),
     val resumeStates:Map<String,ResumeSlot> = emptyMap(),
-    val quickCard:Int=0,
     val quickCategory:QuickCategory=QuickCategory.RECENT,
     val quickSort:QuickSort=QuickSort.DEFAULT,
     val quickQuery:String="",
@@ -74,6 +69,10 @@ data class PocketUiState(
 ) {
     val quickAllEntries:List<QuickEntry> get()=QuickLibrary.collect(systems,gameHistory,androidApps,appPreferences,nativeUsage,resumeStates)
     val quickEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,quickCategory,quickQuery,quickSort)
+    val recentEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,QuickCategory.RECENT,"",QuickSort.DEFAULT)
+    val dashboardItems:List<DashboardItem> get()=
+        if(recentEntries.isEmpty())DashboardItem.entries.filter{it!=DashboardItem.RECENT} else DashboardItem.entries
+    val dashboardSelection:DashboardItem get()=dashboardItem.takeIf{it in dashboardItems}?:DashboardItem.RETRO
     val visibleAndroidApps:List<AndroidApp> get()=AndroidAppLibrary.filter(androidApps,appPreferences,appTab)
     val selectedAndroidApp:AndroidApp? get()=visibleAndroidApps.getOrNull(appIndex)
     // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
@@ -86,20 +85,7 @@ data class PocketUiState(
         system.games.getOrNull(menuIndex)?.let{GameHistory.key(system.shortName,it.sha1)}
     }
     val currentGameHistory:GameHistory get()=currentGameHistoryKey?.let{gameHistory[it]}?:GameHistory()
-    val historyEntries:List<HistoryEntry> get(){
-        if(gameHistory.isEmpty())return emptyList()
-        val entries=buildList{
-            systems.forEachIndexed{si,system->system.games.forEachIndexed gameLoop@{gi,game->
-                val key=GameHistory.key(system.shortName,game.sha1)?:return@gameLoop
-                val record=gameHistory[key]?:return@gameLoop
-                if((libraryTab==GameLibraryTab.RECENT&&record.lastPlayed>0)||(libraryTab==GameLibraryTab.FAVOURITES&&record.favourite))
-                    add(HistoryEntry(si,gi,system,game,key,record))
-            }}
-        }
-        val unique=entries.distinctBy{it.key}
-        return if(libraryTab==GameLibraryTab.RECENT)unique.sortedWith(compareByDescending<HistoryEntry>{it.record.lastPlayed}.thenBy{it.key})
-        else unique.sortedWith(compareBy<HistoryEntry>{it.game.title.lowercase(java.util.Locale.ROOT)}.thenBy{it.key})
-    }
+
 }
 class MainViewModel : ViewModel() {
     private val actionsChannel = Channel<LibraryAction>(Channel.BUFFERED)
@@ -133,21 +119,11 @@ class MainViewModel : ViewModel() {
     fun refreshResumeStates(states:Map<String,ResumeSlot>){
         _uiState.update{it.copy(resumeStates=states)}
     }
-    fun openQuickAccess(){
-        if(_uiState.value.screen!=Screen.DASHBOARD)return
-        _uiState.update{it.copy(screen=Screen.QUICK_ACCESS,quickCard=0,quickSelectedId=null)}
-        quickActionsChannel.trySend(QuickAction.Refresh)
-    }
-    fun openQuickCategory(category:QuickCategory){
-        if(_uiState.value.screen!=Screen.QUICK_ACCESS||category !in QuickCategory.cards)return
-        _uiState.update{it.copy(screen=Screen.QUICK_LIST,quickCard=QuickCategory.cards.indexOf(category),
-            quickCategory=category,quickSort=QuickSort.DEFAULT,quickSelectedId=null)}
-    }
     fun requestQuickSearch(){
-        if(_uiState.value.screen in listOf(Screen.QUICK_ACCESS,Screen.QUICK_LIST))quickActionsChannel.trySend(QuickAction.Search)
+        if(_uiState.value.screen in listOf(Screen.DASHBOARD,Screen.QUICK_LIST))quickActionsChannel.trySend(QuickAction.Search)
     }
     fun searchQuick(query:String){
-        _uiState.update{s->if(s.screen in listOf(Screen.QUICK_ACCESS,Screen.QUICK_LIST))
+        _uiState.update{s->if(s.screen in listOf(Screen.DASHBOARD,Screen.QUICK_LIST))
             s.copy(screen=Screen.QUICK_LIST,quickCategory=QuickCategory.SEARCH,quickSort=QuickSort.DEFAULT,
                 quickQuery=query.trim().take(120),quickSelectedId=null) else s}
     }
@@ -165,28 +141,30 @@ class MainViewModel : ViewModel() {
         _uiState.update{it.copy(quickSelectedId=id)}
         when(entry){
             is QuickEntry.Retro->quickActionsChannel.trySend(QuickAction.Play(entry.system.shortName,entry.game.sha1,
-                if(s.quickCategory==QuickCategory.CONTINUE) entry.resume?:return else null))
+                if(s.quickCategory==QuickCategory.RECENT) entry.resume else null))
             is QuickEntry.Native->androidActionsChannel.trySend(AndroidAction.Launch(entry.app))
         }
     }
-    fun toggleQuickFavourite(id:String){
-        val s=_uiState.value
-        if(s.screen!=Screen.QUICK_LIST)return
-        when(val entry=s.quickEntries.firstOrNull{it.id==id}){
-            is QuickEntry.Retro->toggleFavourite(entry.key)
-            is QuickEntry.Native->updateAppOption(entry.app.id,AppOption.FAVOURITE)
-            null->Unit
-        }
-    }
     fun selectDashboard(item:DashboardItem){
-        if(_uiState.value.screen!=Screen.DASHBOARD)return
+        val current=_uiState.value
+        if(current.screen!=Screen.DASHBOARD||item !in current.dashboardItems)return
         _uiState.update{s->s.copy(dashboardItem=item,screen=when(item){
             DashboardItem.RETRO->Screen.SYSTEMS
             DashboardItem.APPS->Screen.ANDROID_APPS
             DashboardItem.SETTINGS->Screen.DASHBOARD
-        })}
-        if(item==DashboardItem.SETTINGS)androidActionsChannel.trySend(AndroidAction.Settings)
-        if(item==DashboardItem.APPS)androidActionsChannel.trySend(AndroidAction.Refresh)
+            DashboardItem.RECENT->Screen.QUICK_LIST
+        },quickCategory=QuickCategory.RECENT,quickSort=QuickSort.DEFAULT,quickQuery="",quickSelectedId=null)}
+        when(item){
+            DashboardItem.SETTINGS->androidActionsChannel.trySend(AndroidAction.Settings)
+            DashboardItem.APPS->androidActionsChannel.trySend(AndroidAction.Refresh)
+            DashboardItem.RECENT->quickActionsChannel.trySend(QuickAction.Refresh)
+            else->Unit
+        }
+    }
+    private fun moveDashboard(s:PocketUiState,delta:Int):PocketUiState{
+        val items=s.dashboardItems
+        val index=items.indexOf(s.dashboardItem).coerceAtLeast(0)
+        return s.copy(dashboardItem=items[Math.floorMod(index+delta,items.size)])
     }
     /** Touch scrolling updates focus without launching or modifying the app. */
     fun focusAndroidApp(id:String){
@@ -246,15 +224,7 @@ class MainViewModel : ViewModel() {
         refreshHistory(records)
     }
     fun refreshHistory(records:Map<String,GameHistory>){
-        _uiState.update{s->retainLibrarySelection(s,s.copy(gameHistory=records))}
-    }
-    private fun retainLibrarySelection(old:PocketUiState,next:PocketUiState):PocketUiState{
-        if(old.screen!=Screen.GAME_LIBRARY&&old.detailsReturn!=Screen.GAME_LIBRARY&&old.settingsReturn!=Screen.GAME_LIBRARY)return next
-        val previousKey=old.historyEntries.getOrNull(old.libraryIndex)?.key
-        val entries=next.historyEntries
-        val index=entries.indexOfFirst{it.key==previousKey}.takeIf{it>=0}
-            ?:old.libraryIndex.coerceIn(0,(entries.size-1).coerceAtLeast(0))
-        return next.copy(libraryIndex=index)
+        _uiState.update{s->s.copy(gameHistory=records)}
     }
     private fun toggleFavourite(key:String?){
         if(key==null)return
@@ -263,20 +233,9 @@ class MainViewModel : ViewModel() {
         saveFavourite(key,next.favourite)
         _uiState.update{s->
             val records=if(next==GameHistory())s.gameHistory-key else s.gameHistory+(key to next)
-            retainLibrarySelection(s,s.copy(gameHistory=records))
+            s.copy(gameHistory=records)
         }
     }
-    private fun openHistoryGame(s:PocketUiState):PocketUiState{
-        val entry=s.historyEntries.getOrNull(s.libraryIndex)?:return s
-        return s.copy(screen=Screen.DETAILS,detailsReturn=Screen.GAME_LIBRARY,systemIndex=entry.systemIndex,
-            systemCarouselPosition=s.visibleSystemIndices.indexOf(entry.systemIndex).coerceAtLeast(0).toLong(),
-            menuIndex=entry.gameIndex,carouselPosition=entry.gameIndex.toLong(),
-            rememberedGames=s.rememberedGames.mapIndexed{i,old->if(i==entry.systemIndex)entry.gameIndex else old})
-    }
-    private fun switchLibraryTab(s:PocketUiState)=s.copy(
-        libraryTab=if(s.libraryTab==GameLibraryTab.RECENT)GameLibraryTab.FAVOURITES else GameLibraryTab.RECENT,libraryIndex=0)
-
-
     fun onKeyEvent(event: KeyEvent, pressed: Boolean): Boolean {
         val button = PocketInputMapper.map(event) ?: return false
         if (pressed && event.repeatCount > 0 && button !in listOf(PocketButton.LEFT, PocketButton.RIGHT, PocketButton.UP, PocketButton.DOWN)) return true
@@ -295,20 +254,12 @@ class MainViewModel : ViewModel() {
         if(current.onlineEnrichment && button==PocketButton.Y && current.screen in listOf(Screen.SYSTEMS,Screen.HOME,Screen.DASHBOARD)){
             actionsChannel.trySend(LibraryAction.STOP_ENRICHMENT);return true
         }
-        if(current.screen==Screen.DASHBOARD&&button==PocketButton.A){selectDashboard(current.dashboardItem);return true}
-        if(current.screen==Screen.DASHBOARD&&button==PocketButton.SELECT){openQuickAccess();return true}
-        if(current.screen==Screen.QUICK_ACCESS){
-            when(button){
-                PocketButton.A->{openQuickCategory(QuickCategory.cards[current.quickCard]);return true}
-                PocketButton.X->{requestQuickSearch();return true}
-                else->Unit
-            }
-        }
+        if(current.screen==Screen.DASHBOARD&&button==PocketButton.A){selectDashboard(current.dashboardSelection);return true}
+        if(current.screen==Screen.DASHBOARD&&button==PocketButton.SELECT){requestQuickSearch();return true}
         if(current.screen==Screen.QUICK_LIST){
             when(button){
                 PocketButton.A->{QuickLibrary.selected(current.quickEntries,current.quickSelectedId)?.let{openQuickEntry(it.id)};return true}
-                PocketButton.X->{QuickLibrary.selected(current.quickEntries,current.quickSelectedId)?.let{toggleQuickFavourite(it.id)};return true}
-                PocketButton.Y->{cycleQuickSort();return true}
+                PocketButton.Y->{if(current.quickCategory==QuickCategory.SEARCH)cycleQuickSort();return true}
                 PocketButton.SELECT->{requestQuickSearch();return true}
                 else->Unit
             }
@@ -345,27 +296,21 @@ class MainViewModel : ViewModel() {
         }
         if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
-        if(current.screen==Screen.GAME_LIBRARY && button==PocketButton.X){toggleFavourite(current.historyEntries.getOrNull(current.libraryIndex)?.key);return true}
+        if(current.screen==Screen.HOME && button==PocketButton.X){toggleFavourite(current.currentGameHistoryKey);return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.A){actionsChannel.trySend(LibraryAction.CORE_DIAGNOSTIC);return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.X){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANUAL);return true}
         _uiState.update { s ->
             when (s.screen) {
                 Screen.DASHBOARD -> when(button){
-                    PocketButton.LEFT,PocketButton.UP,PocketButton.L1 -> s.copy(dashboardItem=DashboardItem.entries[Math.floorMod(s.dashboardItem.ordinal-1,DashboardItem.entries.size)])
-                    PocketButton.RIGHT,PocketButton.DOWN,PocketButton.R1 -> s.copy(dashboardItem=DashboardItem.entries[(s.dashboardItem.ordinal+1)%DashboardItem.entries.size])
+                    PocketButton.LEFT,PocketButton.UP,PocketButton.L1 -> moveDashboard(s,-1)
+                    PocketButton.RIGHT,PocketButton.DOWN,PocketButton.R1 -> moveDashboard(s,1)
                     PocketButton.START,PocketButton.MENU -> s.copy(screen=Screen.SETTINGS,settingsIndex=0,settingsReturn=Screen.DASHBOARD)
-                    else->s
-                }
-                Screen.QUICK_ACCESS -> when(button){
-                    PocketButton.LEFT,PocketButton.UP,PocketButton.L1 -> s.copy(quickCard=(s.quickCard-1).coerceAtLeast(0))
-                    PocketButton.RIGHT,PocketButton.DOWN,PocketButton.R1 -> s.copy(quickCard=(s.quickCard+1).coerceAtMost(QuickCategory.cards.lastIndex))
-                    PocketButton.B,PocketButton.SELECT -> s.copy(screen=Screen.DASHBOARD)
                     else->s
                 }
                 Screen.QUICK_LIST -> when(button){
                     PocketButton.UP,PocketButton.LEFT -> s.copy(quickSelectedId=QuickLibrary.move(s.quickEntries,s.quickSelectedId,-1))
                     PocketButton.DOWN,PocketButton.RIGHT -> s.copy(quickSelectedId=QuickLibrary.move(s.quickEntries,s.quickSelectedId,1))
-                    PocketButton.B -> s.copy(screen=Screen.QUICK_ACCESS)
+                    PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=s.dashboardSelection)
                     else->s
                 }
                 Screen.ANDROID_APPS -> when(button){
@@ -382,7 +327,7 @@ class MainViewModel : ViewModel() {
                     PocketButton.RIGHT -> moveGame(s, 1)
                     PocketButton.L1, PocketButton.UP -> moveSystem(s, -1)
                     PocketButton.R1, PocketButton.DOWN -> moveSystem(s, 1)
-                    PocketButton.A, PocketButton.X -> s.copy(screen = Screen.DETAILS, detailsReturn=Screen.HOME)
+                    PocketButton.A -> s.copy(screen = Screen.DETAILS, detailsReturn=Screen.HOME)
                     PocketButton.B, PocketButton.SELECT -> s.copy(screen = Screen.SYSTEMS)
                     PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.HOME)
                     else -> s
@@ -391,21 +336,9 @@ class MainViewModel : ViewModel() {
                     PocketButton.LEFT, PocketButton.UP, PocketButton.L1 -> moveSystem(s, -1)
                     PocketButton.RIGHT, PocketButton.DOWN, PocketButton.R1 -> moveSystem(s, 1)
                     PocketButton.A -> s.copy(screen = Screen.HOME)
-                    PocketButton.SELECT -> s.copy(screen=Screen.GAME_LIBRARY,libraryIndex=0,libraryTab=GameLibraryTab.RECENT,detailsReturn=Screen.HOME)
                     PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO)
                     PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.SYSTEMS)
                     else -> s
-                }
-                Screen.GAME_LIBRARY -> when(button){
-                    PocketButton.LEFT,PocketButton.RIGHT,PocketButton.L1,PocketButton.R1 -> switchLibraryTab(s)
-                    PocketButton.UP,PocketButton.DOWN -> {
-                        val count=s.historyEntries.size
-                        if(count==0)s else s.copy(libraryIndex=Math.floorMod(s.libraryIndex+(if(button==PocketButton.UP)-1 else 1),count))
-                    }
-                    PocketButton.A -> openHistoryGame(s)
-                    PocketButton.B,PocketButton.SELECT -> s.copy(screen=Screen.SYSTEMS,detailsReturn=Screen.HOME)
-                    PocketButton.START,PocketButton.MENU,PocketButton.Y -> s.copy(screen=Screen.SETTINGS,settingsIndex=0,settingsReturn=Screen.GAME_LIBRARY)
-                    else->s
                 }
                 Screen.SETTINGS -> when (button) {
                     PocketButton.UP, PocketButton.LEFT -> s.copy(settingsIndex = Math.floorMod(s.settingsIndex - 1, settingsItems.size))
@@ -488,10 +421,10 @@ class MainViewModel : ViewModel() {
                 s.screen==Screen.DETAILS&&canonical[index].games.isEmpty()->Screen.HOME
                 else->s.screen
             }
-            retainLibrarySelection(s,next.copy(systemIndex=index,systemCarouselPosition=systemPosition,menuIndex=selected,rememberedGames=remembered,carouselPosition=position,screen=screen,
+            next.copy(systemIndex=index,systemCarouselPosition=systemPosition,menuIndex=selected,rememberedGames=remembered,carouselPosition=position,screen=screen,
                 settingsReturn=if(visible.isEmpty()&&s.settingsReturn==Screen.HOME)Screen.SYSTEMS else s.settingsReturn,
                 scanning=online,onlineEnrichment=online,scanDone=if(online)s.scanDone else 0,scanTotal=if(online)s.scanTotal else 0,
-                scanTitle=if(online)s.scanTitle else "",libraryStatus=status))
+                scanTitle=if(online)s.scanTitle else "",libraryStatus=status)
         }
     }
     fun libraryProgress(status:String,busy:Boolean=true){

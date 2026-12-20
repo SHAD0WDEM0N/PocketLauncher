@@ -23,7 +23,7 @@ class QuickLibraryTest{
     private val gameKey=GameHistory.key("GB",sha)!!
     private val otherKey=GameHistory.key("GBA",sha2)!!
     private val slot=ResumeSlot(4,300)
-    private val app=AndroidApp("example.app","Main","Amber App",false)
+    private val app=AndroidApp("example.app","Main","Amber App",true)
     private val hidden=AndroidApp("example.hidden","Main","Hidden App",true)
     private val systems=emptySystems.map{system->
         when(system.shortName){
@@ -47,11 +47,9 @@ class QuickLibraryTest{
     @Test fun unifiesHistoryWithoutExposingHiddenApps(){
         val all=QuickLibrary.collect(systems,history,listOf(app,hidden),prefs,usage,states)
         assertEquals(3,all.size)
-        assertEquals(listOf("app:${app.id}","game:$otherKey","game:$gameKey"),
+        assertEquals(listOf("game:$gameKey","app:${app.id}","game:$otherKey"),
             QuickLibrary.filter(all,QuickCategory.RECENT,"",QuickSort.DEFAULT).map{it.id})
-        assertEquals(setOf("app:${app.id}","game:$gameKey"),
-            QuickLibrary.filter(all,QuickCategory.FAVOURITES,"",QuickSort.DEFAULT).map{it.id}.toSet())
-        val resume=QuickLibrary.filter(all,QuickCategory.CONTINUE,"",QuickSort.DEFAULT).single() as QuickEntry.Retro
+        val resume=QuickLibrary.filter(all,QuickCategory.RECENT,"",QuickSort.DEFAULT).first() as QuickEntry.Retro
         assertEquals(slot,resume.resume)
         assertEquals(gameKey,resume.key)
         assertEquals(listOf("game:$gameKey"),
@@ -81,33 +79,63 @@ class QuickLibraryTest{
             assertNull(ResumeIndex.key(CoreSpec.MGBA,"../bad"))
         }finally{root.deleteRecursively()}
     }
-    @Test fun controllerQuickAccessAndResumeUseStableIdentity()=runTest{
+    @Test fun dashboardRecentsAreConditionalAndResumeUsesStableIdentity()=runTest{
         val vm=model()
-        vm.onButton(PocketButton.SELECT)
-        assertEquals(Screen.QUICK_ACCESS,vm.uiState.value.screen)
-        assertEquals(QuickAction.Refresh,withTimeout(1000){vm.quickActions.first()})
+        val fresh=MainViewModel()
+        assertEquals(listOf(DashboardItem.RETRO,DashboardItem.APPS,DashboardItem.SETTINGS),fresh.uiState.value.dashboardItems)
+        fresh.selectDashboard(DashboardItem.RECENT)
+        assertEquals(Screen.DASHBOARD,fresh.uiState.value.screen)
+        fresh.replaceLibrary(systems,"Ready")
+        fresh.refreshHistory(mapOf(gameKey to GameHistory(favourite=true)))
+        assertFalse(DashboardItem.RECENT in fresh.uiState.value.dashboardItems)
+        fresh.refreshResumeStates(states)
+        assertTrue(DashboardItem.RECENT in fresh.uiState.value.dashboardItems)
+        assertEquals("game:$gameKey",fresh.uiState.value.recentEntries.single().id)
+        fresh.refreshResumeStates(emptyMap())
+        assertFalse(DashboardItem.RECENT in fresh.uiState.value.dashboardItems)
+
+        vm.onButton(PocketButton.LEFT)
+        assertEquals(DashboardItem.RECENT,vm.uiState.value.dashboardSelection)
         vm.onButton(PocketButton.A)
         assertEquals(Screen.QUICK_LIST,vm.uiState.value.screen)
-        vm.onButton(PocketButton.A)
-        assertEquals(AndroidAction.Launch(app),withTimeout(1000){vm.androidActions.first()})
-        vm.onButton(PocketButton.B)
-        repeat(2){vm.onButton(PocketButton.RIGHT)}
-        vm.onButton(PocketButton.A)
-        assertEquals(QuickCategory.CONTINUE,vm.uiState.value.quickCategory)
+        assertEquals(QuickAction.Refresh,withTimeout(1000){vm.quickActions.first()})
         vm.onButton(PocketButton.A)
         assertEquals(QuickAction.Play("GB",sha,slot),withTimeout(1000){vm.quickActions.first()})
-        vm.refreshResumeStates(emptyMap())
-        assertTrue(vm.uiState.value.quickEntries.isEmpty())
+        vm.onButton(PocketButton.DOWN)
+        vm.onButton(PocketButton.A)
+        assertEquals(AndroidAction.Launch(app),withTimeout(1000){vm.androidActions.first()})
+        vm.focusQuickEntry("game:$otherKey")
+        vm.onButton(PocketButton.A)
+        assertEquals(QuickAction.Play("GBA",sha2,null),withTimeout(1000){vm.quickActions.first()})
+        vm.onButton(PocketButton.B)
+        assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
         vm.onButton(PocketButton.SELECT)
         assertEquals(QuickAction.Search,withTimeout(1000){vm.quickActions.first()})
         vm.searchQuick("Zinc")
         vm.onButton(PocketButton.A)
         assertEquals(QuickAction.Play("GBA",sha2,null),withTimeout(1000){vm.quickActions.first()})
-        vm.onButton(PocketButton.X)
-        assertTrue(vm.uiState.value.gameHistory.getValue(otherKey).favourite)
-        vm.onButton(PocketButton.B)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
+    }
+    @Test fun onlyRecentlyPlayedGamesOrSavedGamesAppear(){
+        val all=QuickLibrary.collect(systems,emptyMap(),listOf(app,hidden),
+            prefs.classify(app.id,false),usage,states)
+        assertEquals(listOf("game:$gameKey"),QuickLibrary.filter(all,QuickCategory.RECENT,"",QuickSort.DEFAULT).map{it.id})
+    }
+    @Test fun autoResumeUsesDedicatedFileAndNeverReplacesManualSlots(){
+        val root=Files.createTempDirectory("pocket-auto").toFile()
+        try{
+            val dir=File(root,ResumeIndex.key(CoreSpec.MGBA,sha)!!).apply{mkdirs()}
+            val manual=File(dir,ResumeIndex.fileName(4)).apply{writeBytes(byteArrayOf(4));assertTrue(setLastModified(1000))}
+            val auto=File(dir,ResumeIndex.fileName(ResumeIndex.AUTO_SLOT)).apply{writeBytes(byteArrayOf(11));assertTrue(setLastModified(2000))}
+            assertEquals("resume.state",auto.name)
+            assertEquals(ResumeSlot(ResumeIndex.AUTO_SLOT,2000),ResumeIndex.scan(root).values.single())
+            assertArrayEquals(byteArrayOf(4),manual.readBytes())
+            auto.writeBytes(byteArrayOf())
+            assertEquals(ResumeSlot(4,1000),ResumeIndex.scan(root).values.single())
+            assertFalse(ResumeIndex.validSlot(0))
+            assertFalse(ResumeIndex.validSlot(12))
+        }finally{root.deleteRecursively()}
     }
     @Test fun usageRecordsAreBackwardSafeAndSelectionIsBounded(){
         val record=NativeUsage().record(100).record(50)

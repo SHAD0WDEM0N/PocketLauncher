@@ -368,6 +368,7 @@ class CoreDiagnosticActivity:Activity(){
         val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attributes)
             .setOnAudioFocusChangeListener{change->focusGranted.set(change>0)}.build()
         var failure:String?=null
+        var gracefulStop=false
         try{
             val spec=CoreRegistry.forSystem(platform)?:throw IOException("Unsupported platform")
             val psx=spec==CoreSpec.PCSX
@@ -424,10 +425,10 @@ class CoreDiagnosticActivity:Activity(){
             val resumeSlot=intent.getIntExtra("resumeSlot",0)
             if(resumeSlot!=0){
                 if(stopped.get())return
-                if(resumeSlot !in 1..10||!store.matchesContent(intent.getStringExtra("gameSha").orEmpty()))
+                if(!com.example.pocketlauncher.quick.ResumeIndex.validSlot(resumeSlot)||!store.matchesContent(intent.getStringExtra("gameSha").orEmpty()))
                     throw IOException("Cannot resume: ROM changed. Rescan your library.")
                 try{store.load(resumeSlot)}catch(e:Exception){
-                    throw IOException("Cannot resume slot $resumeSlot: "+(e.message?:"State rejected")+". Launch normally from Recently played.",e)
+                    throw IOException("Cannot resume saved game: "+(e.message?:"State rejected")+". Launch normally from Retro to start the game without resuming.",e)
                 }
                 if(psx)discInfo=PocketEngine.nativeDiskInfo()
             }
@@ -565,10 +566,17 @@ class CoreDiagnosticActivity:Activity(){
                 if(remaining>0)LockSupport.parkNanos(remaining)
                 else if(remaining < -period*3)deadline=System.nanoTime()
             }
+            gracefulStop=stopped.get()
         }catch(e:Exception){if(!stopped.get())failure=e.message?:"Runtime error"}
         catch(e:UnsatisfiedLinkError){failure="Native bridge unavailable"}
         finally{
             checkpoint(System.nanoTime(),force=true)
+            // Save only after real gameplay and a graceful stop. Never replace a good
+            // resume file on cancellation, a rejected resume, or a runtime failure.
+            if(frames>0&&gracefulStop&&failure==null){
+                try{stateStore?.save(com.example.pocketlauncher.quick.ResumeIndex.AUTO_SLOT)}
+                catch(e:Exception){Log.w("PocketLibretro","Automatic resume save failed",e)}
+            }
             if(frames>0)try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
             try{track?.stop()}catch(_:Exception){}
             try{track?.release()}catch(_:Exception){}

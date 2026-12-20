@@ -194,3 +194,6 @@ Continuous frame-clock-driven focus scrolling with bounded endpoints, preloaded 
 ### Phase 2.12 — Quick Access and modern typography (v0.22.0)
 
 SELECT from the dashboard opens unified recent games/apps, favourites and explicit resume from existing save states. Search and usage-aware sorting stay local, and the launcher uses readable system sans-serif headings instead of pixel typography. See [Phase 2.12 test notes](docs/PHASE-2.12.md).
+
+### Phase 2.12.1 — Home recents
+The conditional Recently played dashboard card replaces the Quick Access hub and resumes the latest compatible manual or automatic state. Favourite ROMs display a gold star on their cases. See [Phase 2.12.1](docs/PHASE-2.12.1.md).

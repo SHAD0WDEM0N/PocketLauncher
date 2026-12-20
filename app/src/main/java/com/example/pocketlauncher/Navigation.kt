@@ -11,8 +11,7 @@ fun MainNavigation(uiState: PocketUiState, viewModel: MainViewModel) {
     } else {
         CollectionScreen(uiState,onDashboardChoice=viewModel::selectDashboard,onAppTab=viewModel::selectAppTab,
             onOpenApp=viewModel::launchAndroidApp,onManageApp=viewModel::manageAndroidApp,onFocusApp=viewModel::focusAndroidApp,
-            onQuickAccess=viewModel::openQuickAccess,onQuickCategory=viewModel::openQuickCategory,onQuickEntry=viewModel::openQuickEntry,
-            onQuickFocus=viewModel::focusQuickEntry,onQuickFavourite=viewModel::toggleQuickFavourite,
+            onQuickEntry=viewModel::openQuickEntry,onQuickFocus=viewModel::focusQuickEntry,
             onQuickSearch=viewModel::requestQuickSearch,onQuickSort=viewModel::cycleQuickSort)
     }
 }

@@ -1,6 +1,8 @@
 package com.example.pocketlauncher.ui.main
 
-import com.example.pocketlauncher.GameLibraryTab
+import com.example.pocketlauncher.apps.DashboardItem
+import com.example.pocketlauncher.quick.QuickEntry
+import com.example.pocketlauncher.quick.QuickLibrary
 import com.example.pocketlauncher.MainViewModel
 import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.input.PocketButton
@@ -50,27 +52,25 @@ class GameHistoryTest{
         clock.frame(30_000_000_000)
         assertEquals(0L,clock.pendingMillis())
     }
-    @Test fun recentFavouritesAndControllerBackPath(){
+    @Test fun favouriteLivesOnOriginalCaseAndPersists(){
         val vm=MainViewModel()
         val changes=mutableListOf<Pair<String,Boolean>>()
         vm.replaceLibrary(systems,"Ready")
         vm.attachHistory(mapOf(gbKey to GameHistory(true,1000,100),gbaKey to GameHistory(false,2000,200))){key,value->changes.add(key to value)}
         vm.onButton(PocketButton.A)
-        vm.onButton(PocketButton.SELECT)
-        assertEquals(Screen.GAME_LIBRARY,vm.uiState.value.screen)
-        assertEquals(listOf(gbaKey,gbKey),vm.uiState.value.historyEntries.map{it.key})
+        vm.onButton(PocketButton.A)
+        assertEquals(Screen.HOME,vm.uiState.value.screen)
+        assertTrue(vm.uiState.value.currentGameHistory.favourite)
+        vm.onButton(PocketButton.X)
+        assertFalse(vm.uiState.value.currentGameHistory.favourite)
+        vm.onButton(PocketButton.R1)
         vm.onButton(PocketButton.A)
         assertEquals(Screen.DETAILS,vm.uiState.value.screen)
-        assertEquals("GBA",vm.uiState.value.systems[vm.uiState.value.systemIndex].shortName)
         vm.onButton(PocketButton.SELECT)
-        assertEquals(listOf(gbaKey to true),changes)
+        assertTrue(vm.uiState.value.currentGameHistory.favourite)
+        assertEquals(listOf(gbKey to false,gbaKey to true),changes)
         vm.onButton(PocketButton.B)
-        assertEquals(Screen.GAME_LIBRARY,vm.uiState.value.screen)
-        vm.onButton(PocketButton.RIGHT)
-        assertEquals(GameLibraryTab.FAVOURITES,vm.uiState.value.libraryTab)
-        assertEquals(listOf(gbKey,gbaKey),vm.uiState.value.historyEntries.map{it.key})
-        vm.onButton(PocketButton.X)
-        assertEquals(gbaKey,vm.uiState.value.historyEntries.single().key)
+        assertEquals(Screen.HOME,vm.uiState.value.screen)
         vm.onButton(PocketButton.B)
         assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
     }
@@ -78,18 +78,16 @@ class GameHistoryTest{
         val vm=MainViewModel()
         vm.replaceLibrary(systems,"Ready")
         vm.refreshHistory(mapOf(gbKey to GameHistory(true,10,20),gbaKey to GameHistory(true,20,30)))
-        vm.onButton(PocketButton.A)
-        vm.onButton(PocketButton.SELECT)
+        vm.selectDashboard(DashboardItem.RECENT)
         vm.onButton(PocketButton.DOWN)
-        assertEquals(gbKey,vm.uiState.value.historyEntries[vm.uiState.value.libraryIndex].key)
+        assertEquals("game:$gbKey",vm.uiState.value.quickSelectedId)
         val renamed=systems.map{sys->sys.copy(games=sys.games.map{it.copy(title="Matched "+it.title)})}
         vm.replaceLibrary(renamed,"Matched",preserveSelection=true)
-        assertEquals(gbKey,vm.uiState.value.historyEntries[vm.uiState.value.libraryIndex].key)
-        assertEquals("Matched Amber",vm.uiState.value.historyEntries[vm.uiState.value.libraryIndex].game.title)
+        assertEquals("Matched Amber",QuickLibrary.selected(vm.uiState.value.quickEntries,vm.uiState.value.quickSelectedId)?.title)
         vm.replaceLibrary(renamed.map{if(it.shortName=="GB")it.copy(games=emptyList()) else it},"Rescanned",preserveSelection=true)
-        assertEquals(gbaKey,vm.uiState.value.historyEntries.single().key)
+        assertEquals(gbaKey,(vm.uiState.value.quickEntries.single() as QuickEntry.Retro).key)
         assertTrue(vm.uiState.value.gameHistory.getValue(gbKey).favourite)
-        assertEquals(0,vm.uiState.value.libraryIndex)
+        assertEquals("game:$gbaKey",QuickLibrary.selected(vm.uiState.value.quickEntries,vm.uiState.value.quickSelectedId)?.id)
         vm.goHome()
         assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
     }

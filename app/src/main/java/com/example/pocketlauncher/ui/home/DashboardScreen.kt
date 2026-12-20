@@ -53,6 +53,7 @@ private fun DashboardGlyph(item:DashboardItem,modifier:Modifier){
         DashboardItem.RETRO->R.drawable.dashboard_outline_retro
         DashboardItem.APPS->R.drawable.dashboard_outline_apps
         DashboardItem.SETTINGS->R.drawable.dashboard_outline_settings
+        DashboardItem.RECENT->R.drawable.dashboard_outline_recent
     }
     val light=palette.background==Color.White
     val tint=if(item==DashboardItem.APPS){
@@ -75,26 +76,39 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
     val palette=LocalPocketPalette.current
     val retroCount=state.systems.sumOf{it.games.size}
     val appCount=state.androidApps.count{it.id !in state.appPreferences.hidden}
+    val recent=remember(state.systems,state.gameHistory,state.androidApps,state.appPreferences,state.nativeUsage,state.resumeStates){state.recentEntries}
+    val items=if(recent.isEmpty())DashboardItem.entries.filter{it!=DashboardItem.RECENT} else DashboardItem.entries
+    val selected=state.dashboardItem.takeIf{it in items}?:DashboardItem.RETRO
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center){
-        val h=minOf(maxHeight*.84f,(188*unit).dp)
-        Row(Modifier.fillMaxWidth().height(h),horizontalArrangement=Arrangement.spacedBy((10*unit).dp)){
-            DashboardItem.entries.forEach{item->
-                val selected=item==state.dashboardItem
-                Column(Modifier.weight(1f).fillMaxHeight().pixelPanel(palette,selected).clickable{onChoice(item)}
-                    .padding(horizontal=(5*unit).dp,vertical=(8*unit).dp),
-                    verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                    // Keep the same dashboard icon slot, with a restrained outline symbol inside.
-                    DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*.58f)))
-                    Spacer(Modifier.height((5*unit).dp))
-                    Text(item.title,color=if(selected)palette.accent else palette.text,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,
-                        fontSize=(13*unit).sp,maxLines=2,textAlign=TextAlign.Center)
-                    Spacer(Modifier.height((4*unit).dp))
-                    val subtitle=when(item){
-                        DashboardItem.RETRO->if(retroCount==0)"ROM collection" else "$retroCount games"
-                        DashboardItem.APPS->if(state.appsLoading&&state.androidApps.isEmpty())"Discovering…" else "$appCount installed"
-                        DashboardItem.SETTINGS->"Device settings"
+        val gap=(10*unit).dp
+        // Preserve the approved three-card layout. Keep a fourth card readable on narrow screens.
+        val compact=items.size==4 && (maxWidth-gap*3)/4 < (102*unit).dp
+        val columns=if(compact)2 else items.size
+        val rows=items.chunked(columns)
+        val h=if(compact)minOf((maxHeight-gap)/2,(132*unit).dp) else minOf(maxHeight*.84f,(188*unit).dp)
+        val w=(maxWidth-gap*(columns-1))/columns
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(gap)){
+            rows.forEach{row->
+                Row(Modifier.fillMaxWidth().height(h),horizontalArrangement=Arrangement.spacedBy(gap)){
+                    row.forEach{item->
+                        val focused=item==selected
+                        Column(Modifier.weight(1f).fillMaxHeight().pixelPanel(palette,focused).clickable{onChoice(item)}
+                            .padding(horizontal=(5*unit).dp,vertical=(6*unit).dp),
+                            verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                            DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*(if(compact).43f else .54f),w*.74f)))
+                            Spacer(Modifier.height((5*unit).dp))
+                            Text(item.title,color=if(focused)palette.accent else palette.text,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,
+                                fontSize=(13*unit).sp,maxLines=2,textAlign=TextAlign.Center)
+                            Spacer(Modifier.height((4*unit).dp))
+                            val subtitle=when(item){
+                                DashboardItem.RETRO->if(retroCount==0)"ROM collection" else "$retroCount games"
+                                DashboardItem.APPS->if(state.appsLoading&&state.androidApps.isEmpty())"Discovering…" else "$appCount installed"
+                                DashboardItem.SETTINGS->"Device settings"
+                                DashboardItem.RECENT->"${recent.size} "+if(recent.size==1)"game" else "games"
+                            }
+                            Text(subtitle,color=palette.muted,fontSize=(11*unit).sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        }
                     }
-                    Text(subtitle,color=palette.muted,fontSize=(11*unit).sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
             }
         }

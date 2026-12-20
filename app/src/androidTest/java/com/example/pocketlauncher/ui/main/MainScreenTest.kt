@@ -22,14 +22,10 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("No systems found").assertExists()
         composeTestRule.onNodeWithText("Game Boy").assertDoesNotExist()
     }
-    @Test fun gameLibraryEmptyState(){
-        composeTestRule.setContent{PocketLauncherTheme{
-            CollectionScreen(PocketUiState(screen=Screen.GAME_LIBRARY))
-        }}
-        composeTestRule.onNodeWithText("Game library").assertExists()
-        composeTestRule.onNodeWithText("Recently played").assertExists()
-        composeTestRule.onNodeWithText("Favourites").assertExists()
-        composeTestRule.onNodeWithText("No recent games").assertExists()
+    @Test fun recentCardHiddenUntilGameExists(){
+        composeTestRule.setContent{PocketLauncherTheme{CollectionScreen(PocketUiState())}}
+        composeTestRule.onNodeWithText("Recently played").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Favourites").assertDoesNotExist()
     }
     @Test fun appearanceShowsBothBackgroundChoices(){
         val white=com.example.pocketlauncher.theme.PocketAppearance.WHITE
@@ -74,16 +70,18 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("Games").assertExists()
         composeTestRule.onNodeWithText("Favourites").assertExists()
     }
-    @Test fun quickAccessCardsAndSearchAreVisible(){
-        var selected:com.example.pocketlauncher.quick.QuickCategory?=null
+    @Test fun recentCardOpensDirectlyFromDashboard(){
+        var clicked:DashboardItem?=null
+        val app=AndroidApp("example.game","Main","Example Game",true)
+        val usage=com.example.pocketlauncher.quick.NativeUsage(1234,2)
         composeTestRule.setContent{PocketLauncherTheme{
-            CollectionScreen(PocketUiState(screen=Screen.QUICK_ACCESS),onQuickCategory={selected=it})
+            CollectionScreen(PocketUiState(androidApps=listOf(app),nativeUsage=mapOf(app.id to usage)),onDashboardChoice={clicked=it})
         }}
-        composeTestRule.onNodeWithText("Quick access").assertExists()
-        composeTestRule.onNodeWithText("Recently played").assertExists()
-        composeTestRule.onNodeWithText("Favourites").performClick()
-        composeTestRule.runOnIdle{assertEquals(com.example.pocketlauncher.quick.QuickCategory.FAVOURITES,selected)}
-        composeTestRule.onNodeWithText("Continue playing").assertExists()
+        composeTestRule.onNodeWithText("Recently played").performClick()
+        composeTestRule.runOnIdle{assertEquals(DashboardItem.RECENT,clicked)}
+        composeTestRule.onNodeWithText("Quick access").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Continue playing").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Favourites").assertDoesNotExist()
     }
     @Test fun quickListShowsRealAppLabels(){
         val app=AndroidApp("example.game","Main","Example Game",true)
