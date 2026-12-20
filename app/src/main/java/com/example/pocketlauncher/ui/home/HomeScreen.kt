@@ -237,7 +237,7 @@ fun CollectionScreen(state: PocketUiState,
                         }
                         }
                         Spacer(Modifier.height((5 * unit).dp))
-                        Text(if (state.engineReady) "LIBRETRO HOST READY • 5 CORES" else "JNI ENGINE UNAVAILABLE", color = palette.muted, fontSize = (10 * unit).sp)
+                        Text(if (state.engineReady) "LIBRETRO HOST READY • 6 CORES" else "JNI ENGINE UNAVAILABLE", color = palette.muted, fontSize = (10 * unit).sp)
                     }
                 }
                 Screen.DETAILS -> if(game != null) {
@@ -556,7 +556,7 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
 @Composable
 internal fun ConsoleArt(system:String,modifier:Modifier){
     val style=LocalPocketPersonalisation.current.systemArt
-    if(style==SystemArtStyle.COLOUR){
+    if(style==SystemArtStyle.COLOUR||(system=="PSP"&&style!=SystemArtStyle.OUTLINE)){
         val icon=when(system){
             "GB"->R.drawable.system_colour_gb
             "GBC"->R.drawable.system_colour_gbc
@@ -566,6 +566,7 @@ internal fun ConsoleArt(system:String,modifier:Modifier){
             "MD"->R.drawable.system_colour_md
             "SMS"->R.drawable.system_colour_sms
             "GG"->R.drawable.system_colour_gg
+            "PSP"->R.drawable.system_colour_psp
             else->R.drawable.system_colour_ps1
         }
         Image(painterResource(icon),contentDescription=null,modifier=modifier)
@@ -581,6 +582,7 @@ internal fun ConsoleArt(system:String,modifier:Modifier){
             "MD"->R.drawable.system_outline_md
             "SMS"->R.drawable.system_outline_sms
             "GG"->R.drawable.system_outline_gg
+            "PSP"->R.drawable.system_outline_psp
             else->R.drawable.system_outline_ps1
         }
         val palette=LocalPocketPalette.current

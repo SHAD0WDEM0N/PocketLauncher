@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -34,6 +34,8 @@ jobs:
         run: |
           bash scripts/build_mgba_android.sh
           bash scripts/build_console_cores_android.sh
+      - name: Build pinned PPSSPP Android core and assets
+        run: bash scripts/build_ppsspp_android.sh
       - name: Native host resume and border regression
         run: bash scripts/test_native_resume.sh
       - run: chmod +x gradlew
@@ -53,13 +55,16 @@ jobs:
               assert "lib/arm64-v8a/libsnes9x_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libgenesis_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libpcsx_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libppsspp_libretro.so" in libs, libs
+              assert "assets/ppsspp-system.zip" in apk.namelist()
+              assert "assets/licenses/ppsspp-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/mgba-MPL-2.0.txt" in apk.namelist()
               assert "assets/licenses/fceumm-Copying.txt" in apk.namelist()
               assert "assets/licenses/snes9x-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/genesis-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/pcsx-GPL-2.0.txt" in apk.namelist()
               assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
-              print("ARM64 host and all five cores verification PASS")
+              print("ARM64 host and all six cores verification PASS")
           PY
       - name: Assemble release candidate (master)
         if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
@@ -85,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
         with:
-          name: PocketLauncher-Phase2.14.1-DEV-ARM64
+          name: PocketLauncher-Phase2.14.2-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -95,5 +100,6 @@ jobs:
           path: |
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh
+            scripts/build_ppsspp_android.sh
           if-no-files-found: error
           retention-days: 30

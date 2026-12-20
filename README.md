@@ -228,3 +228,11 @@ Cross-platform artwork reliability, direct Libretro cover lookup and a smaller b
 ## Phase 2.14.1 (development)
 
 GLES 3.x Libretro hardware-rendering foundation and opt-in GPU diagnostic. No new gameplay core yet. See [Phase 2.14.1](docs/PHASE-2.14.1.md).
+
+### Phase 2.14.2 — PSP native GPU bring-up (v0.24.1, development)
+
+- PPSSPP v1.19.3 ARM64 Libretro core, pinned source and bundled redistributable replacement assets; no user BIOS required.
+- Verified PSP ISO and CISO v1 CSO detection, separate from PS1 disc handling. Files are staged from the selected storage provider with progress/cancellation and sampled identity revalidation.
+- Native OpenGL ES hardware rendering through the previously validated GPU host, 1×/2× internal resolution (takes effect on next launch), aspect/scaling and smoothing, existing controller/quick menu and performance overlay.
+- PSP uses in-game Memory Stick saves. Save states, automatic state resume, PSP save transfer, PSP-specific shaders, fast-forward, Vulkan and other PSP image formats are deferred. Existing software cores retain their current display options and state namespaces.
+- Device acceptance: PSP scan, boot, graphics/audio, controls, quick menu, resolution, in-game save persistence, repeat launch; regressions for GPU diagnostics, PS1, GB/GBC/GBA, other systems and artwork.

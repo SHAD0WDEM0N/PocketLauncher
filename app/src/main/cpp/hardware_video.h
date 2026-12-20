@@ -14,6 +14,7 @@ public:
     bool negotiate(retro_hw_render_callback& request);
     bool start(const retro_game_geometry& geometry);
     bool present(unsigned width, unsigned height);
+    void options(int scale, bool smooth){scaleMode=scale;linear=smooth;}
     void endCore();
     void close();
     bool active() const { return running; }
@@ -34,6 +35,7 @@ private:
     unsigned targetWidth=0,targetHeight=0,count=0;
     retro_hw_render_callback callback{};
     bool negotiated=false,running=false;
+    int scaleMode=1;bool linear=true;
     std::string error,renderer;
     static HardwareVideo* owner;
 };

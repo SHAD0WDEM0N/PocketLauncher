@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -81,7 +81,7 @@ class RomLibrary(private val context:Context) {
                     if(name.isBlank()||name.contains('/')||name.contains('\\'))continue
                     val path=if(parent.isEmpty())name else "$parent/$name"
                     if(mime==Docs.Document.MIME_TYPE_DIR)pending.add(child to path)
-                    else if(DiscLayout.extension(name) in RomIdentity.extensions+DiscLayout.extensions)
+                    else if(DiscLayout.extension(name) in RomIdentity.extensions+DiscLayout.extensions+PspImage.extensions)
                         results.add(Candidate(Docs.buildDocumentUriUsingTree(root,child),name,path,if(it.isNull(3))-1 else it.getLong(3)))
                 }
             }
@@ -137,6 +137,7 @@ class RomLibrary(private val context:Context) {
         "SMS"->"Sega - Master System - Mark III"
         "GG"->"Sega - Game Gear"
         "PS1"->"Sony - PlayStation"
+        "PSP"->"Sony - PlayStation Portable"
         else->"Nintendo - "+emptySystems.first{it.shortName==system}.name
     }
     private suspend fun dat(system:String,category:String,allowNetwork:Boolean=true):List<DatRecord>{
@@ -234,6 +235,7 @@ class RomLibrary(private val context:Context) {
         if(game.artPath.isNotBlank()&&File(game.artPath).isFile)return game
         val file=File(artwork,game.sha1+"_twilight.png")
         if(file.isFile){report("Twilight cached");return game.copy(artPath=file.absolutePath)}
+        if(system=="PSP"){report("PSP: Libretro artwork");return libretroArtwork(system,game,false,report)}
         val match=client.identify(system,game)
         if(match==null){report("Twilight: no compatible identity");return game}
         // Reuse a recovered canonical name to try the original-resolution Libretro image first.
@@ -294,7 +296,20 @@ class RomLibrary(private val context:Context) {
                 coroutineContext.ensureActive()
                 onProgress("Reading "+(++done)+"/"+total+": "+candidate.name)
                 if(candidate.path in usedDiscFiles)continue
-                if(DiscLayout.extension(candidate.name) in DiscLayout.entryExtensions){
+                val extension=DiscLayout.extension(candidate.name)
+                if(extension in PspImage.extensions){
+                    if(forced!=null&&forced!="PSP"){skipped++;continue}
+                    val identity=try{PspStorage.identify(context,candidate.uri,extension)}catch(_:IOException){null}
+                    if(identity==null){skipped++;continue}
+                    if(!seen.add(identity)){duplicates++;continue}
+                    val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PSP disc image",colors[9],
+                        candidate.uri.toString(),candidate.name,identity,"")
+                    val old=previous["PSP" to identity]
+                    grouped.getValue("PSP").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName)?:fresh)
+                    continue
+                }
+                if(forced=="PSP"){skipped++;continue}
+                if(extension in DiscLayout.entryExtensions){
                     if(forced!=null&&forced!="PS1"){skipped++;continue}
                     try{
                         val source=DiscSource(candidate.path,candidate.uri.toString(),candidate.size)
@@ -302,7 +317,7 @@ class RomLibrary(private val context:Context) {
                         val identity=DiscStorage.identity(context,plan){contextJob.ensureActive()}
                         usedDiscFiles.addAll(plan.members.map{it.source.path})
                         if(!seen.add(identity)){duplicates++;continue}
-                        val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PlayStation disc",colors.last(),
+                        val fresh=SampleGame(RomIdentity.displayName(candidate.name),"PlayStation disc",colors[8],
                             candidate.uri.toString(),candidate.name,identity,"",discPlan=plan)
                         val old=previous["PS1" to identity]
                         grouped.getValue("PS1").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan)?:fresh)
@@ -350,7 +365,7 @@ class RomLibrary(private val context:Context) {
             coroutineContext.ensureActive()
             // Only the essential No-Intro catalog is fetched automatically.
             // Optional fields use any already-cached catalogs, avoiding four extra slow network requests.
-            val catalog=try{dat(system.shortName,if(system.shortName=="PS1")"redump" else "no-intro").filter{if(system.shortName=="PS1")it.name.isNotBlank() else it.sha1.isNotEmpty()}}catch(e:IOException){emptyList()}
+            val catalog=try{dat(system.shortName,if(system.shortName in setOf("PS1","PSP"))"redump" else "no-intro").filter{if(system.shortName in setOf("PS1","PSP"))it.name.isNotBlank() else it.sha1.isNotEmpty()}}catch(e:IOException){emptyList()}
             coroutineContext.ensureActive()
             if(catalog.isEmpty())continue
             val records=catalog.associateBy{it.sha1}
@@ -361,7 +376,7 @@ class RomLibrary(private val context:Context) {
             val updated=system.games.map{g->
                 coroutineContext.ensureActive()
                 if(g.tgdbId>0 || g.matched)return@map g
-                val exact=if(system.shortName=="PS1")null else records[g.sha1]
+                val exact=if(system.shortName in setOf("PS1","PSP"))null else records[g.sha1]
                 val named=byName[ScraperMatching.normalized(g.fileName)].orEmpty()
                 val match=exact ?: named.firstOrNull{it.name.equals(g.fileName.substringBeforeLast('.'),true)} ?: named.singleOrNull()
                 if(match==null)g else g.copy(title=RomIdentity.displayName(match.name+".rom"),

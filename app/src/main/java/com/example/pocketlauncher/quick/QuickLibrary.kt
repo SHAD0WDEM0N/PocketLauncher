@@ -44,12 +44,14 @@ object ResumeIndex {
         return if(slot==AUTO_SLOT)"resume.state" else "slot-$slot.state"
     }
     fun key(core:CoreSpec,hash:String):String?{
+        if(core==CoreSpec.PPSSPP)return null
         val normalized=hash.lowercase(Locale.ROOT)
         return if(normalized.matches(sha))"${core.stateNamespace}/$normalized" else null
     }
     fun scan(root:File):Map<String,ResumeSlot>{
         val result=mutableMapOf<String,ResumeSlot>()
         for(core in CoreSpec.entries){
+            if(core==CoreSpec.PPSSPP)continue
             val namespace=File(root,core.stateNamespace)
             for(dir in namespace.listFiles().orEmpty()){
                 if(!dir.isDirectory||!dir.name.matches(sha))continue

@@ -13,7 +13,8 @@ object CollectorProfiles {
         "MD"   to CollectorProfile(.72f,.17f),
         "SMS"  to CollectorProfile(.72f,.14f),
         "GG"   to CollectorProfile(.86f,.14f),
-        "PS1"  to CollectorProfile(1.12f,.10f)
+        "PS1"  to CollectorProfile(1.12f,.10f),
+        "PSP"  to CollectorProfile(.58f,.10f)
     )
     val supported: Set<String> get() = profiles.keys
     fun forSystem(system: String): CollectorProfile = profiles[system] ?: profiles.getValue("GB")

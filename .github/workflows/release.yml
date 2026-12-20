@@ -16,7 +16,7 @@ jobs:
   signed:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     permissions:
       contents: write
     steps:
@@ -39,6 +39,8 @@ jobs:
         run: |
           bash scripts/build_mgba_android.sh
           bash scripts/build_console_cores_android.sh
+      - name: Build pinned PPSSPP Android core and assets
+        run: bash scripts/build_ppsspp_android.sh
       - name: Compile and test
         run: |
           chmod +x gradlew
@@ -65,6 +67,7 @@ jobs:
           path: |
             build/core-sources/*.tar.gz
             scripts/build_console_cores_android.sh
+            scripts/build_ppsspp_android.sh
           if-no-files-found: error
           retention-days: 30
       - name: Publish stable GitHub release

@@ -6,7 +6,7 @@ import java.util.Locale
 data class GameHistory(val favourite:Boolean=false,val lastPlayed:Long=0L,val playMillis:Long=0L){
     fun encode()="${if(favourite)1 else 0}|$lastPlayed|$playMillis"
     companion object{
-        private val platforms=setOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1")
+        private val platforms=setOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1","PSP")
         private val shaPattern=Regex("[0-9a-f]{40}")
         fun decode(value:String):GameHistory?{
             val parts=value.split('|')

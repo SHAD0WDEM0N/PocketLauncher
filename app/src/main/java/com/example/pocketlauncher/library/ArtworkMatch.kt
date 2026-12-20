@@ -3,7 +3,7 @@ package com.example.pocketlauncher.library
 import java.util.Locale
 
 object ArtworkMatch {
-    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|chd|pbp|m3u)$"""),"")
+    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|chd|pbp|m3u|iso|cso)$"""),"")
     private fun sanitized(s:String)=name(s).map{if(it.code in listOf(38,42,47,58,96,60,62,63,92,124)) '_' else it}.joinToString("")
     private fun normalized(s:String)=ScraperMatching.normalized(name(s))
     /** Exact, region-preserving filenames are safe to try without a remote index. */

@@ -7,6 +7,7 @@
 #include <android/log.h>
 #include <dlfcn.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdarg>
 #include <cstdint>
 #include <cstring>
@@ -18,10 +19,12 @@
 
 namespace {
 std::mutex mutex;
-bool ready=false, initialized=false, loaded=false, stopRequested=false;
+bool ready=false, initialized=false, loaded=false;
+std::atomic<bool> stopRequested{false};
 void* handle=nullptr;
 std::string directory, saveDirectory, error, coreName, contentPath;
-bool isPsx=false, isMgba=false;
+bool isPsx=false, isMgba=false, isPsp=false;
+int pspResolution=1;
 retro_disk_control_callback disk{};
 int16_t analogAxes[4]={};
 bool needFullpath=false;
@@ -96,6 +99,16 @@ bool environment(unsigned cmd,void* data){
             if(!strcmp(v->key,"pcsx_rearmed_memcard2")){v->value="shared";return true;}
             if(!strcmp(v->key,"pcsx_rearmed_drc")){v->value="enabled";return true;}
         }
+        if(isPsp&&v->key){
+            if(!strcmp(v->key,"ppsspp_backend")){v->value="opengl";return true;}
+            if(!strcmp(v->key,"ppsspp_internal_resolution")){v->value=pspResolution==2?"960x544":"480x272";return true;}
+            if(!strcmp(v->key,"ppsspp_cpu_core")){v->value="JIT";return true;}
+            if(!strcmp(v->key,"ppsspp_software_rendering")||!strcmp(v->key,"ppsspp_cache_iso")||
+               !strcmp(v->key,"ppsspp_detect_vsync_swap_interval")||!strcmp(v->key,"ppsspp_enable_wlan")||
+               !strcmp(v->key,"ppsspp_cropto16x9")||!strcmp(v->key,"ppsspp_cheats")){
+                v->value="disabled";return true;
+            }
+        }
         auto it=variables.find(v->key?v->key:"");
         v->value=it==variables.end()?nullptr:it->second.c_str();return it!=variables.end();
     }
@@ -122,6 +135,8 @@ void video(const void* data,unsigned w,unsigned h,size_t pitch){
         return;
     }
     if(!data)return;
+    // A PPSSPP session must not silently substitute CPU frames for negotiated GPU output.
+    if(isPsp){stopRequested=true;return;}
     if(w==0||h==0||w>1024||h>1024)return;
     const size_t bpp=format==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
     if(pitch<w*bpp||pitch>65536)return;
@@ -154,7 +169,7 @@ void poll(){++inputPolls;}
 int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     ++inputReads;
     if(port)return 0;
-    if(device==RETRO_DEVICE_ANALOG&&isPsx&&index<=1&&id<=1)return analogAxes[index*2+id];
+    if(device==RETRO_DEVICE_ANALOG&&(isPsx||isPsp)&&index<=1&&id<=1)return analogAxes[index*2+id];
     if(index||device!=RETRO_DEVICE_JOYPAD)return 0;
     int16_t value=id==RETRO_DEVICE_ID_JOYPAD_MASK?static_cast<int16_t>(pad):(id<16?((pad>>id)&1):0);
     if(value)++activeReads;
@@ -177,10 +192,10 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();audio.clear();variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;isMgba=false;std::fill(analogAxes,analogAxes+4,0);
+    disk={};isPsx=false;isMgba=false;isPsp=false;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
-    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");error.clear();stopRequested=false;
+    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -191,6 +206,7 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     else if(id=="pcsx")library="libpcsx_libretro.so";
 #ifdef __ANDROID__
     else if(id=="gpu_test"&&hardware.available())library="libpocket_gpu_test_libretro.so";
+    else if(id=="ppsspp"&&hardware.available())library="libppsspp_libretro.so";
 #endif
     else{error="Unsupported core";return false;}
     handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
@@ -251,6 +267,47 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     return env->NewStringUTF("");
 }
 #ifdef __ANDROID__
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenPsp)(JNIEnv* env,jobject,jstring dir,jstring path,jstring saves,jobject surface,jint resolution){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!ready||loaded||handle)return env->NewStringUTF("Engine busy or unavailable");
+    const std::string file=str(env,path);
+    if(file.empty())return env->NewStringUTF("PSP image missing");
+    ANativeWindow* window=surface?ANativeWindow_fromSurface(env,surface):nullptr;
+    if(!window)return env->NewStringUTF("No GPU surface");
+    const bool attached=hardware.attach(window);ANativeWindow_release(window);
+    if(!attached)return env->NewStringUTF("Unable to attach PSP surface");
+    pspResolution=resolution==2?2:1;
+    if(!openCore(str(env,dir),str(env,saves),"ppsspp")){
+        const std::string why=error;closeCore();return env->NewStringUTF(why.c_str());
+    }
+    contentPath=file;
+    retro_game_info info{};info.path=contentPath.c_str();
+    if(!fn_retro_load_game(&info)){
+        const std::string why=hardware.failure().empty()?"PPSSPP rejected the image":hardware.failure();
+        closeCore();return env->NewStringUTF(why.c_str());
+    }
+    loaded=true;
+    fn_retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    fn_retro_get_system_av_info(&av);
+    if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
+       !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
+        closeCore();return env->NewStringUTF("Invalid PPSSPP timing");
+    }
+    if(!hardware.start(av.geometry)){
+        const std::string why=hardware.failure();closeCore();return env->NewStringUTF(why.c_str());
+    }
+    return env->NewStringUTF("");
+}
+JNIEXPORT jlong JNICALL JNI_METHOD(nativeHardwareFrames)(JNIEnv*,jobject){
+    std::lock_guard<std::mutex> l(mutex);return static_cast<jlong>(hardware.frames());
+}
+JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareOptions)(JNIEnv*,jobject,jint scale,jboolean smooth){
+    std::lock_guard<std::mutex> l(mutex);if(hardware.active())hardware.options(std::clamp(scale,0,3),smooth==JNI_TRUE);
+}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeHardwareFailure)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(mutex);
+    return env->NewStringUTF(hardware.failure().empty()?"PPSSPP stopped unexpectedly":hardware.failure().c_str());
+}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGpuTestOpen)(JNIEnv* env,jobject,jobject surface){
     std::lock_guard<std::mutex> l(mutex);
     if(!ready||loaded||handle)return env->NewStringUTF("Engine busy or unavailable");
@@ -331,7 +388,7 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeRestoreMemory)(JNIEnv* env,jobject,j
 }
 JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);
-    if(!loaded||runs==0)return nullptr;
+    if(!loaded||isPsp||runs==0)return nullptr;
     size_t size=fn_retro_serialize_size();
     if(!size||size>16*1024*1024)return nullptr;
     std::vector<uint8_t> bytes(size);
@@ -342,7 +399,7 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyteArray state){
     std::lock_guard<std::mutex> l(mutex);
-    if(!loaded||stopRequested||!state)return JNI_FALSE;
+    if(!loaded||isPsp||stopRequested||!state)return JNI_FALSE;
     jsize size=env->GetArrayLength(state);
     if(size<=0||size>16*1024*1024)return JNI_FALSE;
     std::vector<uint8_t> bytes(size);

@@ -17,7 +17,7 @@ bool HardwareVideo::attach(ANativeWindow* value) {
     if(!value||window||owner) return false;
     window=value;
     ANativeWindow_acquire(window);
-    error.clear();renderer.clear();count=0;
+    error.clear();renderer.clear();count=0;scaleMode=1;linear=true;
     return true;
 }
 uintptr_t HardwareVideo::framebuffer(){return owner?owner->fbo:0;}
@@ -29,8 +29,8 @@ retro_proc_address_t HardwareVideo::proc(const char* name){
 }
 bool HardwareVideo::negotiate(retro_hw_render_callback& request) {
     if(!window||negotiated||owner||!request.context_reset)return false;
-    // Phase 2.14.1 explicitly supports GLES 3.x, not desktop GL or Vulkan.
-    if(request.context_type!=RETRO_HW_CONTEXT_OPENGLES3 &&
+    // PPSSPP requests ES2; ES3 is backwards-compatible and required for GPU-only blits.
+    if(request.context_type!=RETRO_HW_CONTEXT_OPENGLES2 && request.context_type!=RETRO_HW_CONTEXT_OPENGLES3 &&
        (request.context_type!=RETRO_HW_CONTEXT_OPENGLES_VERSION || request.version_major!=3))
         return fail("unsupported hardware context (requires GLES 3.x)");
     display=eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -91,6 +91,7 @@ bool HardwareVideo::start(const retro_game_geometry& geometry) {
     if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||glGetError()!=GL_NO_ERROR)
         return fail("incomplete render target");
     glViewport(0,0,targetWidth,targetHeight);
+    glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT);
     running=true;
     callback.context_reset();
     __android_log_print(ANDROID_LOG_INFO,"PocketGPU","%s; %ux%u FBO",renderer.c_str(),targetWidth,targetHeight);
@@ -108,12 +109,16 @@ bool HardwareVideo::present(unsigned w,unsigned h) {
     glGetBooleanv(GL_COLOR_WRITEMASK,mask);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
     glDisable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
-    const double scale=std::min(static_cast<double>(sw)/w,static_cast<double>(sh)/h);
-    const int dw=std::max(1,static_cast<int>(std::lround(w*scale))),dh=std::max(1,static_cast<int>(std::lround(h*scale)));
+    const double sx=static_cast<double>(sw)/w,sy=static_cast<double>(sh)/h;
+    double scale=std::min(sx,sy);
+    if(scaleMode==2)scale=std::max(sx,sy);
+    if(scaleMode==3&&scale>=1)scale=std::floor(scale);
+    const int dw=scaleMode==0?sw:std::max(1,static_cast<int>(std::lround(w*scale)));
+    const int dh=scaleMode==0?sh:std::max(1,static_cast<int>(std::lround(h*scale)));
     const int x=(sw-dw)/2,y=(sh-dh)/2;
     glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
     glBlitFramebuffer(0,callback.bottom_left_origin?0:h,w,callback.bottom_left_origin?h:0,
-        x,y,x+dw,y+dh,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+        x,y,x+dw,y+dh,GL_COLOR_BUFFER_BIT,linear?GL_LINEAR:GL_NEAREST);
     GLenum status=glGetError();
     glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(read));glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(draw));
     glColorMask(mask[0],mask[1],mask[2],mask[3]);glClearColor(clear[0],clear[1],clear[2],clear[3]);
