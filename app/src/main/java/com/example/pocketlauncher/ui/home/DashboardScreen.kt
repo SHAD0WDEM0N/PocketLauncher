@@ -40,7 +40,7 @@ import com.example.pocketlauncher.theme.PixelFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Original full-colour 48x48 sprites; keep pixel edges crisp on all screen sizes. */
+/** Original 32x32 pixel sprites; use integer scaling for even, crisp pixel blocks. */
 @Composable
 private fun DashboardGlyph(item:DashboardItem,modifier:Modifier){
     val id=when(item){
@@ -52,8 +52,10 @@ private fun DashboardGlyph(item:DashboardItem,modifier:Modifier){
     Canvas(modifier){
         val side=minOf(size.width,size.height).toInt()
         if(side<=0)return@Canvas
-        drawImage(art,dstOffset=IntOffset(((size.width-side)/2).toInt(),((size.height-side)/2).toInt()),
-            dstSize=IntSize(side,side),filterQuality=FilterQuality.None)
+        // Whole-number enlargement avoids uneven pixel widths on small displays.
+        val drawSide=if(side>=art.width)(side/art.width)*art.width else side
+        drawImage(art,dstOffset=IntOffset(((size.width-drawSide)/2).toInt(),((size.height-drawSide)/2).toInt()),
+            dstSize=IntSize(drawSide,drawSide),filterQuality=FilterQuality.None)
     }
 }
 

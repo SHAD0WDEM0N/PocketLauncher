@@ -170,3 +170,7 @@ The three home destinations have original, full-colour 48×48 pixel artwork with
 ### Phase 2.10.2 — Dashboard artwork refinement (v0.20.2)
 
 Larger, high-contrast 48×48 original sprites tuned for small handheld screens. On a full-height dashboard, icons now occupy about 58% of card height instead of the previous 39%; artwork is centred and scaled with nearest-neighbour filtering. The same three destinations, card layout, themes and controls are retained. See [Phase 2.10.2 test notes](docs/PHASE-2.10.2.md).
+
+### Phase 2.10.3 — Simple pixel icons (v0.20.3)
+
+The three home icons now use original, low-resolution 32×32 pixel sprites: a dark twin-stick controller, a cartridge/disc with a small app-grid badge, and a steel gear with crossed tools. Integer nearest-neighbour scaling gives even, clearly visible pixels. The dashboard keeps its existing dimensions, icon slots, text, themes and navigation. See [Phase 2.10.3 test notes](docs/PHASE-2.10.3.md).
