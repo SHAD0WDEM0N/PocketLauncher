@@ -1,18 +1,28 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="72dp" android:viewportWidth="96" android:viewportHeight="72">
-    <path android:pathData="M12,18 Q10,13 17,13 H29 V17 H67 V13 H79 Q86,13 84,18 L88,20 Q94,28 93,42 Q91,55 82,57 L71,54 H25 L14,57 Q4,54 3,42 Q1,28 8,20 Z" android:fillColor="#343359"/>
-    <path android:pathData="M10,16 Q11,13 17,13 H26 V18 H10 Z" android:fillColor="#A5A5AD" android:strokeColor="#59596E" android:strokeWidth="0.8" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M70,13 H79 Q85,13 86,18 H70 Z" android:fillColor="#A5A5AD" android:strokeColor="#59596E" android:strokeWidth="0.8" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M10,18 Q18,16 28,17 H68 Q79,16 86,18 Q94,25 92,40 Q91,53 82,54 L72,51 H24 L14,54 Q5,53 4,40 Q2,25 10,18 Z" android:fillColor="#7770BA" android:strokeColor="#49447F" android:strokeWidth="1.1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M11,20 Q18,18 28,19 H68 Q79,18 85,20 Q89,23 89,29 Q82,23 72,23 H24 Q14,23 7,29 Q7,23 11,20 Z" android:fillColor="#ABA4DF"/>
-    <path android:pathData="M25,20 Q24,20 24,23 V45 Q24,48 27,48 H69 Q72,48 72,45 V23 Q72,20 69,20 Z" android:fillColor="#30323F" android:strokeColor="#222530" android:strokeWidth="0.9" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M30,23 H66 V47 H30 Z" android:fillColor="#769D9C" android:strokeColor="#242C37" android:strokeWidth="1" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M31,24 H65 V27 H31 Z" android:fillColor="#BDD6C9"/>
-    <path android:pathData="M31,45 H65 V46 H31 Z" android:fillColor="#587E81"/>
-    <path android:pathData="M12,26 H16 V31 H21 V35 H16 V40 H12 V35 H7 V31 H12 Z" android:fillColor="#B7B6BE" android:strokeColor="#6B6B7F" android:strokeWidth="0.9" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M73.8,36 A3.7,3.7 0 1,0 81.2,36 A3.7,3.7 0 1,0 73.8,36 Z" android:fillColor="#BDBCC7" android:strokeColor="#696780" android:strokeWidth="0.8" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M81.3,30.5 A3.7,3.7 0 1,0 88.7,30.5 A3.7,3.7 0 1,0 81.3,30.5 Z" android:fillColor="#BDBCC7" android:strokeColor="#696780" android:strokeWidth="0.8" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M74.8,23 A1.2,1.2 0 1,0 77.2,23 A1.2,1.2 0 1,0 74.8,23 Z" android:fillColor="#90D495"/>
-    <path android:pathData="M11,44 H16 M12,47 H17" android:fillColor="#00000000" android:strokeColor="#D0CED8" android:strokeWidth="1.6" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M77,44 H85 M77,46 H85 M77,48 H84" android:fillColor="#00000000" android:strokeColor="#504B82" android:strokeWidth="0.9" android:strokeLineJoin="round" android:strokeLineCap="round"/>
-    <path android:pathData="M38,49 H58" android:fillColor="#00000000" android:strokeColor="#55566B" android:strokeWidth="0.6" android:strokeLineJoin="round" android:strokeLineCap="round"/>
+    <!-- AGB-001 front: uninterrupted wide indigo silhouette with rounded winged ends. -->
+    <path android:pathData="M24,13 Q48,10 72,13 Q84,14 89,23 Q94,31 92,41 Q91,49 84,53 Q76,58 66,60 H30 Q20,58 12,53 Q5,49 4,41 Q2,31 7,23 Q12,14 24,13 Z" android:fillColor="#34335D"/>
+    <path android:pathData="M24,11 Q48,8 72,11 Q84,12 89,21 Q94,29 92,39 Q91,47 84,51 Q76,56 66,58 H30 Q20,56 12,51 Q5,47 4,39 Q2,29 7,21 Q12,12 24,11 Z" android:fillColor="#635C9F" android:strokeColor="#3E396A" android:strokeWidth="1.15" android:strokeLineJoin="round"/>
+    <path android:pathData="M24,13 Q48,10 72,13 Q82,14 87,22 Q91,30 89,39 Q88,46 82,49 Q74,54 65,55 H31 Q22,54 14,49 Q8,46 7,39 Q5,30 9,22 Q14,14 24,13 Z" android:fillColor="#8175BE"/>
+    <path android:pathData="M9,23 Q15,15 26,13 Q48,11 70,13 Q82,15 87,23 Q82,19 70,18 H26 Q14,19 9,23 Z" android:fillColor="#A89BD9"/>
+    <!-- Shoulder triggers follow the shell seam instead of protruding like controller handles. -->
+    <path android:pathData="M10,20 Q15,15 22,14 L21,16 Q15,17 11,22 Z" android:fillColor="#B5B5C5"/>
+    <path android:pathData="M74,14 Q81,15 86,20 L85,22 Q81,17 75,16 Z" android:fillColor="#B5B5C5"/>
+    <!-- Original large dark lens with the correct 3:2 LCD and a substantial lower lens margin. -->
+    <path android:pathData="M28,15 Q25,15 25,18 V50 Q25,53 28,53 H68 Q71,53 71,50 V18 Q71,15 68,15 Z" android:fillColor="#2C303B" android:strokeColor="#252737" android:strokeWidth="1"/>
+    <path android:pathData="M29,19 H67 V44.3 H29 Z" android:fillColor="#7F9E86" android:strokeColor="#202A30" android:strokeWidth="0.9"/>
+    <path android:pathData="M30,20 H66 V22 H30 Z" android:fillColor="#C2D1B4"/>
+    <path android:pathData="M30,42.5 H66 V44 H30 Z" android:fillColor="#607D70"/>
+    <path android:pathData="M39,48 H57" android:strokeColor="#C3C3CB" android:strokeWidth="1.15" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <!-- Original offset light-grey d-pad and recessed silver controls. -->
+    <path android:pathData="M13.2,25 H16.8 Q17.3,25 17.3,25.5 V29.5 H21.3 Q21.8,29.5 21.8,30 V33.6 Q21.8,34.1 21.3,34.1 H17.3 V38.1 Q17.3,38.6 16.8,38.6 H13.2 Q12.7,38.6 12.7,38.1 V34.1 H8.7 Q8.2,34.1 8.2,33.6 V30 Q8.2,29.5 8.7,29.5 H12.7 V25.5 Q12.7,25 13.2,25 Z" android:fillColor="#C4C4CE" android:strokeColor="#53516E" android:strokeWidth="0.95" android:strokeLineJoin="round"/>
+    <path android:pathData="M14.2,26.6 H15.8 M9.7,31 H11.7 M14.2,36.8 H15.8" android:strokeColor="#E3E1EA" android:strokeWidth="0.8" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M12.8,43.8 L18.2,42.5 M12.8,48.8 L18.2,47.5" android:strokeColor="#4A456D" android:strokeWidth="3.0" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M12.8,43.4 L18.2,42.1 M12.8,48.4 L18.2,47.1" android:strokeColor="#C6C5D0" android:strokeWidth="1.75" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M73.5,34.6 A3.6,3.6 0 1,0 80.7,34.6 A3.6,3.6 0 1,0 73.5,34.6 Z" android:fillColor="#C5C4CF" android:strokeColor="#56536E" android:strokeWidth="0.9"/>
+    <path android:pathData="M81.2,29 A3.6,3.6 0 1,0 88.4,29 A3.6,3.6 0 1,0 81.2,29 Z" android:fillColor="#C5C4CF" android:strokeColor="#56536E" android:strokeWidth="0.9"/>
+    <path android:pathData="M76,32.6 Q77.2,31.7 78.5,32.5 M83.8,27 Q85,26.1 86.3,26.9" android:strokeColor="#EEEAF2" android:strokeWidth="0.9" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M74.5,20.2 A1.15,1.15 0 1,0 76.8,20.2 A1.15,1.15 0 1,0 74.5,20.2 Z" android:fillColor="#89D58B" android:strokeColor="#514C70" android:strokeWidth="0.5"/>
+    <!-- Slanted lower-right speaker grille, distinctive to the original GBA. -->
+    <path android:pathData="M76,45 L77.9,42 M78.8,46.4 L81,43 M81.6,47.5 L83.8,44.1 M84.3,48 L86.1,45.2" android:strokeColor="#4C486F" android:strokeWidth="1.55" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M76,46 L74.9,48 M78.8,47.4 L77.7,49.4 M81.6,48.5 L80.5,50.5" android:strokeColor="#4C486F" android:strokeWidth="1.2" android:strokeLineCap="round" android:fillColor="#00000000"/>
 </vector>

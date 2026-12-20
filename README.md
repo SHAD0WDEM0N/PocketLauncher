@@ -212,3 +212,7 @@ Automatic Play Store/Aurora shortcuts and colourful hardware illustrations. See 
 ## Phase 2.13.2 (development)
 
 More recognisable original-hardware-inspired colour illustrations for all nine systems. See [Phase 2.13.2](docs/PHASE-2.13.2.md).
+
+## Phase 2.13.3 (development)
+
+Game Boy Advance artwork refined against the original AGB-001. See [Phase 2.13.3](docs/PHASE-2.13.3.md).
