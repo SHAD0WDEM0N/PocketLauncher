@@ -216,3 +216,7 @@ More recognisable original-hardware-inspired colour illustrations for all nine s
 ## Phase 2.13.3 (development)
 
 Game Boy Advance artwork refined against the original AGB-001. See [Phase 2.13.3](docs/PHASE-2.13.3.md).
+
+## Phase 2.13.4 (development)
+
+Game Boy Advance casing silhouette refined with the original AGB-001 front profile. See [Phase 2.13.4](docs/PHASE-2.13.4.md).
