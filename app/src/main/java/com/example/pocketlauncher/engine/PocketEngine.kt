@@ -82,6 +82,9 @@ object PocketEngine {
     private external fun nativeShutdown()
     private external fun nativeGetStatus(): String
     external fun nativeOpen(directory:String,rom:ByteArray,coreId:String,path:String,saveDirectory:String):String
+    external fun nativeGpuTestOpen(surface:android.view.Surface):String
+    external fun nativeGpuTestDevice():String
+    external fun nativeGpuTestStep():Boolean
     external fun nativeCoreName():String
     external fun nativeTiming():DoubleArray
     external fun nativeAspect():Float

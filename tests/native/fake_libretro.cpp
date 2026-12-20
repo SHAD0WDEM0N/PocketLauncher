@@ -46,6 +46,10 @@ void retro_run(){
     poll_cb();
     // The cold frame must not inject any gamepad input.
     if(frame==0&&input_cb(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)!=0)return;
+    if(frame>0&&input_cb(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)){
+        // Invalid HW frame on software-only session must stop, not dereference -1.
+        video_cb(RETRO_HW_FRAME_BUFFER_VALID,1,1,0);return;
+    }
     ready_to_restore=true;
     ++frame;uint32_t pixel=frame;
     video_cb(&pixel,1,1,sizeof(pixel));audio_cb(1,2);

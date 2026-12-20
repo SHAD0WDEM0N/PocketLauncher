@@ -1,5 +1,9 @@
 #include "pocket_engine.h"
 #include "libretro.h"
+#ifdef __ANDROID__
+#include "hardware_video.h"
+#include <android/native_window_jni.h>
+#endif
 #include <android/log.h>
 #include <dlfcn.h>
 #include <algorithm>
@@ -21,6 +25,9 @@ bool isPsx=false, isMgba=false;
 retro_disk_control_callback disk{};
 int16_t analogAxes[4]={};
 bool needFullpath=false;
+#ifdef __ANDROID__
+HardwareVideo hardware;
+#endif
 std::unordered_map<std::string,std::string> variables;
 std::vector<uint8_t> rom;
 std::vector<jint> pixels;
@@ -40,6 +47,15 @@ void logger(enum retro_log_level level,const char* fmt,...){
     va_end(args);
 }
 bool environment(unsigned cmd,void* data){
+#ifdef __ANDROID__
+    if((cmd & ~RETRO_ENVIRONMENT_EXPERIMENTAL)==(RETRO_ENVIRONMENT_SET_HW_RENDER & ~RETRO_ENVIRONMENT_EXPERIMENTAL))
+        return data&&hardware.negotiate(*static_cast<retro_hw_render_callback*>(data));
+#ifdef RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER
+    if(cmd==RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER&&hardware.available()&&data){
+        *static_cast<retro_hw_context_type*>(data)=RETRO_HW_CONTEXT_OPENGLES3;return true;
+    }
+#endif
+#endif
     switch(cmd){
     case RETRO_ENVIRONMENT_GET_CAN_DUPE: if(data)*static_cast<bool*>(data)=true;return data!=nullptr;
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
@@ -96,6 +112,15 @@ bool environment(unsigned cmd,void* data){
 }
 void video(const void* data,unsigned w,unsigned h,size_t pitch){
     ++videoCalls;
+    // The hardware marker is not a CPU address. Never dereference it.
+    if(data==RETRO_HW_FRAME_BUFFER_VALID){
+#ifdef __ANDROID__
+        if(!hardware.active()||!hardware.present(w,h))stopRequested=true;
+#else
+        stopRequested=true;
+#endif
+        return;
+    }
     if(!data)return;
     if(w==0||h==0||w>1024||h>1024)return;
     const size_t bpp=format==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
@@ -136,10 +161,16 @@ int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     return value;
 }
 void closeCore(){
+#ifdef __ANDROID__
+    hardware.endCore();
+#endif
     if(loaded&&fn_retro_unload_game)fn_retro_unload_game();
     loaded=false;
     if(initialized&&fn_retro_deinit)fn_retro_deinit();
     initialized=false;
+#ifdef __ANDROID__
+    hardware.close();
+#endif
     if(handle)dlclose(handle);
     handle=nullptr;
 #define CLEAR(name) fn_##name=nullptr;
@@ -149,7 +180,7 @@ void closeCore(){
     disk={};isPsx=false;isMgba=false;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
-    closeCore();directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");error.clear();stopRequested=false;
+    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -158,6 +189,9 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     else if(id=="snes9x")library="libsnes9x_libretro.so";
     else if(id=="genesis")library="libgenesis_libretro.so";
     else if(id=="pcsx")library="libpcsx_libretro.so";
+#ifdef __ANDROID__
+    else if(id=="gpu_test"&&hardware.available())library="libpocket_gpu_test_libretro.so";
+#endif
     else{error="Unsupported core";return false;}
     handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
     if(!handle){const char* why=dlerror();error=why?why:"dlopen failed";return false;}
@@ -192,6 +226,7 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     const std::string id=str(env,coreId);
     jsize n=env->GetArrayLength(bytes);
     if(n>64*1024*1024||(n<=0&&id!="pcsx"))return env->NewStringUTF("ROM size invalid");
+    closeCore();
     if(!openCore(str(env,dir),str(env,saves),id))return env->NewStringUTF(error.c_str());
     contentPath=str(env,path);
     retro_game_info info{};
@@ -215,6 +250,40 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     __android_log_print(ANDROID_LOG_INFO,"PocketLibretro","Loaded %s at %.3f fps / %.0f Hz",coreName.c_str(),av.timing.fps,av.timing.sample_rate);
     return env->NewStringUTF("");
 }
+#ifdef __ANDROID__
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeGpuTestOpen)(JNIEnv* env,jobject,jobject surface){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!ready||loaded||handle)return env->NewStringUTF("Engine busy or unavailable");
+    ANativeWindow* window=surface?ANativeWindow_fromSurface(env,surface):nullptr;
+    if(!window)return env->NewStringUTF("No GPU surface");
+    const bool attached=hardware.attach(window);ANativeWindow_release(window);
+    if(!attached)return env->NewStringUTF("Unable to attach GPU surface");
+    if(!openCore("","","gpu_test")){
+        const std::string why=error;closeCore();return env->NewStringUTF(why.c_str());
+    }
+    retro_game_info test{};
+    if(!fn_retro_load_game(&test)){
+        const std::string why=hardware.failure().empty()?"GPU core rejected context":hardware.failure();
+        closeCore();return env->NewStringUTF(why.c_str());
+    }
+    loaded=true;
+    fn_retro_get_system_av_info(&av);
+    if(!hardware.start(av.geometry)){
+        const std::string why=hardware.failure();closeCore();return env->NewStringUTF(why.c_str());
+    }
+    return env->NewStringUTF("");
+}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeGpuTestDevice)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(hardware.device().c_str());
+}
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativeGpuTestStep)(JNIEnv*,jobject){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!loaded||!hardware.active()||stopRequested)return JNI_FALSE;
+    const unsigned before=hardware.frames();
+    fn_retro_run();++runs;
+    return !stopRequested&&hardware.frames()>before?JNI_TRUE:JNI_FALSE;
+}
+#endif
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeCoreName)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(coreName.c_str());}
 JNIEXPORT jfloat JNICALL JNI_METHOD(nativeAspect)(JNIEnv*,jobject){
     std::lock_guard<std::mutex> l(mutex);return av.geometry.aspect_ratio;
@@ -228,6 +297,7 @@ JNIEXPORT jintArray JNICALL JNI_METHOD(nativeStep)(JNIEnv* env,jobject,jint mask
     pad=static_cast<uint16_t>(mask);
     const jint axes[]={lx,ly,rx,ry};for(int i=0;i<4;i++)analogAxes[i]=static_cast<int16_t>(std::clamp(axes[i],-32767,32767));
     audio.clear();fn_retro_run();++runs;
+    if(stopRequested){audio.clear();return nullptr;}
     if(pixels.empty())return env->NewIntArray(0);
     auto arr=env->NewIntArray(static_cast<jsize>(pixels.size()+2));if(!arr)return nullptr;
     jint dims[]={static_cast<jint>(width),static_cast<jint>(height)};

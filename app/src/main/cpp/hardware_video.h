@@ -1,0 +1,40 @@
+#pragma once
+#ifdef __ANDROID__
+#include "libretro.h"
+#include <EGL/egl.h>
+#include <GLES3/gl3.h>
+#include <android/native_window.h>
+#include <string>
+
+// EGL, FBO and window belong exclusively to the core owner thread.
+class HardwareVideo {
+public:
+    ~HardwareVideo() = default; // Explicit close before unloading the core.
+    bool attach(ANativeWindow* window);
+    bool negotiate(retro_hw_render_callback& request);
+    bool start(const retro_game_geometry& geometry);
+    bool present(unsigned width, unsigned height);
+    void endCore();
+    void close();
+    bool active() const { return running; }
+    bool requested() const { return negotiated; }
+    bool available() const { return window != nullptr; }
+    const std::string& failure() const { return error; }
+    const std::string& device() const { return renderer; }
+    unsigned frames() const { return count; }
+private:
+    static uintptr_t framebuffer();
+    static retro_proc_address_t proc(const char* name);
+    bool fail(const char* stage);
+    ANativeWindow* window=nullptr;
+    EGLDisplay display=EGL_NO_DISPLAY;
+    EGLContext context=EGL_NO_CONTEXT;
+    EGLSurface surface=EGL_NO_SURFACE;
+    GLuint fbo=0, color=0, depthStencil=0;
+    unsigned targetWidth=0,targetHeight=0,count=0;
+    retro_hw_render_callback callback{};
+    bool negotiated=false,running=false;
+    std::string error,renderer;
+    static HardwareVideo* owner;
+};
+#endif

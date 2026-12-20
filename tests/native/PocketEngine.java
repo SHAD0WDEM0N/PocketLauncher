@@ -47,6 +47,8 @@ public class PocketEngine {
         check(nativeStats()[0]==1,"Exactly one hidden warmup frame");
         check(nativeAudio().length==0,"Warmup audio must not escape");
         check(step()==3,"Cold resume restores exact saved position");
+        // Libretro joypad A is bit 8. Simulate a buggy software core sending the HW sentinel.
+        check(nativeStep(1<<8,0,0,0,0)==null,"Hardware marker must not be dereferenced by software host");
         nativeClose();
         check(!nativeLoadState(saved),"Closed core rejects state");
         nativeShutdown();

@@ -768,7 +768,7 @@ class MainActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
             launch {
                 viewModel.actions.collect { action ->
-                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT,LibraryAction.PERSONALISATION))) {
+                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT,LibraryAction.PERSONALISATION,LibraryAction.GPU_DIAGNOSTIC))) {
                         if(action==LibraryAction.STOP_ENRICHMENT){
                             if(viewModel.uiState.value.onlineEnrichment){
                                 viewModel.scrapeProgress("Stopping online matching",0,1,"Keeping imported games…",online=true)
@@ -779,6 +779,11 @@ class MainActivity : ComponentActivity() {
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
                                 launchRetro(state.systems[state.systemIndex].shortName,game)
+                            }
+                        }
+                        else if(action==LibraryAction.GPU_DIAGNOSTIC){
+                            if(!gameRunning&&!com.example.pocketlauncher.engine.CoreDiagnosticActivity.isSessionActive()){
+                                startActivity(Intent(this@MainActivity,com.example.pocketlauncher.engine.GpuDiagnosticActivity::class.java))
                             }
                         }
                         else if(action==LibraryAction.UPDATE){updater.show()}

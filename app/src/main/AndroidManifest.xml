@@ -35,6 +35,7 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
+        <activity android:name=".engine.GpuDiagnosticActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity android:name=".engine.CoreDiagnosticActivity" android:exported="false" android:screenOrientation="landscape" />
         <activity
             android:name=".MainActivity"

@@ -224,3 +224,7 @@ Game Boy Advance casing silhouette refined with the original AGB-001 front profi
 ## Phase 2.13.5 (development)
 
 Cross-platform artwork reliability, direct Libretro cover lookup and a smaller box-art index. See [Phase 2.13.5](docs/PHASE-2.13.5.md).
+
+## Phase 2.14.1 (development)
+
+GLES 3.x Libretro hardware-rendering foundation and opt-in GPU diagnostic. No new gameplay core yet. See [Phase 2.14.1](docs/PHASE-2.14.1.md).
