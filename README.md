@@ -178,3 +178,7 @@ The three home icons now use original, low-resolution 32×32 pixel sprites: a da
 ### Phase 2.10.4 — Selected home icons (v0.20.4)
 
 Owner-selected original concept sprites: R2 (classic controller), A2 (four app tiles), and S1 (gear and tools). The exact 32×32 transparent PNGs are bundled, with unchanged integer nearest-neighbour display, dashboard structure, themes and navigation. See [Phase 2.10.4 test notes](docs/PHASE-2.10.4.md).
+
+### Phase 2.10.5 — Minimal home outline icons (v0.20.5)
+
+The dashboard switches from pixel-art PNGs to modern, locally bundled vector outlines: a rounded gamepad, four simple circles, and a softly rounded cog. Cool blue-grey and mint outlines adapt to Jet Black and Pearl White. The existing layout, retro font, controls and all emulator functionality are retained. See [Phase 2.10.5 test notes](docs/PHASE-2.10.5.md).

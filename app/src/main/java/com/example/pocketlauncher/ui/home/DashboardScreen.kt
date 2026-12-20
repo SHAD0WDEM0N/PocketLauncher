@@ -1,7 +1,6 @@
 package com.example.pocketlauncher.ui.home
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,16 +15,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pocketlauncher.PocketUiState
@@ -40,22 +37,28 @@ import com.example.pocketlauncher.theme.PixelFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Original 32x32 pixel sprites; use integer scaling for even, crisp pixel blocks. */
+/** Minimal smooth vector glyphs; use theme-aware outline colours, not pixel-art scaling. */
 @Composable
 private fun DashboardGlyph(item:DashboardItem,modifier:Modifier){
+    val palette=LocalPocketPalette.current
     val id=when(item){
-        DashboardItem.RETRO->R.drawable.dashboard_retro
-        DashboardItem.APPS->R.drawable.dashboard_apps
-        DashboardItem.SETTINGS->R.drawable.dashboard_settings
+        DashboardItem.RETRO->R.drawable.dashboard_outline_retro
+        DashboardItem.APPS->R.drawable.dashboard_outline_apps
+        DashboardItem.SETTINGS->R.drawable.dashboard_outline_settings
     }
-    val art=ImageBitmap.imageResource(id)
-    Canvas(modifier){
-        val side=minOf(size.width,size.height).toInt()
-        if(side<=0)return@Canvas
-        // Whole-number enlargement avoids uneven pixel widths on small displays.
-        val drawSide=if(side>=art.width)(side/art.width)*art.width else side
-        drawImage(art,dstOffset=IntOffset(((size.width-drawSide)/2).toInt(),((size.height-drawSide)/2).toInt()),
-            dstSize=IntSize(drawSide,drawSide),filterQuality=FilterQuality.None)
+    val light=palette.background==Color.White
+    val tint=if(item==DashboardItem.APPS){
+        if(light)Color(0xFF24796F) else Color(0xFF8ACBC2)
+    }else{
+        if(light)Color(0xFF526680) else Color(0xFFB8C9DF)
+    }
+    Box(modifier,contentAlignment=Alignment.Center){
+        Image(
+            painter=painterResource(id),
+            contentDescription=null,
+            modifier=Modifier.fillMaxSize(.78f),
+            colorFilter=ColorFilter.tint(tint)
+        )
     }
 }
 
@@ -72,7 +75,7 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
                 Column(Modifier.weight(1f).fillMaxHeight().pixelPanel(palette,selected).clickable{onChoice(item)}
                     .padding(horizontal=(5*unit).dp,vertical=(8*unit).dp),
                     verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                    // Make the artwork the focal point, without changing card dimensions or controls.
+                    // Keep the same dashboard icon slot, with a restrained outline symbol inside.
                     DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*.58f)))
                     Spacer(Modifier.height((5*unit).dp))
                     Text(item.title,color=if(selected)palette.accent else palette.text,fontFamily=PixelFontFamily,
