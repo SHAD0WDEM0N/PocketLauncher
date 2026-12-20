@@ -8,6 +8,13 @@ import com.example.pocketlauncher.ui.home.emptySystems
 import com.example.pocketlauncher.ui.home.SampleSystem
 import com.example.pocketlauncher.ui.home.SampleGame
 import com.example.pocketlauncher.library.GameHistory
+import com.example.pocketlauncher.apps.AndroidApp
+import com.example.pocketlauncher.apps.AndroidAppLibrary
+import com.example.pocketlauncher.apps.AndroidAction
+import com.example.pocketlauncher.apps.AppPreferences
+import com.example.pocketlauncher.apps.AppOption
+import com.example.pocketlauncher.apps.AppTab
+import com.example.pocketlauncher.apps.DashboardItem
 import com.example.pocketlauncher.theme.PocketAppearance
 import com.example.pocketlauncher.ui.home.settingsItems
 import kotlinx.coroutines.channels.Channel
@@ -19,11 +26,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT }
-enum class Screen { HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, GAME_LIBRARY, APPEARANCE }
+enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, GAME_LIBRARY, APPEARANCE }
 enum class GameLibraryTab { RECENT, FAVOURITES }
 data class HistoryEntry(val systemIndex:Int,val gameIndex:Int,val system:SampleSystem,val game:SampleGame,val key:String,val record:GameHistory)
 data class PocketUiState(
-    val screen: Screen = Screen.SYSTEMS,
+    val screen: Screen = Screen.DASHBOARD,
     val menuIndex: Int = 0,
     val systemIndex: Int = 0,
     val settingsIndex: Int = 0,
@@ -39,7 +46,7 @@ data class PocketUiState(
     val systemCarouselPosition: Long = 0L,
     val rawInput: String = "",
     val rememberedGames: List<Int> = List(emptySystems.size) { 0 },
-    val settingsReturn: Screen = Screen.SYSTEMS,
+    val settingsReturn: Screen = Screen.DASHBOARD,
     val engineReady: Boolean = false,
     val inputEvents: List<ButtonEvent> = emptyList(),
     val currentlyHeld: Set<PocketButton> = emptySet(),
@@ -49,7 +56,16 @@ data class PocketUiState(
     val detailsReturn:Screen = Screen.HOME,
     val appearance:PocketAppearance=PocketAppearance.BLACK,
     val appearanceIndex:Int=0,
+    val dashboardItem:DashboardItem=DashboardItem.RETRO,
+    val androidApps:List<AndroidApp> = emptyList(),
+    val appPreferences:AppPreferences=AppPreferences(),
+    val appTab:AppTab=AppTab.ALL,
+    val appIndex:Int=0,
+    val appsLoading:Boolean=true,
+    val appsError:Boolean=false,
 ) {
+    val visibleAndroidApps:List<AndroidApp> get()=AndroidAppLibrary.filter(androidApps,appPreferences,appTab)
+    val selectedAndroidApp:AndroidApp? get()=visibleAndroidApps.getOrNull(appIndex)
     // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
     val visibleSystemIndices:List<Int>
         get()=systems.indices.filter{systems[it].games.isNotEmpty()||systems[it].shortName in pinnedSystems}
@@ -78,8 +94,70 @@ data class PocketUiState(
 class MainViewModel : ViewModel() {
     private val actionsChannel = Channel<LibraryAction>(Channel.BUFFERED)
     val actions = actionsChannel.receiveAsFlow()
+    // Independent from ROM loading and enrichment; native launches never wait for a scraper.
+    private val androidActionsChannel=Channel<AndroidAction>(Channel.BUFFERED)
+    val androidActions=androidActionsChannel.receiveAsFlow()
     private val _uiState = MutableStateFlow(PocketUiState())
     val uiState: StateFlow<PocketUiState> = _uiState.asStateFlow()
+    private var saveAppPreferences:(AppPreferences)->Unit={}
+    fun attachAppPreferences(preferences:AppPreferences,persist:(AppPreferences)->Unit){
+        saveAppPreferences=persist
+        _uiState.update{s->retainAppSelection(s,s.copy(appPreferences=preferences))}
+    }
+    fun appsLoading(){_uiState.update{it.copy(appsLoading=true,appsError=false)}}
+    fun appsFailed(){_uiState.update{it.copy(appsLoading=false,appsError=true)}}
+    fun replaceAndroidApps(apps:List<AndroidApp>){
+        val ordered=AndroidAppLibrary.ordered(apps)
+        _uiState.update{s->retainAppSelection(s,s.copy(androidApps=ordered,appsLoading=false,appsError=false))}
+    }
+    private fun retainAppSelection(old:PocketUiState,next:PocketUiState)=next.copy(
+        appIndex=AndroidAppLibrary.retain(old.visibleAndroidApps,old.appIndex,next.visibleAndroidApps))
+    fun selectAppTab(tab:AppTab){
+        _uiState.update{s->if(s.screen==Screen.ANDROID_APPS&&tab!=s.appTab)s.copy(appTab=tab,appIndex=0) else s}
+    }
+    fun selectDashboard(item:DashboardItem){
+        if(_uiState.value.screen!=Screen.DASHBOARD)return
+        _uiState.update{s->s.copy(dashboardItem=item,screen=when(item){
+            DashboardItem.RETRO->Screen.SYSTEMS
+            DashboardItem.APPS->Screen.ANDROID_APPS
+            DashboardItem.SETTINGS->Screen.DASHBOARD
+        })}
+        if(item==DashboardItem.SETTINGS)androidActionsChannel.trySend(AndroidAction.Settings)
+        if(item==DashboardItem.APPS)androidActionsChannel.trySend(AndroidAction.Refresh)
+    }
+    fun launchAndroidApp(id:String){
+        val s=_uiState.value
+        if(s.screen!=Screen.ANDROID_APPS)return
+        val index=s.visibleAndroidApps.indexOfFirst{it.id==id}
+        if(index<0)return
+        val app=s.visibleAndroidApps[index]
+        _uiState.update{it.copy(appIndex=index)}
+        androidActionsChannel.trySend(AndroidAction.Launch(app))
+    }
+    fun manageAndroidApp(id:String){
+        val s=_uiState.value
+        if(s.screen!=Screen.ANDROID_APPS)return
+        val index=s.visibleAndroidApps.indexOfFirst{it.id==id}
+        if(index<0)return
+        val app=s.visibleAndroidApps[index]
+        _uiState.update{it.copy(appIndex=index)}
+        androidActionsChannel.trySend(AndroidAction.Manage(app))
+    }
+    fun updateAppOption(id:String,option:AppOption){
+        val s=_uiState.value
+        if(s.androidApps.none{it.id==id})return
+        val next=when(option){
+            AppOption.FAVOURITE->s.appPreferences.toggleFavourite(id)
+            AppOption.HIDE->s.appPreferences.toggleHidden(id)
+            AppOption.MARK_GAME->s.appPreferences.classify(id,true)
+            AppOption.MARK_APP->s.appPreferences.classify(id,false)
+            AppOption.AUTO_CATEGORY->s.appPreferences.classify(id,null)
+        }
+        saveAppPreferences(next)
+        _uiState.update{current->retainAppSelection(current,current.copy(appPreferences=next))}
+    }
+    private fun settingsBack(s:PocketUiState)=if(s.settingsReturn==Screen.HOME&&!s.hasVisibleSystems)Screen.SYSTEMS else s.settingsReturn
+
     private var saveAppearance:(PocketAppearance)->Unit={}
     fun attachAppearance(appearance:PocketAppearance,persist:(PocketAppearance)->Unit){
         saveAppearance=persist
@@ -142,8 +220,17 @@ class MainViewModel : ViewModel() {
         }
         if (!pressed) return true
         val current = _uiState.value
-        if(current.onlineEnrichment && button==PocketButton.Y && current.screen in listOf(Screen.SYSTEMS,Screen.HOME)){
+        if(current.onlineEnrichment && button==PocketButton.Y && current.screen in listOf(Screen.SYSTEMS,Screen.HOME,Screen.DASHBOARD)){
             actionsChannel.trySend(LibraryAction.STOP_ENRICHMENT);return true
+        }
+        if(current.screen==Screen.DASHBOARD&&button==PocketButton.A){selectDashboard(current.dashboardItem);return true}
+        if(current.screen==Screen.ANDROID_APPS){
+            when(button){
+                PocketButton.A->{current.selectedAndroidApp?.let{launchAndroidApp(it.id)};return true}
+                PocketButton.X->{current.selectedAndroidApp?.let{updateAppOption(it.id,AppOption.FAVOURITE)};return true}
+                PocketButton.Y->{current.selectedAndroidApp?.let{manageAndroidApp(it.id)};return true}
+                else->Unit
+            }
         }
         if(current.screen==Screen.SYSTEMS&&button==PocketButton.X){
             if(!current.scanning)actionsChannel.trySend(LibraryAction.MANAGE_SYSTEMS)
@@ -171,6 +258,21 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.DETAILS && button==PocketButton.X){if(!current.scanning)actionsChannel.trySend(LibraryAction.MANUAL);return true}
         _uiState.update { s ->
             when (s.screen) {
+                Screen.DASHBOARD -> when(button){
+                    PocketButton.LEFT,PocketButton.UP,PocketButton.L1 -> s.copy(dashboardItem=DashboardItem.entries[Math.floorMod(s.dashboardItem.ordinal-1,DashboardItem.entries.size)])
+                    PocketButton.RIGHT,PocketButton.DOWN,PocketButton.R1 -> s.copy(dashboardItem=DashboardItem.entries[(s.dashboardItem.ordinal+1)%DashboardItem.entries.size])
+                    PocketButton.START,PocketButton.MENU -> s.copy(screen=Screen.SETTINGS,settingsIndex=0,settingsReturn=Screen.DASHBOARD)
+                    else->s
+                }
+                Screen.ANDROID_APPS -> when(button){
+                    PocketButton.LEFT,PocketButton.RIGHT,PocketButton.UP,PocketButton.DOWN -> s.copy(appIndex=AndroidAppLibrary.move(s.appIndex,s.visibleAndroidApps.size,
+                        when(button){PocketButton.LEFT->-1;PocketButton.RIGHT->1;else->0},
+                        when(button){PocketButton.UP->-1;PocketButton.DOWN->1;else->0}))
+                    PocketButton.L1,PocketButton.R1 -> s.copy(appTab=AppTab.entries[Math.floorMod(s.appTab.ordinal+(if(button==PocketButton.L1)-1 else 1),AppTab.entries.size)],appIndex=0)
+                    PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.APPS)
+                    PocketButton.START,PocketButton.MENU -> s.copy(screen=Screen.SETTINGS,settingsIndex=0,settingsReturn=Screen.ANDROID_APPS)
+                    else->s
+                }
                 Screen.HOME -> when (button) {
                     PocketButton.LEFT -> moveGame(s, -1)
                     PocketButton.RIGHT -> moveGame(s, 1)
@@ -186,7 +288,7 @@ class MainViewModel : ViewModel() {
                     PocketButton.RIGHT, PocketButton.DOWN, PocketButton.R1 -> moveSystem(s, 1)
                     PocketButton.A -> s.copy(screen = Screen.HOME)
                     PocketButton.SELECT -> s.copy(screen=Screen.GAME_LIBRARY,libraryIndex=0,libraryTab=GameLibraryTab.RECENT,detailsReturn=Screen.HOME)
-                    PocketButton.B -> s
+                    PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO)
                     PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.SYSTEMS)
                     else -> s
                 }
@@ -207,9 +309,9 @@ class MainViewModel : ViewModel() {
                     PocketButton.A -> when(settingsItems[s.settingsIndex]){
                         "Controller diagnostics"->s.copy(screen=Screen.INPUT_TEST,currentlyHeld=emptySet(),inputEvents=emptyList())
                         "Appearance"->s.copy(screen=Screen.APPEARANCE,appearanceIndex=s.appearance.ordinal)
-                        else->s.copy(screen=if(s.hasVisibleSystems)s.settingsReturn else Screen.SYSTEMS)
+                        else->s.copy(screen=settingsBack(s))
                     }
-                    PocketButton.B, PocketButton.START -> s.copy(screen = if(s.hasVisibleSystems)s.settingsReturn else Screen.SYSTEMS)
+                    PocketButton.B, PocketButton.START -> s.copy(screen = settingsBack(s))
                     else -> s
                 }
                 Screen.APPEARANCE -> when(button){
@@ -258,7 +360,7 @@ class MainViewModel : ViewModel() {
             val menu=next.rememberedGames.getOrElse(index){0}
             next.copy(systemIndex=index,systemCarouselPosition=position,screen=screen,menuIndex=menu,
                 carouselPosition=if(index==s.systemIndex)s.carouselPosition else menu.toLong(),
-                settingsReturn=if(visible.isEmpty())Screen.SYSTEMS else s.settingsReturn)
+                settingsReturn=if(visible.isEmpty()&&s.settingsReturn==Screen.HOME)Screen.SYSTEMS else s.settingsReturn)
         }
     }
     fun replaceLibrary(systems:List<SampleSystem>,status:String,online:Boolean=false,preserveSelection:Boolean=false) {
@@ -283,7 +385,7 @@ class MainViewModel : ViewModel() {
                 else->s.screen
             }
             retainLibrarySelection(s,next.copy(systemIndex=index,systemCarouselPosition=systemPosition,menuIndex=selected,rememberedGames=remembered,carouselPosition=position,screen=screen,
-                settingsReturn=if(visible.isEmpty())Screen.SYSTEMS else s.settingsReturn,
+                settingsReturn=if(visible.isEmpty()&&s.settingsReturn==Screen.HOME)Screen.SYSTEMS else s.settingsReturn,
                 scanning=online,onlineEnrichment=online,scanDone=if(online)s.scanDone else 0,scanTotal=if(online)s.scanTotal else 0,
                 scanTitle=if(online)s.scanTitle else "",libraryStatus=status))
         }
@@ -294,7 +396,7 @@ class MainViewModel : ViewModel() {
     fun scrapeProgress(provider:String,index:Int,total:Int,title:String,online:Boolean=false){
         _uiState.update{it.copy(libraryStatus=provider+" • "+index+"/"+total,scanning=true,onlineEnrichment=online,scanDone=index,scanTotal=total,scanTitle=title)}
     }
-    fun goHome(){_uiState.update{it.copy(screen=Screen.SYSTEMS,settingsReturn=Screen.SYSTEMS,detailsReturn=Screen.HOME,currentlyHeld=emptySet())}}
+    fun goHome(){_uiState.update{it.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO,settingsReturn=Screen.DASHBOARD,detailsReturn=Screen.HOME,currentlyHeld=emptySet())}}
     fun rawInput(value:String){if(_uiState.value.screen==Screen.INPUT_TEST)_uiState.update{it.copy(rawInput=value)}}
     fun updateScrapedSystems(systems:List<SampleSystem>,status:String){replaceLibrary(systems,status,preserveSelection=true)}
     fun onEngineReady() { _uiState.update { it.copy(engineReady = true) } }

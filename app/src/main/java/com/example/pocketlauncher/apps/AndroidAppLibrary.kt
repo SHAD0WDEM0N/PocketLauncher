@@ -1,0 +1,76 @@
+package com.example.pocketlauncher.apps
+
+import java.util.Locale
+
+/** Component identity survives renames. No Android objects or bitmaps in the navigation state. */
+data class AndroidApp(
+    val packageName:String,
+    val activityName:String,
+    val label:String,
+    val detectedGame:Boolean,
+    val revision:Long=0
+) {
+    val id:String get()="$packageName/$activityName"
+}
+
+enum class DashboardItem(val title:String) { RETRO("RETRO"), APPS("GAMES & APPS"), SETTINGS("SETTINGS") }
+enum class AppTab(val title:String) { ALL("ALL"), GAMES("GAMES"), APPS("APPS"), FAVOURITES("FAVOURITES"), HIDDEN("HIDDEN") }
+
+data class AppPreferences(
+    val favourites:Set<String> = emptySet(),
+    val hidden:Set<String> = emptySet(),
+    val markedGames:Set<String> = emptySet(),
+    val markedApps:Set<String> = emptySet()
+) {
+    fun isGame(app:AndroidApp):Boolean=when(app.id){
+        in markedGames->true
+        in markedApps->false
+        else->app.detectedGame
+    }
+    fun toggleFavourite(id:String)=copy(favourites=if(id in favourites)favourites-id else favourites+id)
+    fun toggleHidden(id:String)=copy(hidden=if(id in hidden)hidden-id else hidden+id)
+    fun classify(id:String,game:Boolean?)=copy(
+        markedGames=(markedGames-id)+(if(game==true)setOf(id) else emptySet()),
+        markedApps=(markedApps-id)+(if(game==false)setOf(id) else emptySet())
+    )
+}
+
+enum class AppOption { FAVOURITE, HIDE, MARK_GAME, MARK_APP, AUTO_CATEGORY }
+sealed interface AndroidAction {
+    data class Launch(val app:AndroidApp):AndroidAction
+    data class Manage(val app:AndroidApp):AndroidAction
+    data object Settings:AndroidAction
+    data object Refresh:AndroidAction
+}
+
+object AndroidAppLibrary {
+    const val COLUMNS=4
+    fun ordered(apps:List<AndroidApp>)=apps.distinctBy{it.id}.sortedWith(
+        compareBy<AndroidApp>{it.label.lowercase(Locale.ROOT)}.thenBy{it.id})
+    fun filter(ordered:List<AndroidApp>,prefs:AppPreferences,tab:AppTab)=ordered.filter{app->
+        if(tab==AppTab.HIDDEN)app.id in prefs.hidden
+        else app.id !in prefs.hidden && when(tab){
+            AppTab.ALL->true
+            AppTab.GAMES->prefs.isGame(app)
+            AppTab.APPS->!prefs.isGame(app)
+            AppTab.FAVOURITES->app.id in prefs.favourites
+            AppTab.HIDDEN->false
+        }
+    }
+    /** Preserve component selection on refresh; clamp if an app disappears or is hidden. */
+    fun retain(old:List<AndroidApp>,index:Int,next:List<AndroidApp>):Int{
+        val id=old.getOrNull(index)?.id
+        return next.indexOfFirst{it.id==id}.takeIf{it>=0}?:index.coerceIn(0,(next.size-1).coerceAtLeast(0))
+    }
+    fun move(index:Int,count:Int,x:Int,y:Int):Int{
+        if(count<=0)return 0
+        val safe=index.coerceIn(0,count-1)
+        return if(y==0)Math.floorMod(safe+x,count)
+        else {
+            val row=safe/COLUMNS
+            val rows=(count+COLUMNS-1)/COLUMNS
+            val target=Math.floorMod(row+y,rows)
+            (target*COLUMNS+safe%COLUMNS).coerceAtMost(count-1)
+        }
+    }
+}

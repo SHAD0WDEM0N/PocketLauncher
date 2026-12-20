@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import com.example.pocketlauncher.PocketUiState
 import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.GameLibraryTab
+import com.example.pocketlauncher.apps.DashboardItem
+import com.example.pocketlauncher.apps.AppTab
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.ui.museum.MuseumObject
 import com.example.pocketlauncher.ui.museum.CollectorProfiles
@@ -73,7 +75,7 @@ import java.util.Date
 import java.util.Locale
 
 /** Crisp square rails and pixel-corner highlights on the selection surface. */
-private fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=drawBehind{
+internal fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=drawBehind{
     val dot=(size.minDimension*.015f).coerceIn(1f,3f)
     drawRect(Brush.verticalGradient(if(focused)listOf(palette.focusTop,palette.focusBottom) else listOf(palette.panelTop,palette.panelBottom)))
     // A single cool top-edge reflection gives the panels a lightly moulded finish.
@@ -97,7 +99,11 @@ private fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=dra
 }
 
 @Composable
-fun CollectionScreen(state: PocketUiState) {
+fun CollectionScreen(state: PocketUiState,
+                     onDashboardChoice:(DashboardItem)->Unit={},
+                     onAppTab:(AppTab)->Unit={},
+                     onOpenApp:(String)->Unit={},
+                     onManageApp:(String)->Unit={}) {
     val palette=LocalPocketPalette.current
     val context = LocalContext.current
     var status by remember { mutableStateOf("") }
@@ -134,6 +140,8 @@ fun CollectionScreen(state: PocketUiState) {
             Spacer(Modifier.height((8 * unit).dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             when (state.screen) {
+                Screen.DASHBOARD -> DashboardPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onDashboardChoice)
+                Screen.ANDROID_APPS -> AndroidAppsPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onAppTab,onOpenApp,onManageApp)
                 Screen.HOME -> {
                     Row(Modifier.fillMaxWidth().padding(top = (8 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("L1", color = palette.muted, fontSize = (11 * unit).sp)
@@ -252,7 +260,7 @@ fun CollectionScreen(state: PocketUiState) {
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Text(state.scanTitle.ifBlank{state.libraryStatus},color=palette.text,fontSize=(11*unit).sp,
                             modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-                        if(state.onlineEnrichment && state.screen in listOf(Screen.SYSTEMS,Screen.HOME)){
+                        if(state.onlineEnrichment && state.screen in listOf(Screen.SYSTEMS,Screen.HOME,Screen.DASHBOARD)){
                             Spacer(Modifier.width((8*unit).dp));Text("Y Skip online",color=palette.accent,fontSize=(10*unit).sp,maxLines=1)
                         }
                     }
@@ -263,13 +271,15 @@ fun CollectionScreen(state: PocketUiState) {
                             modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=palette.accent,trackColor=palette.track)
                     }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=palette.accent,trackColor=palette.track)
                 }
-            }else Text(state.libraryStatus,color=palette.muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }else if(state.screen !in listOf(Screen.DASHBOARD,Screen.ANDROID_APPS))Text(state.libraryStatus,color=palette.muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             Row(Modifier.fillMaxWidth().padding(top = (7 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                 val hints = when (state.screen) {
+                    Screen.DASHBOARD -> listOf("↔" to "Browse","A" to "Open")
+                    Screen.ANDROID_APPS -> listOf("↔↕" to "Browse","A" to "Open","X" to "Fav","Y" to "Manage","B" to "Home")
                     Screen.HOME -> if(game==null) listOf("A" to "Import","B" to "Systems","L1/R1" to "Switch")
                         else listOf("↔" to "Browse","A" to "Inspect","B" to "Systems","L1/R1" to "Switch")
-                    Screen.SYSTEMS -> if(state.hasVisibleSystems)listOf("↔" to "Browse","A" to "Open","X" to "Systems","SELECT" to "Library") else listOf("A" to "Import","X" to "Add system","SELECT" to "Library")
+                    Screen.SYSTEMS -> if(state.hasVisibleSystems)listOf("↔" to "Browse","A" to "Open","X" to "Systems","SELECT" to "Library","B" to "Home") else listOf("A" to "Import","X" to "Add system","SELECT" to "Library","B" to "Home")
                     Screen.GAME_LIBRARY -> listOf("↔" to "Tabs","↕" to "Browse","A" to "Open","X" to "Favourite","B" to "Back")
                     Screen.APPEARANCE -> listOf("↔" to "Choose", "A" to "Apply", "B" to "Back")
                     Screen.SETTINGS -> listOf("↕" to "Navigate", "A" to "Select", "B" to "Back")
@@ -281,7 +291,7 @@ fun CollectionScreen(state: PocketUiState) {
                     Spacer(Modifier.width((9 * unit).dp))
                 }
                 Spacer(Modifier.weight(1f))
-                if (state.screen == Screen.HOME || state.screen == Screen.SYSTEMS) Hint("START", "Settings", unit)
+                if (state.screen in listOf(Screen.DASHBOARD,Screen.ANDROID_APPS,Screen.HOME,Screen.SYSTEMS)) Hint("START", if(state.screen==Screen.DASHBOARD)"Launcher settings" else "Settings", unit)
                 else Text("v"+com.example.pocketlauncher.BuildConfig.VERSION_NAME, color = palette.accent, fontSize = (10 * unit).sp)
             }
         }

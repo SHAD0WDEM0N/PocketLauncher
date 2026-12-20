@@ -158,3 +158,7 @@ Introduced platform-specific physical packaging and optional media models. See [
 ### Phase 2.9.1 — Box collection polish (v0.19.1)
 
 All consoles now use their physical box or jewel-case presentation exclusively, matching the existing box-art scrapers. Inspection has a subtle automatic front-facing sway and bob, with no manual rotation or R2 media switch. The shelf, cached artwork, game metadata, gameplay and controller launch/back/match/favourite actions are retained. See [Phase 2.9.1 KPA tests](docs/PHASE-2.9.1.md).
+
+### Phase 2.10 — Home dashboard and Android collection (v0.20.0)
+
+Three destinations: Retro, Games & Apps, and native Android Settings. The apps library discovers installed launcher activities, with game/app filtering, favourites, hidden apps, manual categorisation and original icons. START opens PocketLauncher Settings. Default Android Home role is deferred until dashboard testing. See [Phase 2.10 notes](docs/PHASE-2.10.md).

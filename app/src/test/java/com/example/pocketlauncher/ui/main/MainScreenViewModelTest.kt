@@ -11,9 +11,11 @@ import kotlinx.coroutines.flow.first
 
 class MainScreenViewModelTest {
     private val fixtures=emptySystems.map{sys->sys.copy(games=List(5){i->SampleGame("Test $i","Test",0xFF687C51,sha1=sys.shortName+i)})}
-    private fun model()=MainViewModel().apply{replaceLibrary(fixtures,"test")}
+    private fun model()=MainViewModel().apply{replaceLibrary(fixtures,"test");onButton(PocketButton.A)}
     @Test fun initialStateAndEngine() {
-        val vm = model()
+        val vm = MainViewModel().apply{replaceLibrary(fixtures,"test")}
+        assertEquals(Screen.DASHBOARD, vm.uiState.value.screen)
+        vm.onButton(PocketButton.A)
         assertEquals(Screen.SYSTEMS, vm.uiState.value.screen)
         assertFalse(vm.uiState.value.engineReady)
         vm.onEngineReady()
@@ -79,7 +81,7 @@ class MainScreenViewModelTest {
         vm.onButton(PocketButton.B)
         assertEquals(Screen.SETTINGS,vm.uiState.value.screen)
         vm.onButton(PocketButton.B)
-        assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
+        assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
         assertEquals(white,vm.uiState.value.appearance)
         assertEquals(black,com.example.pocketlauncher.theme.PocketAppearance.fromStored("unknown"))
     }
@@ -140,7 +142,7 @@ class MainScreenViewModelTest {
         assertEquals(1,vm.uiState.value.menuIndex)
         assertTrue(vm.uiState.value.scanning)
         vm.goHome()
-        assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
+        assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
         assertTrue(vm.uiState.value.scanning)
     }
     @Test fun systemCarouselWrapsAndKeepsSelectedConsoleDuringOnlineUpdates(){
@@ -162,6 +164,7 @@ class MainScreenViewModelTest {
         val vm=MainViewModel()
         val partial=fixtures.map{if(it.shortName in setOf("GBA","GG"))it else it.copy(games=emptyList())}
         vm.replaceLibrary(partial,"Imported")
+        vm.onButton(PocketButton.A)
         assertEquals(listOf("GBA","GG"),vm.uiState.value.visibleSystems.map{it.shortName})
         assertEquals(2,vm.uiState.value.systemIndex)
         assertEquals(0,vm.uiState.value.visibleIndex)
@@ -193,6 +196,7 @@ class MainScreenViewModelTest {
     }
     @Test fun emptyLibrarySafe() {
         val vm=MainViewModel()
+        vm.onButton(PocketButton.A)
         vm.onButton(PocketButton.LEFT)
         vm.onButton(PocketButton.RIGHT)
         vm.onButton(PocketButton.A)

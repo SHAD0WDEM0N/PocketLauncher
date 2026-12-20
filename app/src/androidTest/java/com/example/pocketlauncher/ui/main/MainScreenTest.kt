@@ -1,6 +1,10 @@
 package com.example.pocketlauncher.ui.main
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.example.pocketlauncher.apps.AndroidApp
+import com.example.pocketlauncher.apps.DashboardItem
+import org.junit.Assert.assertEquals
 import com.example.pocketlauncher.PocketUiState
 import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.ui.home.CollectionScreen
@@ -13,7 +17,7 @@ import org.junit.Test
 class MainScreenTest {
     @get:Rule val composeTestRule = createComposeRule()
     @Test fun emptyLibraryShowsNoFakeSystems() {
-        composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState()) } }
+        composeTestRule.setContent { PocketLauncherTheme { CollectionScreen(PocketUiState(screen=Screen.SYSTEMS)) } }
         composeTestRule.onNodeWithText("POCKETLAUNCHER").assertExists()
         composeTestRule.onNodeWithText("NO SYSTEMS FOUND").assertExists()
         composeTestRule.onNodeWithText("GAME BOY").assertDoesNotExist()
@@ -50,5 +54,24 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("GAME BOY COLOR").assertExists()
         composeTestRule.onNodeWithText("NES").assertExists()
         composeTestRule.onNodeWithText("GAME BOY").assertDoesNotExist()
+    }
+    @Test fun dashboardContainsThreeDestinations(){
+        var clicked:DashboardItem?=null
+        composeTestRule.setContent{PocketLauncherTheme{
+            CollectionScreen(PocketUiState(),onDashboardChoice={clicked=it})
+        }}
+        composeTestRule.onNodeWithText("RETRO").assertExists()
+        composeTestRule.onNodeWithText("GAMES & APPS").performClick()
+        composeTestRule.runOnIdle{assertEquals(DashboardItem.APPS,clicked)}
+        composeTestRule.onNodeWithText("SETTINGS").assertExists()
+    }
+    @Test fun androidAppsShowOriginalLabelsAndFilters(){
+        val app=AndroidApp("test.example","test.example.Main","Example Game",true)
+        composeTestRule.setContent{PocketLauncherTheme{
+            CollectionScreen(PocketUiState(screen=Screen.ANDROID_APPS,androidApps=listOf(app),appsLoading=false))
+        }}
+        composeTestRule.onNodeWithText("Example Game").assertExists()
+        composeTestRule.onNodeWithText("GAMES").assertExists()
+        composeTestRule.onNodeWithText("FAVOURITES").assertExists()
     }
 }

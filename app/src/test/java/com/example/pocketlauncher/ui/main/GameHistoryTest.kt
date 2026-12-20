@@ -55,6 +55,7 @@ class GameHistoryTest{
         val changes=mutableListOf<Pair<String,Boolean>>()
         vm.replaceLibrary(systems,"Ready")
         vm.attachHistory(mapOf(gbKey to GameHistory(true,1000,100),gbaKey to GameHistory(false,2000,200))){key,value->changes.add(key to value)}
+        vm.onButton(PocketButton.A)
         vm.onButton(PocketButton.SELECT)
         assertEquals(Screen.GAME_LIBRARY,vm.uiState.value.screen)
         assertEquals(listOf(gbaKey,gbKey),vm.uiState.value.historyEntries.map{it.key})
@@ -77,6 +78,7 @@ class GameHistoryTest{
         val vm=MainViewModel()
         vm.replaceLibrary(systems,"Ready")
         vm.refreshHistory(mapOf(gbKey to GameHistory(true,10,20),gbaKey to GameHistory(true,20,30)))
+        vm.onButton(PocketButton.A)
         vm.onButton(PocketButton.SELECT)
         vm.onButton(PocketButton.DOWN)
         assertEquals(gbKey,vm.uiState.value.historyEntries[vm.uiState.value.libraryIndex].key)
@@ -89,6 +91,6 @@ class GameHistoryTest{
         assertTrue(vm.uiState.value.gameHistory.getValue(gbKey).favourite)
         assertEquals(0,vm.uiState.value.libraryIndex)
         vm.goHome()
-        assertEquals(Screen.SYSTEMS,vm.uiState.value.screen)
+        assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
     }
 }

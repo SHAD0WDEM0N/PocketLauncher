@@ -13,6 +13,19 @@ import com.example.pocketlauncher.library.RomLibrary
 import androidx.activity.result.contract.ActivityResultContracts
 import android.net.Uri
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import com.example.pocketlauncher.apps.AndroidApp
+import com.example.pocketlauncher.apps.AndroidAppCatalog
+import com.example.pocketlauncher.apps.AndroidAction
+import com.example.pocketlauncher.apps.AppPreferences
+import com.example.pocketlauncher.apps.AppOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -45,6 +58,65 @@ class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
     private val library by lazy { RomLibrary(applicationContext) }
     private val historyStore by lazy{com.example.pocketlauncher.library.GameHistoryStore(applicationContext)}
+    private val appCatalog by lazy{AndroidAppCatalog(applicationContext)}
+    private val appPreferences by lazy{getSharedPreferences("android_collection",MODE_PRIVATE)}
+    private var appsJob:kotlinx.coroutines.Job?=null
+    private var appsReceiverRegistered=false
+    private var nativeLaunching=false
+    private val appChanges=object:BroadcastReceiver(){
+        override fun onReceive(context:Context?,intent:Intent?){refreshAndroidApps()}
+    }
+    private fun refreshAndroidApps(){
+        appsJob?.cancel()
+        viewModel.appsLoading()
+        appsJob=lifecycleScope.launch {
+            try{
+                viewModel.replaceAndroidApps(withContext(Dispatchers.IO){appCatalog.discover()})
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){viewModel.appsFailed()}
+        }
+    }
+    private fun readAppPreferences()=AppPreferences(
+        favourites=appPreferences.getStringSet("favourites",emptySet()).orEmpty().toSet(),
+        hidden=appPreferences.getStringSet("hidden",emptySet()).orEmpty().toSet(),
+        markedGames=appPreferences.getStringSet("marked_games",emptySet()).orEmpty().toSet(),
+        markedApps=appPreferences.getStringSet("marked_apps",emptySet()).orEmpty().toSet())
+    private fun persistAppPreferences(prefs:AppPreferences){
+        appPreferences.edit().putStringSet("favourites",prefs.favourites.toSet())
+            .putStringSet("hidden",prefs.hidden.toSet()).putStringSet("marked_games",prefs.markedGames.toSet())
+            .putStringSet("marked_apps",prefs.markedApps.toSet()).apply()
+    }
+    private fun launchNative(intent:Intent){
+        if(nativeLaunching||gameRunning||pickingFolder||isFinishing||isDestroyed)return
+        nativeLaunching=true
+        try{startActivity(intent)}
+        catch(_:android.content.ActivityNotFoundException){
+            nativeLaunching=false
+            Toast.makeText(this,"Application is no longer available.",Toast.LENGTH_SHORT).show()
+            refreshAndroidApps()
+        }catch(_:SecurityException){
+            nativeLaunching=false
+            Toast.makeText(this,"Android blocked access to this application.",Toast.LENGTH_SHORT).show()
+            refreshAndroidApps()
+        }
+    }
+    private fun androidAppOptions(app:AndroidApp){
+        if(isFinishing||isDestroyed||gameRunning||nativeLaunching||pickingFolder)return
+        val state=viewModel.uiState.value
+        if(state.androidApps.none{it.id==app.id})return
+        val prefs=state.appPreferences
+        val options=mutableListOf(
+            (if(app.id in prefs.favourites)"Remove favourite" else "Add to favourites") to AppOption.FAVOURITE,
+            (if(app.id in prefs.hidden)"Show in library" else "Hide from library") to AppOption.HIDE,
+            (if(prefs.isGame(app))"Mark as app" else "Mark as game") to (if(prefs.isGame(app))AppOption.MARK_APP else AppOption.MARK_GAME)
+        )
+        if(app.id in prefs.markedGames||app.id in prefs.markedApps)options.add("Automatic category" to AppOption.AUTO_CATEGORY)
+        val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle(app.label).setItems(options.map{it.first}.toTypedArray()){_,i->viewModel.updateAppOption(app.id,options[i].second)}
+            .setNegativeButton("Back",null).create()
+        showControllerDialog(dialog)
+    }
+
     private var libraryRoot: Uri? = null
     private val systemPreferences by lazy{getSharedPreferences("system_visibility",MODE_PRIVATE)}
     private fun pinnedSystems()=systemPreferences.getStringSet("pinned",emptySet()).orEmpty().toSet()
@@ -135,7 +207,7 @@ class MainActivity : ComponentActivity() {
         val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("BIOS")
             .setItems(rows.toTypedArray()){_,index->biosPlatformMenu(platforms[index])}
             .setNegativeButton("Back",null).create()
-        showBiosDialog(dialog)
+        showControllerDialog(dialog)
     }
     private fun biosPlatformMenu(platform:BiosPlatform,message:String?=null){
         if(isFinishing||isDestroyed||gameRunning)return
@@ -150,9 +222,9 @@ class MainActivity : ComponentActivity() {
             }
             .setNegativeButton("Back"){_,_->biosMenu()}
             .setOnCancelListener{biosMenu()}.create()
-        showBiosDialog(dialog)
+        showControllerDialog(dialog)
     }
-    private fun showBiosDialog(dialog:android.app.AlertDialog){
+    private fun showControllerDialog(dialog:android.app.AlertDialog){
         // Keep hardware B as Back, and A as the focused row/button's confirmation.
         var aPressed=false
         var bPressed=false
@@ -327,7 +399,12 @@ class MainActivity : ComponentActivity() {
         if(!gameRunning&&!pickingFolder)resetOnResume=true
         super.onPause()
     }
-    override fun onResume(){super.onResume();if(resetOnResume&&!gameRunning&&!pickingFolder){viewModel.goHome();resetOnResume=false}}
+    override fun onResume(){
+        super.onResume()
+        nativeLaunching=false
+        if(resetOnResume&&!gameRunning&&!pickingFolder){viewModel.goHome();resetOnResume=false}
+        refreshAndroidApps()
+    }
 
     override fun onSaveInstanceState(outState:Bundle){
         super.onSaveInstanceState(outState)
@@ -336,6 +413,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stickHandler.removeCallbacksAndMessages(null)
+        appsJob?.cancel()
+        if(appsReceiverRegistered){unregisterReceiver(appChanges);appsReceiverRegistered=false}
         super.onDestroy()
     }
 
@@ -352,6 +431,37 @@ class MainActivity : ComponentActivity() {
         viewModel.attachAppearance(AppearancePreferences.load(appearanceContext)){AppearancePreferences.save(appearanceContext,it)}
         viewModel.setPinnedSystems(pinnedSystems())
         viewModel.attachHistory(historyStore.snapshot(),historyStore::setFavourite)
+        viewModel.attachAppPreferences(readAppPreferences(),::persistAppPreferences)
+        val filter=IntentFilter().apply{
+            addAction(Intent.ACTION_PACKAGE_ADDED);addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED);addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this,appChanges,filter,ContextCompat.RECEIVER_EXPORTED)
+        appsReceiverRegistered=true
+        // Run native actions independently of any ROM scan, metadata load or scraper.
+        lifecycleScope.launch {
+            viewModel.androidActions.collect { action ->
+                if(!isFinishing&&!isDestroyed){
+                    when(action){
+                        AndroidAction.Refresh->refreshAndroidApps()
+                        AndroidAction.Settings->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))launchNative(Intent(Settings.ACTION_SETTINGS))
+                        is AndroidAction.Launch->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))launchNative(appCatalog.launchIntent(action.app))
+                        is AndroidAction.Manage->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))androidAppOptions(action.app)
+                    }
+                }
+            }
+        }
+        onBackPressedDispatcher.addCallback(this,object:OnBackPressedCallback(true){
+            override fun handleOnBackPressed(){
+                if(viewModel.uiState.value.screen==Screen.DASHBOARD){
+                    isEnabled=false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled=true
+                }else viewModel.onButton(PocketButton.B)
+            }
+        })
+
         viewModel.libraryProgress("Loading saved library…")
         lifecycleScope.launch {
             try {

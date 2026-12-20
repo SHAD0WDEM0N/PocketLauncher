@@ -9,6 +9,7 @@ fun MainNavigation(uiState: PocketUiState, viewModel: MainViewModel) {
     if (uiState.screen == Screen.INPUT_TEST) {
         InputTestScreen(events = uiState.inputEvents, currentlyHeld = uiState.currentlyHeld, rawInput = uiState.rawInput)
     } else {
-        CollectionScreen(uiState)
+        CollectionScreen(uiState,onDashboardChoice=viewModel::selectDashboard,onAppTab=viewModel::selectAppTab,
+            onOpenApp=viewModel::launchAndroidApp,onManageApp=viewModel::manageAndroidApp)
     }
 }
