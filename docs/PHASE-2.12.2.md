@@ -1,0 +1,7 @@
+# Phase 2.12.2 (0.22.2)
+
+- Home always contains Retro, Games & apps, Settings and Recently played. Three full cards occupy the screen, with a horizontally animated and touch-scrollable carousel. The recent card is reachable on empty libraries, and the row indicates the focused destination.
+- Recently played displays the five newest distinct playable records (last play or latest complete saved state). Universal search, history storage, favourites, and all save slots are unchanged.
+- The pinned mGBA core declares `mgba_sgb_borders` ON by default; the host explicitly returns OFF. Model autodetection and GB/GBC colours are kept.
+- Cold resume previously failed at the JNI bridge's `runs == 0` guard, before the core could receive the state. The bridge now validates the input, runs exactly one neutral hidden warm-up frame on an unopened timeline, and applies the state. No warm-up audio or pixels are presented. Normal in-game state loads do not run a warm-up. Battery restore remains before warm-up. Corrupt state errors remain explicit, and manual and auto save files are unchanged.
+- Host regression test links the production JNI bridge to a deterministic fake libretro library on Linux and exercises cold resume, manual load, frame progression, invalid state, and mGBA border override. This is a native host test, not a physical-device test of actual mGBA serialization. Retest existing states on KPA, plus GB/GBC/GBA/NES/SNES/PS1.

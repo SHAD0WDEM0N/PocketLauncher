@@ -79,22 +79,26 @@ class QuickLibraryTest{
             assertNull(ResumeIndex.key(CoreSpec.MGBA,"../bad"))
         }finally{root.deleteRecursively()}
     }
-    @Test fun dashboardRecentsAreConditionalAndResumeUsesStableIdentity()=runTest{
+    @Test fun dashboardRecentsArePermanentAndResumeUsesStableIdentity()=runTest{
         val vm=model()
         val fresh=MainViewModel()
-        assertEquals(listOf(DashboardItem.RETRO,DashboardItem.APPS,DashboardItem.SETTINGS),fresh.uiState.value.dashboardItems)
+        assertEquals(DashboardItem.entries,fresh.uiState.value.dashboardItems)
         fresh.selectDashboard(DashboardItem.RECENT)
-        assertEquals(Screen.DASHBOARD,fresh.uiState.value.screen)
+        assertEquals(Screen.QUICK_LIST,fresh.uiState.value.screen)
+        assertTrue(fresh.uiState.value.quickEntries.isEmpty())
+        fresh.onButton(PocketButton.B)
+        assertEquals(DashboardItem.RECENT,fresh.uiState.value.dashboardSelection)
         fresh.replaceLibrary(systems,"Ready")
         fresh.refreshHistory(mapOf(gameKey to GameHistory(favourite=true)))
-        assertFalse(DashboardItem.RECENT in fresh.uiState.value.dashboardItems)
-        fresh.refreshResumeStates(states)
+        assertTrue(fresh.uiState.value.recentEntries.isEmpty())
         assertTrue(DashboardItem.RECENT in fresh.uiState.value.dashboardItems)
+        fresh.refreshResumeStates(states)
         assertEquals("game:$gameKey",fresh.uiState.value.recentEntries.single().id)
         fresh.refreshResumeStates(emptyMap())
-        assertFalse(DashboardItem.RECENT in fresh.uiState.value.dashboardItems)
+        assertTrue(DashboardItem.RECENT in fresh.uiState.value.dashboardItems)
+        assertTrue(fresh.uiState.value.recentEntries.isEmpty())
 
-        vm.onButton(PocketButton.LEFT)
+        repeat(3){vm.onButton(PocketButton.RIGHT)}
         assertEquals(DashboardItem.RECENT,vm.uiState.value.dashboardSelection)
         vm.onButton(PocketButton.A)
         assertEquals(Screen.QUICK_LIST,vm.uiState.value.screen)
@@ -116,6 +120,22 @@ class QuickLibraryTest{
         assertEquals(QuickAction.Play("GBA",sha2,null),withTimeout(1000){vm.quickActions.first()})
         vm.onButton(PocketButton.B)
         assertEquals(Screen.DASHBOARD,vm.uiState.value.screen)
+    }
+    @Test fun recentLimitDoesNotTruncateSearchOrStoredHistory(){
+        val games=(1..8).map{AndroidApp("example.game$it","Main","Game $it",true)}
+        val played=games.mapIndexed{i,game->game.id to NativeUsage((i+1).toLong(),1)}.toMap()
+        val all=QuickLibrary.collect(emptyList(),emptyMap(),games,AppPreferences(),played,emptyMap())
+        val recent=QuickLibrary.filter(all,QuickCategory.RECENT,"",QuickSort.DEFAULT)
+        assertEquals(5,recent.size)
+        assertEquals(listOf(8,7,6,5,4).map{"Game $it"},recent.map{it.title})
+        assertEquals(8,QuickLibrary.filter(all,QuickCategory.SEARCH,"",QuickSort.AZ).size)
+        val vm=MainViewModel()
+        vm.replaceAndroidApps(games)
+        vm.refreshNativeUsage(played)
+        assertEquals(recent.map{it.id},vm.uiState.value.recentEntries.map{it.id})
+        assertEquals(8,vm.uiState.value.nativeUsage.size)
+        vm.selectDashboard(DashboardItem.RECENT)
+        assertEquals(5,vm.uiState.value.quickEntries.size)
     }
     @Test fun onlyRecentlyPlayedGamesOrSavedGamesAppear(){
         val all=QuickLibrary.collect(systems,emptyMap(),listOf(app,hidden),

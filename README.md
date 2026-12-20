@@ -197,3 +197,6 @@ SELECT from the dashboard opens unified recent games/apps, favourites and explic
 
 ### Phase 2.12.1 — Home recents
 The conditional Recently played dashboard card replaces the Quick Access hub and resumes the latest compatible manual or automatic state. Favourite ROMs display a gold star on their cases. See [Phase 2.12.1](docs/PHASE-2.12.1.md).
+
+### Phase 2.12.2 — Three-card carousel and resume fix
+Recently played is permanent, scrolls into the three-card dashboard and shows only five recent games. GB Super Game Boy borders are disabled and cold state restoration is fixed at the JNI boundary. See [Phase 2.12.2](docs/PHASE-2.12.2.md).

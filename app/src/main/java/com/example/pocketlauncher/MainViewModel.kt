@@ -70,8 +70,7 @@ data class PocketUiState(
     val quickAllEntries:List<QuickEntry> get()=QuickLibrary.collect(systems,gameHistory,androidApps,appPreferences,nativeUsage,resumeStates)
     val quickEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,quickCategory,quickQuery,quickSort)
     val recentEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,QuickCategory.RECENT,"",QuickSort.DEFAULT)
-    val dashboardItems:List<DashboardItem> get()=
-        if(recentEntries.isEmpty())DashboardItem.entries.filter{it!=DashboardItem.RECENT} else DashboardItem.entries
+    val dashboardItems:List<DashboardItem> get()=DashboardItem.entries
     val dashboardSelection:DashboardItem get()=dashboardItem.takeIf{it in dashboardItems}?:DashboardItem.RETRO
     val visibleAndroidApps:List<AndroidApp> get()=AndroidAppLibrary.filter(androidApps,appPreferences,appTab)
     val selectedAndroidApp:AndroidApp? get()=visibleAndroidApps.getOrNull(appIndex)
@@ -160,6 +159,9 @@ class MainViewModel : ViewModel() {
             DashboardItem.RECENT->quickActionsChannel.trySend(QuickAction.Refresh)
             else->Unit
         }
+    }
+    fun focusDashboard(item:DashboardItem){
+        _uiState.update{s->if(s.screen==Screen.DASHBOARD&&item in s.dashboardItems)s.copy(dashboardItem=item) else s}
     }
     private fun moveDashboard(s:PocketUiState,delta:Int):PocketUiState{
         val items=s.dashboardItems

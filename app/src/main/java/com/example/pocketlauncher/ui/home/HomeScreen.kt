@@ -106,6 +106,7 @@ internal fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=dr
 @Composable
 fun CollectionScreen(state: PocketUiState,
                      onDashboardChoice:(DashboardItem)->Unit={},
+                     onDashboardFocus:(DashboardItem)->Unit={},
                      onAppTab:(AppTab)->Unit={},
                      onOpenApp:(String)->Unit={},
                      onManageApp:(String)->Unit={},
@@ -150,7 +151,7 @@ fun CollectionScreen(state: PocketUiState,
             Spacer(Modifier.height((8 * unit).dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             when (state.screen) {
-                Screen.DASHBOARD -> DashboardPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onDashboardChoice)
+                Screen.DASHBOARD -> DashboardPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onDashboardChoice,onDashboardFocus)
                 Screen.QUICK_LIST -> QuickListPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onQuickEntry,onQuickFocus,onQuickSearch,onQuickSort)
                 Screen.ANDROID_APPS -> AndroidAppsPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onAppTab,onOpenApp,onManageApp,onFocusApp)
                 Screen.HOME -> {

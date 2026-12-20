@@ -2,6 +2,8 @@ package com.example.pocketlauncher.ui.main
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.runtime.mutableStateOf
 import com.example.pocketlauncher.apps.AndroidApp
 import com.example.pocketlauncher.apps.DashboardItem
 import org.junit.Assert.assertEquals
@@ -22,9 +24,15 @@ class MainScreenTest {
         composeTestRule.onNodeWithText("No systems found").assertExists()
         composeTestRule.onNodeWithText("Game Boy").assertDoesNotExist()
     }
-    @Test fun recentCardHiddenUntilGameExists(){
-        composeTestRule.setContent{PocketLauncherTheme{CollectionScreen(PocketUiState())}}
-        composeTestRule.onNodeWithText("Recently played").assertDoesNotExist()
+    @Test fun emptyRecentsStillAvailableFromCarousel(){
+        val state=mutableStateOf(PocketUiState())
+        composeTestRule.setContent{PocketLauncherTheme{CollectionScreen(state.value)}}
+        composeTestRule.onNodeWithText("Retro").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Games & apps").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeTestRule.runOnIdle{state.value=state.value.copy(dashboardItem=DashboardItem.RECENT)}
+        composeTestRule.onNodeWithText("Recently played").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No games yet").assertIsDisplayed()
         composeTestRule.onNodeWithText("Favourites").assertDoesNotExist()
     }
     @Test fun appearanceShowsBothBackgroundChoices(){
@@ -75,7 +83,7 @@ class MainScreenTest {
         val app=AndroidApp("example.game","Main","Example Game",true)
         val usage=com.example.pocketlauncher.quick.NativeUsage(1234,2)
         composeTestRule.setContent{PocketLauncherTheme{
-            CollectionScreen(PocketUiState(androidApps=listOf(app),nativeUsage=mapOf(app.id to usage)),onDashboardChoice={clicked=it})
+            CollectionScreen(PocketUiState(dashboardItem=DashboardItem.RECENT,androidApps=listOf(app),nativeUsage=mapOf(app.id to usage)),onDashboardChoice={clicked=it})
         }}
         composeTestRule.onNodeWithText("Recently played").performClick()
         composeTestRule.runOnIdle{assertEquals(DashboardItem.RECENT,clicked)}

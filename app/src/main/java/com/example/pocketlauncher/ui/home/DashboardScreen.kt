@@ -8,6 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -71,44 +75,80 @@ private fun DashboardGlyph(item:DashboardItem,modifier:Modifier){
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(DashboardItem)->Unit){
+fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(DashboardItem)->Unit,onFocus:(DashboardItem)->Unit){
     val palette=LocalPocketPalette.current
     val retroCount=state.systems.sumOf{it.games.size}
     val appCount=state.androidApps.count{it.id !in state.appPreferences.hidden}
     val recent=remember(state.systems,state.gameHistory,state.androidApps,state.appPreferences,state.nativeUsage,state.resumeStates){state.recentEntries}
-    val items=if(recent.isEmpty())DashboardItem.entries.filter{it!=DashboardItem.RECENT} else DashboardItem.entries
-    val selected=state.dashboardItem.takeIf{it in items}?:DashboardItem.RETRO
+    val items=state.dashboardItems
+    val selected=state.dashboardSelection
+    val selectedIndex=items.indexOf(selected).coerceAtLeast(0)
+    val lastStart=(items.size-3).coerceAtLeast(0)
+    val list=rememberLazyListState(initialFirstVisibleItemIndex=(selectedIndex-2).coerceIn(0,lastStart))
+    val dragging by list.interactionSource.collectIsDraggedAsState()
+    var touchSession by remember(list){mutableStateOf(false)}
+    val latestFocus=rememberUpdatedState(onFocus)
+    val latestIndex=rememberUpdatedState(selectedIndex)
+    LaunchedEffect(dragging,list.isScrollInProgress){
+        if(dragging)touchSession=true
+        else if(touchSession&&!list.isScrollInProgress){
+            withFrameNanos{}
+            val layout=list.layoutInfo
+            val visible=layout.visibleItemsInfo.filter{it.offset>=layout.viewportStartOffset&&
+                it.offset+it.size<=layout.viewportEndOffset+1}
+            if(visible.none{it.index==latestIndex.value}){
+                visible.minByOrNull{abs(it.index-latestIndex.value)}?.index?.let{items.getOrNull(it)}?.let(latestFocus.value)
+            }
+            touchSession=false
+        }
+    }
+    // Always keep three full-size cards in view at rest. The fourth is reachable
+    // via controller navigation or a touch swipe, even with no game history.
+    LaunchedEffect(selectedIndex){
+        snapshotFlow{list.layoutInfo.visibleItemsInfo}.first{it.isNotEmpty()}
+        val layout=list.layoutInfo
+        val fullyVisible=layout.visibleItemsInfo.any{it.index==selectedIndex&&
+            it.offset>=layout.viewportStartOffset&&it.offset+it.size<=layout.viewportEndOffset+1}
+        if(!fullyVisible&&!dragging){
+            val start=if(selectedIndex<list.firstVisibleItemIndex)selectedIndex else selectedIndex-2
+            list.animateScrollToItem(start.coerceIn(0,lastStart))
+        }
+    }
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center){
         val gap=(10*unit).dp
-        // Preserve the approved three-card layout. Keep a fourth card readable on narrow screens.
-        val compact=items.size==4 && (maxWidth-gap*3)/4 < (102*unit).dp
-        val columns=if(compact)2 else items.size
-        val rows=items.chunked(columns)
-        val h=if(compact)minOf((maxHeight-gap)/2,(132*unit).dp) else minOf(maxHeight*.84f,(188*unit).dp)
-        val w=(maxWidth-gap*(columns-1))/columns
-        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(gap)){
-            rows.forEach{row->
-                Row(Modifier.fillMaxWidth().height(h),horizontalArrangement=Arrangement.spacedBy(gap)){
-                    row.forEach{item->
-                        val focused=item==selected
-                        Column(Modifier.weight(1f).fillMaxHeight().pixelPanel(palette,focused).clickable{onChoice(item)}
-                            .padding(horizontal=(5*unit).dp,vertical=(6*unit).dp),
-                            verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                            DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*(if(compact).43f else .54f),w*.74f)))
-                            Spacer(Modifier.height((5*unit).dp))
-                            Text(item.title,color=if(focused)palette.accent else palette.text,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,
-                                fontSize=(13*unit).sp,maxLines=2,textAlign=TextAlign.Center)
-                            Spacer(Modifier.height((4*unit).dp))
-                            val subtitle=when(item){
-                                DashboardItem.RETRO->if(retroCount==0)"ROM collection" else "$retroCount games"
-                                DashboardItem.APPS->if(state.appsLoading&&state.androidApps.isEmpty())"Discovering…" else "$appCount installed"
-                                DashboardItem.SETTINGS->"Device settings"
-                                DashboardItem.RECENT->"${recent.size} "+if(recent.size==1)"game" else "games"
-                            }
-                            Text(subtitle,color=palette.muted,fontSize=(11*unit).sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
+        val w=(maxWidth-gap*2)/3
+        val h=minOf(maxHeight*.79f,(188*unit).dp)
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
+            LazyRow(state=list,flingBehavior=rememberSnapFlingBehavior(lazyListState=list),
+                modifier=Modifier.fillMaxWidth().height(h),
+                horizontalArrangement=Arrangement.spacedBy(gap)){
+                items(items,key={it.name}){item->
+                    val focused=item==selected
+                    Column(Modifier.width(w).fillMaxHeight().pixelPanel(palette,focused).clickable{onChoice(item)}
+                        .padding(horizontal=(5*unit).dp,vertical=(8*unit).dp),
+                        verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                        DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*.58f,w*.74f)))
+                        Spacer(Modifier.height((5*unit).dp))
+                        Text(item.title,color=if(focused)palette.accent else palette.text,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,
+                            fontSize=(13*unit).sp,maxLines=2,textAlign=TextAlign.Center)
+                        Spacer(Modifier.height((4*unit).dp))
+                        val subtitle=when(item){
+                            DashboardItem.RETRO->if(retroCount==0)"ROM collection" else "$retroCount games"
+                            DashboardItem.APPS->if(state.appsLoading&&state.androidApps.isEmpty())"Discovering…" else "$appCount installed"
+                            DashboardItem.SETTINGS->"Device settings"
+                            DashboardItem.RECENT->if(recent.isEmpty())"No games yet" else "${recent.size} "+if(recent.size==1)"game" else "games"
                         }
+                        Text(subtitle,color=palette.muted,fontSize=(11*unit).sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
+                }
+            }
+            Spacer(Modifier.height((8*unit).dp))
+            Row(horizontalArrangement=Arrangement.spacedBy((4*unit).dp)){
+                items.forEach{item->
+                    Box(Modifier.size((if(item==selected)14*unit else 6*unit).dp,(3*unit).dp)
+                        .background(if(item==selected)palette.accent else palette.border))
                 }
             }
         }

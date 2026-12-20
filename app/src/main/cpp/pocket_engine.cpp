@@ -17,7 +17,7 @@ std::mutex mutex;
 bool ready=false, initialized=false, loaded=false, stopRequested=false;
 void* handle=nullptr;
 std::string directory, saveDirectory, error, coreName, contentPath;
-bool isPsx=false;
+bool isPsx=false, isMgba=false;
 retro_disk_control_callback disk{};
 int16_t analogAxes[4]={};
 bool needFullpath=false;
@@ -70,6 +70,11 @@ bool environment(unsigned cmd,void* data){
     case RETRO_ENVIRONMENT_GET_VARIABLE:{
         if(!data)return false;
         auto* v=static_cast<retro_variable*>(data);
+        // The pinned mGBA libretro core defaults to displaying Super Game Boy
+        // decorative borders. Leave model/colour handling alone; only disable the border.
+        if(isMgba && v->key && !strcmp(v->key,"mgba_sgb_borders")){
+            v->value="OFF";return true;
+        }
         if(isPsx && v->key){
             if(!strcmp(v->key,"pcsx_rearmed_memcard1")){v->value="libretro";return true;}
             if(!strcmp(v->key,"pcsx_rearmed_memcard2")){v->value="shared";return true;}
@@ -141,10 +146,10 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();audio.clear();variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;std::fill(analogAxes,analogAxes+4,0);
+    disk={};isPsx=false;isMgba=false;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
-    closeCore();directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");error.clear();stopRequested=false;
+    closeCore();directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -267,13 +272,28 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyteArray state){
     std::lock_guard<std::mutex> l(mutex);
-    if(!loaded||runs==0||!state)return JNI_FALSE;
+    if(!loaded||stopRequested||!state)return JNI_FALSE;
     jsize size=env->GetArrayLength(state);
     if(size<=0||size>16*1024*1024)return JNI_FALSE;
     std::vector<uint8_t> bytes(size);
     env->GetByteArrayRegion(state,0,size,reinterpret_cast<jbyte*>(bytes.data()));
     if(env->ExceptionCheck())return JNI_FALSE;
-    return fn_retro_unserialize(bytes.data(),bytes.size())?JNI_TRUE:JNI_FALSE;
+    // A cold resume used to hit the runs==0 guard above and was rejected
+    // before the core ever saw the state. Some cores defer setup until retro_run.
+    // Warm up once using neutral input; no frame/audio is delivered to the UI.
+    const bool cold=(runs==0);
+    if(cold){
+        pad=0;std::fill(analogAxes,analogAxes+4,0);
+        audio.clear();
+        fn_retro_run();++runs;
+        if(stopRequested){audio.clear();pixels.clear();return JNI_FALSE;}
+    }
+    const bool restored=fn_retro_unserialize(bytes.data(),bytes.size());
+    audio.clear();
+    if(cold){pixels.clear();width=height=0;}
+    __android_log_print(restored?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"PocketLibretro",
+        "%s state load (%s, %d bytes)",restored?"Successful":"Rejected",cold?"cold resume":"in-game",size);
+    return restored?JNI_TRUE:JNI_FALSE;
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSetPsxController)(JNIEnv*,jobject,jboolean dualshock){
     std::lock_guard<std::mutex> l(mutex);

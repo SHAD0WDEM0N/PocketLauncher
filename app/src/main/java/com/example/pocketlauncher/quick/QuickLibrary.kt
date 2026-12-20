@@ -95,6 +95,7 @@ sealed interface QuickAction{
 }
 
 object QuickLibrary{
+    const val MAX_RECENT=5
     fun collect(systems:List<SampleSystem>,history:Map<String,GameHistory>,apps:List<AndroidApp>,
                 preferences:AppPreferences,usage:Map<String,NativeUsage>,states:Map<String,ResumeSlot>):List<QuickEntry>{
         val entries=buildList<QuickEntry>{
@@ -129,6 +130,8 @@ object QuickLibrary{
         }
         val az=compareBy<QuickEntry>{it.title.lowercase(Locale.ROOT)}.thenBy{it.id}
         val recent=compareByDescending<QuickEntry>{maxOf(it.lastUsed,(it as? QuickEntry.Retro)?.resume?.modifiedAt?:0L)}.then(az)
+        // Limit the collection by recency before any other ordering. SEARCH still spans everything.
+        if(category==QuickCategory.RECENT)return visible.sortedWith(recent).take(MAX_RECENT)
         val order=when(sort){
             QuickSort.AZ->az
             QuickSort.RECENT->recent
