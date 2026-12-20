@@ -16,6 +16,7 @@ import com.example.pocketlauncher.apps.AppOption
 import com.example.pocketlauncher.apps.AppTab
 import com.example.pocketlauncher.apps.DashboardItem
 import com.example.pocketlauncher.quick.*
+import com.example.pocketlauncher.personalisation.*
 import com.example.pocketlauncher.theme.PocketAppearance
 import com.example.pocketlauncher.ui.home.settingsItems
 import kotlinx.coroutines.channels.Channel
@@ -26,7 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT }
+enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT, PERSONALISATION }
 enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, APPEARANCE, QUICK_LIST }
 data class PocketUiState(
     val screen: Screen = Screen.DASHBOARD,
@@ -54,6 +55,8 @@ data class PocketUiState(
     val appearance:PocketAppearance=PocketAppearance.BLACK,
     val appearanceIndex:Int=0,
     val dashboardItem:DashboardItem=DashboardItem.RETRO,
+    val dashboardPinnedId:String?=null,
+    val personalisation:Personalisation=Personalisation(),
     val androidApps:List<AndroidApp> = emptyList(),
     val appPreferences:AppPreferences=AppPreferences(),
     val appTab:AppTab=AppTab.ALL,
@@ -70,8 +73,11 @@ data class PocketUiState(
     val quickAllEntries:List<QuickEntry> get()=QuickLibrary.collect(systems,gameHistory,androidApps,appPreferences,nativeUsage,resumeStates)
     val quickEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,quickCategory,quickQuery,quickSort)
     val recentEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,QuickCategory.RECENT,"",QuickSort.DEFAULT)
-    val dashboardItems:List<DashboardItem> get()=DashboardItem.entries
-    val dashboardSelection:DashboardItem get()=dashboardItem.takeIf{it in dashboardItems}?:DashboardItem.RETRO
+    val dashboardCards:List<HomeCard> get()=personalisation.home.visible(androidApps,appPreferences.hidden)
+    val dashboardItems:List<DashboardItem> get()=dashboardCards.mapNotNull{(it as? HomeCard.Builtin)?.item}
+    val dashboardSelection:DashboardItem get()=dashboardItem.takeIf{it in dashboardItems}?:dashboardItems.firstOrNull()?:DashboardItem.RETRO
+    val homeSelection:HomeCard get()=dashboardCards.firstOrNull{it is HomeCard.Shortcut&&it.app.id==dashboardPinnedId}
+        ?:HomeCard.Builtin(dashboardSelection)
     val visibleAndroidApps:List<AndroidApp> get()=AndroidAppLibrary.filter(androidApps,appPreferences,appTab)
     val selectedAndroidApp:AndroidApp? get()=visibleAndroidApps.getOrNull(appIndex)
     // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
@@ -96,6 +102,25 @@ class MainViewModel : ViewModel() {
     val quickActions=quickActionsChannel.receiveAsFlow()
     private val _uiState = MutableStateFlow(PocketUiState())
     val uiState: StateFlow<PocketUiState> = _uiState.asStateFlow()
+    private var persistPersonalisation:(Personalisation)->Unit={}
+    fun attachPersonalisation(value:Personalisation,persist:(Personalisation)->Unit){
+        persistPersonalisation=persist
+        _uiState.update{it.copy(personalisation=value.copy(home=value.home.normalised()))}
+    }
+    fun updatePersonalisation(value:Personalisation){
+        val safe=value.copy(home=value.home.normalised())
+        persistPersonalisation(safe)
+        _uiState.update{it.copy(personalisation=safe)}
+    }
+    fun toggleHomePin(id:String):Boolean{
+        val s=_uiState.value
+        val layout=s.personalisation.home
+        if(id !in layout.pins&&(id in s.appPreferences.hidden||s.androidApps.none{it.id==id}))return false
+        val next=layout.togglePin(id)
+        if(next==layout)return false
+        updatePersonalisation(s.personalisation.copy(home=next))
+        return true
+    }
     private var saveAppPreferences:(AppPreferences)->Unit={}
     fun attachAppPreferences(preferences:AppPreferences,persist:(AppPreferences)->Unit){
         saveAppPreferences=persist
@@ -147,7 +172,7 @@ class MainViewModel : ViewModel() {
     fun selectDashboard(item:DashboardItem){
         val current=_uiState.value
         if(current.screen!=Screen.DASHBOARD||item !in current.dashboardItems)return
-        _uiState.update{s->s.copy(dashboardItem=item,screen=when(item){
+        _uiState.update{s->s.copy(dashboardItem=item,dashboardPinnedId=null,screen=when(item){
             DashboardItem.RETRO->Screen.SYSTEMS
             DashboardItem.APPS->Screen.ANDROID_APPS
             DashboardItem.SETTINGS->Screen.DASHBOARD
@@ -161,12 +186,26 @@ class MainViewModel : ViewModel() {
         }
     }
     fun focusDashboard(item:DashboardItem){
-        _uiState.update{s->if(s.screen==Screen.DASHBOARD&&item in s.dashboardItems)s.copy(dashboardItem=item) else s}
+        _uiState.update{s->if(s.screen==Screen.DASHBOARD&&item in s.dashboardItems)s.copy(dashboardItem=item,dashboardPinnedId=null) else s}
+    }
+    fun selectPinnedApp(id:String){
+        val s=_uiState.value
+        if(s.screen!=Screen.DASHBOARD)return
+        val app=s.dashboardCards.filterIsInstance<HomeCard.Shortcut>().firstOrNull{it.app.id==id}?.app?:return
+        _uiState.update{it.copy(dashboardPinnedId=id)}
+        androidActionsChannel.trySend(AndroidAction.Launch(app))
+    }
+    fun focusPinnedApp(id:String){
+        _uiState.update{s->if(s.screen==Screen.DASHBOARD&&s.dashboardCards.any{it is HomeCard.Shortcut&&it.app.id==id})
+            s.copy(dashboardPinnedId=id) else s}
     }
     private fun moveDashboard(s:PocketUiState,delta:Int):PocketUiState{
-        val items=s.dashboardItems
-        val index=items.indexOf(s.dashboardItem).coerceAtLeast(0)
-        return s.copy(dashboardItem=items[Math.floorMod(index+delta,items.size)])
+        val cards=s.dashboardCards
+        val index=cards.indexOfFirst{it.key==s.homeSelection.key}.coerceAtLeast(0)
+        return when(val next=cards[Math.floorMod(index+delta,cards.size)]){
+            is HomeCard.Builtin->s.copy(dashboardItem=next.item,dashboardPinnedId=null)
+            is HomeCard.Shortcut->s.copy(dashboardPinnedId=next.app.id)
+        }
     }
     /** Touch scrolling updates focus without launching or modifying the app. */
     fun focusAndroidApp(id:String){
@@ -256,7 +295,10 @@ class MainViewModel : ViewModel() {
         if(current.onlineEnrichment && button==PocketButton.Y && current.screen in listOf(Screen.SYSTEMS,Screen.HOME,Screen.DASHBOARD)){
             actionsChannel.trySend(LibraryAction.STOP_ENRICHMENT);return true
         }
-        if(current.screen==Screen.DASHBOARD&&button==PocketButton.A){selectDashboard(current.dashboardSelection);return true}
+        if(current.screen==Screen.DASHBOARD&&button==PocketButton.A){when(val card=current.homeSelection){
+            is HomeCard.Builtin->selectDashboard(card.item)
+            is HomeCard.Shortcut->selectPinnedApp(card.app.id)
+        };return true}
         if(current.screen==Screen.DASHBOARD&&button==PocketButton.SELECT){requestQuickSearch();return true}
         if(current.screen==Screen.QUICK_LIST){
             when(button){
@@ -296,6 +338,9 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS && button==PocketButton.A && settingsItems.getOrNull(current.settingsIndex)=="Default home app"){
             androidActionsChannel.trySend(AndroidAction.HomeRole);return true
         }
+        if(current.screen==Screen.SETTINGS&&button==PocketButton.A&&settingsItems.getOrNull(current.settingsIndex)=="Personalisation"){
+            actionsChannel.trySend(LibraryAction.PERSONALISATION);return true
+        }
         if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
         if(current.screen==Screen.HOME && button==PocketButton.X){toggleFavourite(current.currentGameHistoryKey);return true}
@@ -320,7 +365,7 @@ class MainViewModel : ViewModel() {
                         when(button){PocketButton.LEFT->-1;PocketButton.RIGHT->1;else->0},
                         when(button){PocketButton.UP->-1;PocketButton.DOWN->1;else->0}))
                     PocketButton.L1,PocketButton.R1 -> s.copy(appTab=AppTab.entries[Math.floorMod(s.appTab.ordinal+(if(button==PocketButton.L1)-1 else 1),AppTab.entries.size)],appIndex=0)
-                    PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.APPS)
+                    PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.APPS,dashboardPinnedId=null)
                     PocketButton.START,PocketButton.MENU -> s.copy(screen=Screen.SETTINGS,settingsIndex=0,settingsReturn=Screen.ANDROID_APPS)
                     else->s
                 }
@@ -338,7 +383,7 @@ class MainViewModel : ViewModel() {
                     PocketButton.LEFT, PocketButton.UP, PocketButton.L1 -> moveSystem(s, -1)
                     PocketButton.RIGHT, PocketButton.DOWN, PocketButton.R1 -> moveSystem(s, 1)
                     PocketButton.A -> s.copy(screen = Screen.HOME)
-                    PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO)
+                    PocketButton.B -> s.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO,dashboardPinnedId=null)
                     PocketButton.START, PocketButton.MENU, PocketButton.Y -> s.copy(screen = Screen.SETTINGS, settingsIndex = 0, settingsReturn = Screen.SYSTEMS)
                     else -> s
                 }
@@ -435,7 +480,7 @@ class MainViewModel : ViewModel() {
     fun scrapeProgress(provider:String,index:Int,total:Int,title:String,online:Boolean=false){
         _uiState.update{it.copy(libraryStatus=provider+" • "+index+"/"+total,scanning=true,onlineEnrichment=online,scanDone=index,scanTotal=total,scanTitle=title)}
     }
-    fun goHome(){_uiState.update{it.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO,settingsReturn=Screen.DASHBOARD,detailsReturn=Screen.HOME,currentlyHeld=emptySet())}}
+    fun goHome(){_uiState.update{it.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO,dashboardPinnedId=null,settingsReturn=Screen.DASHBOARD,detailsReturn=Screen.HOME,currentlyHeld=emptySet())}}
     fun rawInput(value:String){if(_uiState.value.screen==Screen.INPUT_TEST)_uiState.update{it.copy(rawInput=value)}}
     fun updateScrapedSystems(systems:List<SampleSystem>,status:String){replaceLibrary(systems,status,preserveSelection=true)}
     fun onEngineReady() { _uiState.update { it.copy(engineReady = true) } }

@@ -52,7 +52,7 @@ class CoreDiagnosticActivity:Activity(){
         const val MAX_ROM=64*1024*1024
         private const val DiscLayoutLimit=16
     }
-    private val menuPalette by lazy{paletteFor(AppearancePreferences.load(applicationContext))}
+    private val menuPalette by lazy{paletteFor(AppearancePreferences.load(applicationContext),com.example.pocketlauncher.personalisation.PersonalisationPreferences.load(applicationContext).accent)}
     private val stopped=AtomicBoolean(false)
     private val paused=AtomicBoolean(false)
     private val input=GameplayInput()

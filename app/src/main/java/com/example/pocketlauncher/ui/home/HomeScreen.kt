@@ -49,6 +49,7 @@ import com.example.pocketlauncher.R
 import com.example.pocketlauncher.theme.PocketFontFamily
 import com.example.pocketlauncher.theme.PocketPalette
 import com.example.pocketlauncher.theme.LocalPocketPalette
+import com.example.pocketlauncher.theme.LocalPocketPersonalisation
 import com.example.pocketlauncher.theme.PocketAppearance
 import com.example.pocketlauncher.theme.paletteFor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -66,6 +67,10 @@ import androidx.compose.ui.unit.sp
 import com.example.pocketlauncher.PocketUiState
 import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.apps.DashboardItem
+import com.example.pocketlauncher.personalisation.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
 import com.example.pocketlauncher.apps.AppTab
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.ui.museum.MuseumObject
@@ -107,6 +112,8 @@ internal fun Modifier.pixelPanel(palette:PocketPalette,focused:Boolean=false)=dr
 fun CollectionScreen(state: PocketUiState,
                      onDashboardChoice:(DashboardItem)->Unit={},
                      onDashboardFocus:(DashboardItem)->Unit={},
+                     onPinnedChoice:(String)->Unit={},
+                     onPinnedFocus:(String)->Unit={},
                      onAppTab:(AppTab)->Unit={},
                      onOpenApp:(String)->Unit={},
                      onManageApp:(String)->Unit={},
@@ -151,7 +158,9 @@ fun CollectionScreen(state: PocketUiState,
             Spacer(Modifier.height((8 * unit).dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             when (state.screen) {
-                Screen.DASHBOARD -> DashboardPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onDashboardChoice,onDashboardFocus)
+                Screen.DASHBOARD -> DashboardPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),
+                    onChoice={card->when(card){is HomeCard.Builtin->onDashboardChoice(card.item);is HomeCard.Shortcut->onPinnedChoice(card.app.id)}},
+                    onFocus={card->when(card){is HomeCard.Builtin->onDashboardFocus(card.item);is HomeCard.Shortcut->onPinnedFocus(card.app.id)}})
                 Screen.QUICK_LIST -> QuickListPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onQuickEntry,onQuickFocus,onQuickSearch,onQuickSort)
                 Screen.ANDROID_APPS -> AndroidAppsPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onAppTab,onOpenApp,onManageApp,onFocusApp)
                 Screen.HOME -> {
@@ -233,7 +242,7 @@ fun CollectionScreen(state: PocketUiState,
                 }
                 Screen.DETAILS -> if(game != null) {
                     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-                    val idlePhase=if(lifecycleState==Lifecycle.State.RESUMED){
+                    val idlePhase=if(lifecycleState==Lifecycle.State.RESUMED&&state.personalisation.animate){
                         rememberInfiniteTransition(label="inspectionIdle").animateFloat(
                             initialValue=0f,targetValue=1f,
                             animationSpec=infiniteRepeatable(tween(InspectionMotion.CYCLE_MS,easing=LinearEasing),RepeatMode.Restart),
@@ -319,7 +328,7 @@ private fun AppearancePanel(state:PocketUiState,unit:Float,modifier:Modifier){
         Spacer(Modifier.height((12*unit).dp))
         Row(Modifier.fillMaxWidth(.88f).weight(1f,fill=false),horizontalArrangement=Arrangement.spacedBy((12*unit).dp)){
             PocketAppearance.entries.forEachIndexed{index,appearance->
-                val candidate=paletteFor(appearance)
+                val candidate=paletteFor(appearance,state.personalisation.accent)
                 val selected=index==state.appearanceIndex
                 Column(Modifier.weight(1f).pixelPanel(palette,selected).padding((8*unit).dp),
                     horizontalAlignment=Alignment.CenterHorizontally){
@@ -429,6 +438,7 @@ internal fun ControllerGlyph(button:String,unit:Float){
 @Composable
 private fun SystemCarousel(systems:List<SampleSystem>,selected:Long,selectedIndex:Int,unit:Float,modifier:Modifier){
     if(systems.isEmpty())return
+    val animate=LocalPocketPersonalisation.current.animate
     BoxWithConstraints(modifier.clipToBounds(),contentAlignment=Alignment.Center){
         val density=LocalDensity.current
         val cardWidth=minOf(maxWidth*.29f,(236*unit).dp)
@@ -438,16 +448,16 @@ private fun SystemCarousel(systems:List<SampleSystem>,selected:Long,selectedInde
         if(systems.size<=2){
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(gap)){
                 systems.forEachIndexed{i,item->
-                    val scale by animateFloatAsState(if(i==selectedIndex)1f else .93f,tween(160),label="small-system-focus")
+                    val scale by animateFloatAsState(if(i==selectedIndex)1f else .93f,tween(if(animate)160 else 0),label="small-system-focus")
                     SystemCard(item,i==selectedIndex,unit,Modifier.size(cardWidth,cardHeight).graphicsLayer{scaleX=scale;scaleY=scale})
                 }
             }
         }else key(systems.map{it.shortName}){
             val origin=remember{selected}
             val position=remember{Animatable(0f)}
-            LaunchedEffect(selected){
+            LaunchedEffect(selected,animate){
                 val target=(selected-origin).toFloat()
-                if(abs(target-position.value)>4f)position.snapTo(target)
+                if(!animate||abs(target-position.value)>4f)position.snapTo(target)
                 else position.animateTo(target,tween(220,easing=FastOutSlowInEasing))
             }
             val current=position.value
@@ -486,6 +496,7 @@ private fun SystemCard(item:SampleSystem,focused:Boolean,unit:Float,modifier:Mod
 
 @Composable
 private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,history:Map<String,GameHistory>) {
+    val animate=LocalPocketPersonalisation.current.animate
     val palette=LocalPocketPalette.current
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
         val localDensity = LocalDensity.current
@@ -507,9 +518,9 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
                 // One shared continuous position: all visible cases move in lockstep.
                 val origin=remember{selected}
                 val position=remember{Animatable(0f)}
-                LaunchedEffect(selected){
+                LaunchedEffect(selected,animate){
                     val target=(selected-origin).toFloat()
-                    if(abs(target-position.value)>5f)position.snapTo(target) else position.animateTo(target,tween(240,easing=FastOutSlowInEasing))
+                    if(!animate||abs(target-position.value)>5f)position.snapTo(target) else position.animateTo(target,tween(240,easing=FastOutSlowInEasing))
                 }
                 val center=position.value
                 val base=kotlin.math.floor(center).toInt()
@@ -544,6 +555,23 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
 /** Original 64x48 sprites are enlarged with nearest-neighbour, never filtered. */
 @Composable
 internal fun ConsoleArt(system:String,modifier:Modifier){
+    if(LocalPocketPersonalisation.current.systemArt==SystemArtStyle.OUTLINE){
+        val icon=when(system){
+            "GB"->R.drawable.system_outline_gb
+            "GBC"->R.drawable.system_outline_gbc
+            "GBA"->R.drawable.system_outline_gba
+            "NES"->R.drawable.system_outline_nes
+            "SNES"->R.drawable.system_outline_snes
+            "MD"->R.drawable.system_outline_md
+            "SMS"->R.drawable.system_outline_sms
+            "GG"->R.drawable.system_outline_gg
+            else->R.drawable.system_outline_ps1
+        }
+        val palette=LocalPocketPalette.current
+        Image(painterResource(icon),contentDescription=null,modifier=modifier,
+            colorFilter=ColorFilter.tint(if(palette.background==Color.White)Color(0xFF40536D) else Color(0xFFB8C9DF)))
+        return
+    }
     val id=when(system){
         "GB"->R.drawable.pixel_gb
         "GBC"->R.drawable.pixel_gbc

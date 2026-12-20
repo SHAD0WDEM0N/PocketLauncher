@@ -2,6 +2,8 @@ package com.example.pocketlauncher.theme
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.example.pocketlauncher.personalisation.PocketAccent
 
 enum class PocketAppearance(val label:String){
     BLACK("Jet Black"),
@@ -42,5 +44,20 @@ private val pearlWhite=PocketPalette(
     shelfTop=Color(0xFFD3D7DF),shelfBottom=Color(0xFFF1F2F5),
     success=Color(0xFF16664B),error=Color(0xFFB32637)
 )
-fun paletteFor(appearance:PocketAppearance)=if(appearance==PocketAppearance.WHITE)pearlWhite else jetBlack
+fun paletteFor(appearance:PocketAppearance,choice:PocketAccent=PocketAccent.OCEAN):PocketPalette{
+    val light=appearance==PocketAppearance.WHITE
+    val base=if(light)pearlWhite else jetBlack
+    if(choice==PocketAccent.OCEAN)return base
+    val accent=when(choice){
+        PocketAccent.OCEAN->base.accent
+        PocketAccent.MINT->if(light)Color(0xFF12675D) else Color(0xFF9CE3CA)
+        PocketAccent.AMBER->if(light)Color(0xFF815100) else Color(0xFFFFD288)
+        PocketAccent.VIOLET->if(light)Color(0xFF62428E) else Color(0xFFD6B9FF)
+        PocketAccent.ROSE->if(light)Color(0xFF9A344D) else Color(0xFFFFB5C5)
+    }
+    val focusTop=lerp(base.panelTop,accent,if(light).13f else .19f)
+    val focusBottom=lerp(base.panelBottom,accent,if(light).19f else .14f)
+    return base.copy(accent=accent,focusTop=focusTop,focusBottom=focusBottom,
+        accentContainer=focusBottom,glow=accent)
+}
 val LocalPocketPalette=staticCompositionLocalOf{jetBlack}

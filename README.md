@@ -200,3 +200,7 @@ The conditional Recently played dashboard card replaces the Quick Access hub and
 
 ### Phase 2.12.2 — Three-card carousel and resume fix
 Recently played is permanent, scrolls into the three-card dashboard and shows only five recent games. GB Super Game Boy borders are disabled and cold state restoration is fixed at the JNI boundary. See [Phase 2.12.2](docs/PHASE-2.12.2.md).
+
+## Phase 2.13 (development)
+
+Optional pinned Android shortcuts, home layout, accent colours, navigation animation controls and modern system icons. See [Phase 2.13](docs/PHASE-2.13.md).

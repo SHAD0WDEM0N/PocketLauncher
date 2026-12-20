@@ -29,6 +29,7 @@ import com.example.pocketlauncher.apps.AndroidAppCatalog
 import com.example.pocketlauncher.apps.AndroidAction
 import com.example.pocketlauncher.apps.AppPreferences
 import com.example.pocketlauncher.apps.AppOption
+import com.example.pocketlauncher.personalisation.*
 import com.example.pocketlauncher.quick.*
 import com.example.pocketlauncher.ui.home.SampleGame
 import kotlinx.coroutines.Dispatchers
@@ -229,10 +230,106 @@ class MainActivity : ComponentActivity() {
             (if(prefs.isGame(app))"Mark as app" else "Mark as game") to (if(prefs.isGame(app))AppOption.MARK_APP else AppOption.MARK_GAME)
         )
         if(app.id in prefs.markedGames||app.id in prefs.markedApps)options.add("Automatic category" to AppOption.AUTO_CATEGORY)
+        val pinned=app.id in state.personalisation.home.pins
+        val labels=options.map{it.first}.toMutableList()
+        if(pinned||app.id !in prefs.hidden)labels.add(if(pinned)"Unpin from home" else "Pin to home")
         val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
-            .setTitle(app.label).setItems(options.map{it.first}.toTypedArray()){_,i->viewModel.updateAppOption(app.id,options[i].second)}
+            .setTitle(app.label).setItems(labels.toTypedArray()){_,i->
+                if(i<options.size)viewModel.updateAppOption(app.id,options[i].second)
+                else if(!viewModel.toggleHomePin(app.id))Toast.makeText(this,"Unable to pin app (limit ${HomeLayout.MAX_PINS})",Toast.LENGTH_SHORT).show()
+            }
             .setNegativeButton("Back",null).create()
         showControllerDialog(dialog)
+    }
+
+    private fun changePersonalisation(change:(Personalisation)->Personalisation){
+        viewModel.updatePersonalisation(change(viewModel.uiState.value.personalisation))
+    }
+    private fun personalisationMenu(){
+        if(isFinishing||isDestroyed||gameRunning||nativeLaunching||pickingFolder)return
+        val value=viewModel.uiState.value.personalisation
+        val rows=arrayOf("Home layout","Pin application","Accent colour • "+value.accent.label,
+            "Navigation animations • "+if(value.animate)"On" else "Off",
+            "System icons • "+value.systemArt.label)
+        val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle("Personalisation").setItems(rows){_,i->
+                when(i){
+                    0->homeLayoutMenu()
+                    1->pinPicker()
+                    2->accentMenu()
+                    3->{changePersonalisation{it.copy(animate=!it.animate)};personalisationMenu()}
+                    4->systemArtMenu()
+                }
+            }.setNegativeButton("Back",null).create()
+        showControllerDialog(dialog)
+    }
+    private fun accentMenu(){
+        val current=viewModel.uiState.value.personalisation.accent
+        showControllerDialog(android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle("Accent colour").setItems(PocketAccent.entries.map{it.label+if(it==current)" • Selected" else ""}.toTypedArray()){_,i->
+                changePersonalisation{it.copy(accent=PocketAccent.entries[i])};personalisationMenu()
+            }.setNegativeButton("Back"){_,_->personalisationMenu()}.setOnCancelListener{personalisationMenu()}.create())
+    }
+    private fun systemArtMenu(){
+        val current=viewModel.uiState.value.personalisation.systemArt
+        showControllerDialog(android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle("System icons").setItems(SystemArtStyle.entries.map{it.label+if(it==current)" • Selected" else ""}.toTypedArray()){_,i->
+                changePersonalisation{it.copy(systemArt=SystemArtStyle.entries[i])};personalisationMenu()
+            }.setNegativeButton("Back"){_,_->personalisationMenu()}.setOnCancelListener{personalisationMenu()}.create())
+    }
+    private fun cardLabel(key:String,state:PocketUiState):String{
+        val builtin=HomeLayout.builtin(key)
+        if(builtin!=null)return builtin.title+if(builtin in state.personalisation.home.hidden)" • Hidden" else ""
+        val id=HomeLayout.pinId(key).orEmpty()
+        val app=state.androidApps.firstOrNull{it.id==id}
+        return (app?.label?:id.substringBefore('/'))+when{
+            app==null->" • Not installed"
+            id in state.appPreferences.hidden->" • Hidden in library"
+            else->" • Shortcut"
+        }
+    }
+    private fun homeLayoutMenu(){
+        val state=viewModel.uiState.value
+        val order=state.personalisation.home.normalised().order
+        val rows=order.map{cardLabel(it,state)}+"Reset order & visibility"
+        val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle("Home layout").setItems(rows.toTypedArray()){_,i->
+                if(i==order.size){changePersonalisation{it.copy(home=it.home.resetOrder())};homeLayoutMenu()}
+                else homeCardMenu(order[i])
+            }.setNegativeButton("Back"){_,_->personalisationMenu()}.setOnCancelListener{personalisationMenu()}.create()
+        showControllerDialog(dialog)
+    }
+    private fun homeCardMenu(key:String){
+        val state=viewModel.uiState.value
+        val layout=state.personalisation.home.normalised()
+        val index=layout.order.indexOf(key)
+        if(index<0){homeLayoutMenu();return}
+        val options=mutableListOf<Pair<String,(HomeLayout)->HomeLayout>>()
+        if(index>0)options.add("Move earlier" to {it.move(key,-1)})
+        if(index<layout.order.lastIndex)options.add("Move later" to {it.move(key,1)})
+        val item=HomeLayout.builtin(key)
+        if(item!=null&&item in HomeLayout.optional){
+            options.add((if(item in layout.hidden)"Show on home" else "Hide from home") to {it.toggleBuiltin(item)})
+        }
+        HomeLayout.pinId(key)?.let{id->options.add("Unpin from home" to {it.togglePin(id)})}
+        showControllerDialog(android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
+            .setTitle(cardLabel(key,state)).setItems(options.map{it.first}.toTypedArray()){_,i->
+                changePersonalisation{it.copy(home=options[i].second(it.home))};homeLayoutMenu()
+            }.setNegativeButton("Back"){_,_->homeLayoutMenu()}.setOnCancelListener{homeLayoutMenu()}.create())
+    }
+    private fun pinPicker(){
+        val state=viewModel.uiState.value
+        val pins=state.personalisation.home.pins
+        val apps=state.androidApps.filter{it.id !in pins&&it.id !in state.appPreferences.hidden}
+        val builder=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this)).setTitle("Pin application")
+            .setNegativeButton("Back"){_,_->personalisationMenu()}.setOnCancelListener{personalisationMenu()}
+        if(pins.size>=HomeLayout.MAX_PINS)builder.setMessage("Home shortcut limit reached. Unpin an app in Home layout.")
+        else if(apps.isEmpty())builder.setMessage("No additional apps available to pin.")
+        else builder.setItems(apps.map{it.label}.toTypedArray()){_,i->
+            if(!viewModel.toggleHomePin(apps[i].id))Toast.makeText(this,"Unable to pin app",Toast.LENGTH_SHORT).show()
+            homeLayoutMenu()
+        }
+        showControllerDialog(builder.create())
     }
 
     private var libraryRoot: Uri? = null
@@ -586,6 +683,7 @@ class MainActivity : ComponentActivity() {
         val preferences = getSharedPreferences("collection_selection", MODE_PRIVATE)
         val appearanceContext=applicationContext
         viewModel.attachAppearance(AppearancePreferences.load(appearanceContext)){AppearancePreferences.save(appearanceContext,it)}
+        viewModel.attachPersonalisation(PersonalisationPreferences.load(appearanceContext)){PersonalisationPreferences.save(appearanceContext,it)}
         viewModel.setPinnedSystems(pinnedSystems())
         viewModel.attachHistory(historyStore.snapshot(),historyStore::setFavourite)
         viewModel.attachAppPreferences(readAppPreferences(),::persistAppPreferences)
@@ -652,7 +750,7 @@ class MainActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
             launch {
                 viewModel.actions.collect { action ->
-                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT))) {
+                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT,LibraryAction.PERSONALISATION))) {
                         if(action==LibraryAction.STOP_ENRICHMENT){
                             if(viewModel.uiState.value.onlineEnrichment){
                                 viewModel.scrapeProgress("Stopping online matching",0,1,"Keeping imported games…",online=true)
@@ -667,6 +765,7 @@ class MainActivity : ComponentActivity() {
                         }
                         else if(action==LibraryAction.UPDATE){updater.show()}
                         else if(action==LibraryAction.BIOS){biosMenu()}
+                        else if(action==LibraryAction.PERSONALISATION){personalisationMenu()}
                         else if(action==LibraryAction.MANAGE_SYSTEMS){manageSystems()}
                         else if(action==LibraryAction.HOTKEYS){com.example.pocketlauncher.engine.HotkeyDialogs(this@MainActivity).show()}
                         else if(action==LibraryAction.SCRAPER){scraper.menu()}
@@ -692,7 +791,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsState()
-            PocketLauncherTheme(uiState.appearance) {
+            PocketLauncherTheme(uiState.appearance,uiState.personalisation) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color    = MaterialTheme.colorScheme.background,

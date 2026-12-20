@@ -38,6 +38,8 @@ import com.example.pocketlauncher.apps.AndroidAppLibrary
 import com.example.pocketlauncher.apps.AppTab
 import com.example.pocketlauncher.apps.DashboardItem
 import com.example.pocketlauncher.theme.LocalPocketPalette
+import com.example.pocketlauncher.theme.LocalPocketPersonalisation
+import com.example.pocketlauncher.personalisation.HomeCard
 import com.example.pocketlauncher.theme.PocketFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -77,14 +79,15 @@ private fun DashboardGlyph(item:DashboardItem,modifier:Modifier){
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(DashboardItem)->Unit,onFocus:(DashboardItem)->Unit){
+fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(HomeCard)->Unit,onFocus:(HomeCard)->Unit){
     val palette=LocalPocketPalette.current
     val retroCount=state.systems.sumOf{it.games.size}
     val appCount=state.androidApps.count{it.id !in state.appPreferences.hidden}
     val recent=remember(state.systems,state.gameHistory,state.androidApps,state.appPreferences,state.nativeUsage,state.resumeStates){state.recentEntries}
-    val items=state.dashboardItems
-    val selected=state.dashboardSelection
-    val selectedIndex=items.indexOf(selected).coerceAtLeast(0)
+    val items=state.dashboardCards
+    val selected=state.homeSelection
+    val animate=state.personalisation.animate
+    val selectedIndex=items.indexOfFirst{it.key==selected.key}.coerceAtLeast(0)
     val lastStart=(items.size-3).coerceAtLeast(0)
     val list=rememberLazyListState(initialFirstVisibleItemIndex=(selectedIndex-2).coerceIn(0,lastStart))
     val dragging by list.interactionSource.collectIsDraggedAsState()
@@ -106,14 +109,15 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
     }
     // Always keep three full-size cards in view at rest. The fourth is reachable
     // via controller navigation or a touch swipe, even with no game history.
-    LaunchedEffect(selectedIndex){
+    LaunchedEffect(selected.key,items.map{it.key},animate){
         snapshotFlow{list.layoutInfo.visibleItemsInfo}.first{it.isNotEmpty()}
         val layout=list.layoutInfo
         val fullyVisible=layout.visibleItemsInfo.any{it.index==selectedIndex&&
             it.offset>=layout.viewportStartOffset&&it.offset+it.size<=layout.viewportEndOffset+1}
         if(!fullyVisible&&!dragging){
             val start=if(selectedIndex<list.firstVisibleItemIndex)selectedIndex else selectedIndex-2
-            list.animateScrollToItem(start.coerceIn(0,lastStart))
+            if(animate)list.animateScrollToItem(start.coerceIn(0,lastStart))
+            else list.scrollToItem(start.coerceIn(0,lastStart))
         }
     }
     BoxWithConstraints(modifier,contentAlignment=Alignment.Center){
@@ -123,22 +127,29 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
         Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally){
             LazyRow(state=list,flingBehavior=rememberSnapFlingBehavior(lazyListState=list),
                 modifier=Modifier.fillMaxWidth().height(h),
-                horizontalArrangement=Arrangement.spacedBy(gap)){
-                items(items,key={it.name}){item->
-                    val focused=item==selected
+                horizontalArrangement=Arrangement.spacedBy(gap,Alignment.CenterHorizontally)){
+                items(items,key={it.key}){item->
+                    val focused=item.key==selected.key
                     Column(Modifier.width(w).fillMaxHeight().pixelPanel(palette,focused).clickable{onChoice(item)}
                         .padding(horizontal=(5*unit).dp,vertical=(8*unit).dp),
                         verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                        DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*.58f,w*.74f)))
+                        val iconSize=minOf((110*unit).dp,h*.58f,w*.74f)
+                        when(item){
+                            is HomeCard.Builtin->DashboardGlyph(item.item,Modifier.size(iconSize))
+                            is HomeCard.Shortcut->AppIcon(item.app,Modifier.size(iconSize*.78f))
+                        }
                         Spacer(Modifier.height((5*unit).dp))
                         Text(item.title,color=if(focused)palette.accent else palette.text,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,
                             fontSize=(13*unit).sp,maxLines=2,textAlign=TextAlign.Center)
                         Spacer(Modifier.height((4*unit).dp))
                         val subtitle=when(item){
+                            is HomeCard.Shortcut->"Pinned app"
+                            is HomeCard.Builtin->when(item.item){
                             DashboardItem.RETRO->if(retroCount==0)"ROM collection" else "$retroCount games"
                             DashboardItem.APPS->if(state.appsLoading&&state.androidApps.isEmpty())"Discovering…" else "$appCount installed"
                             DashboardItem.SETTINGS->"Device settings"
                             DashboardItem.RECENT->if(recent.isEmpty())"No games yet" else "${recent.size} "+if(recent.size==1)"game" else "games"
+                            }
                         }
                         Text(subtitle,color=palette.muted,fontSize=(11*unit).sp,textAlign=TextAlign.Center,maxLines=1,overflow=TextOverflow.Ellipsis)
                     }
@@ -147,8 +158,8 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
             Spacer(Modifier.height((8*unit).dp))
             Row(horizontalArrangement=Arrangement.spacedBy((4*unit).dp)){
                 items.forEach{item->
-                    Box(Modifier.size((if(item==selected)14*unit else 6*unit).dp,(3*unit).dp)
-                        .background(if(item==selected)palette.accent else palette.border))
+                    Box(Modifier.size((if(item.key==selected.key)14*unit else 6*unit).dp,(3*unit).dp)
+                        .background(if(item.key==selected.key)palette.accent else palette.border))
                 }
             }
         }
@@ -193,6 +204,8 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
     }
     val selected=rememberUpdatedState(state.appIndex)
     val favourites=state.appPreferences.favourites
+    val pins=state.personalisation.home.pins.toSet()
+    val animate=LocalPocketPersonalisation.current.animate
     val latestOpen=rememberUpdatedState(onOpen)
     val latestManage=rememberUpdatedState(onManage)
     val latestFocus=rememberUpdatedState(onFocus)
@@ -225,7 +238,7 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
 
     // One frame-driven scroll owner. New controller targets are read in place, not by
     // cancelling/restarting a tween every key repeat. A user drag can preempt the owner.
-    LaunchedEffect(gridState,unit){
+    LaunchedEffect(gridState,unit,animate){
         var follower:Job?=null
         snapshotFlow{target.value to touchActive.value}.collect{(request,touch)->
             if(touch||request.index !in 0 until request.count)return@collect
@@ -252,7 +265,7 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
                         if(delta==0||delta>0&&!gridState.canScrollForward||delta<0&&!gridState.canScrollBackward)break
                         val elapsed=if(lastFrame==0L)1f/60f else (now-lastFrame)/1_000_000_000f
                         lastFrame=now
-                        val step=AndroidAppLibrary.scrollStep(delta,anchor.size.height+layout.mainAxisItemSpacing,elapsed)
+                        val step=if(animate)AndroidAppLibrary.scrollStep(delta,anchor.size.height+layout.mainAxisItemSpacing,elapsed) else delta.toFloat()
                         if(step!=0f)scrollBy(step)
                     }
                 }
@@ -327,6 +340,7 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
                         Text(app.label,color=if(focused)palette.accent else palette.text,fontSize=(10*unit).sp,
                             lineHeight=(12*unit).sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
                     }
+                    if(app.id in pins)Text("◆",color=palette.muted,fontSize=(12*unit).sp,modifier=Modifier.align(Alignment.TopStart))
                     if(app.id in favourites)
                         Text("★",color=palette.accent,fontSize=(13*unit).sp,modifier=Modifier.align(Alignment.TopEnd))
                 }

@@ -20,6 +20,7 @@ import com.example.pocketlauncher.apps.AndroidAppLibrary
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.quick.*
 import com.example.pocketlauncher.theme.LocalPocketPalette
+import com.example.pocketlauncher.theme.LocalPocketPersonalisation
 import com.example.pocketlauncher.theme.PocketFontFamily
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
@@ -39,6 +40,7 @@ private data class ListFocus(val index:Int,val count:Int,val id:String?)
 fun QuickListPanel(state:PocketUiState,unit:Float,modifier:Modifier,onOpen:(String)->Unit,
                    onFocus:(String)->Unit,onSearch:()->Unit,onSort:()->Unit){
     val palette=LocalPocketPalette.current
+    val animate=LocalPocketPersonalisation.current.animate
     val all=rememberQuickEntries(state)
     val entries=remember(all,state.quickCategory,state.quickQuery,state.quickSort){
         QuickLibrary.filter(all,state.quickCategory,state.quickQuery,state.quickSort)
@@ -70,7 +72,7 @@ fun QuickListPanel(state:PocketUiState,unit:Float,modifier:Modifier,onOpen:(Stri
         }
     }
     // Same bounded frame-clock approach as Games & Apps; held directions retarget a single scroll.
-    LaunchedEffect(list,unit){
+    LaunchedEffect(list,unit,animate){
         var follower:Job?=null
         snapshotFlow{target.value to touchActive.value}.collect{(request,touch)->
             if(touch||request.index !in 0 until request.count||follower?.isActive==true)return@collect
@@ -98,7 +100,7 @@ fun QuickListPanel(state:PocketUiState,unit:Float,modifier:Modifier,onOpen:(Stri
                         if(delta==0||delta>0&&!list.canScrollForward||delta<0&&!list.canScrollBackward)break
                         val elapsed=if(previous==0L)1f/60f else (now-previous)/1_000_000_000f
                         previous=now
-                        val step=AndroidAppLibrary.scrollStep(delta,pitch,elapsed)
+                        val step=if(animate)AndroidAppLibrary.scrollStep(delta,pitch,elapsed) else delta.toFloat()
                         if(step!=0f)scrollBy(step)
                     }
                 }
