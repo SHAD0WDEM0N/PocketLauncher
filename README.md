@@ -214,11 +214,13 @@ Please do not share ROMs, BIOS files, private API keys, signing keys or personal
 
 PocketLauncher is a passion project directed and tested by its creator, with AI assistance used in its development — including code, troubleshooting, documentation and design exploration. Changes are reviewed and iteratively tested on physical handhelds. As an early-stage project, bugs and compatibility limitations are expected, and we welcome constructive feedback.
 
-## Licensing and acknowledgements
+## Open development, licensing and acknowledgements
 
-PocketLauncher respects the work of emulator developers and the wider retro gaming community. Integrated emulator components retain their respective upstream licenses and attribution requirements. Some components have non-commercial distribution restrictions. Full licensing and redistribution documentation is being reviewed before public distribution.
+PocketLauncher is being developed publicly so the handheld gaming community can follow progress, report compatibility problems and contribute improvements. We intend to keep the launcher source open, while protecting the official project's identity and release signing key. See [Contributing and repository guide](docs/CONTRIBUTING.md) for participation and repository layout.
 
-The earlier project documentation identifies GPL-3.0 as the intended license for the launcher itself; the complete repository license and component notices remain part of the pre-release review.
+PocketLauncher respects the work of emulator developers and the wider retro gaming community. Integrated emulator components retain their respective upstream licenses and attribution requirements. Some components (including Snes9x and Genesis Plus GX) have non-commercial distribution restrictions and are source-available, rather than open source in the strict Open Source Definition sense. Full licence compatibility and redistribution documentation is being reviewed before public distribution; see the [component licensing inventory](docs/LICENSING.md).
+
+Earlier project documentation identifies GPL-3.0 as the intended licence for the launcher itself. The final licence text and compatibility with bundled dependencies remain part of the pre-release review. No blanket licence is granted for third-party components, artwork or branding.
 
 - [Security and distribution review](docs/SECURITY-REVIEW.md)
 - [Android Home integration notes](docs/PHASE-2.11.md)

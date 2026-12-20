@@ -1,7 +1,7 @@
 plugins {
-  alias(libs.plugins.android.application)
-  alias(libs.plugins.compose.compiler)
-  alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.pocketlauncher"
-        minSdk        = 26          // Android 8 — covers Retroid G2 and Mangmi Air Y
+        minSdk        = 26          // Android 8.0 minimum; device compatibility is tested separately.
         targetSdk     = 36
         versionCode   = 57
         versionName   = "0.25.0"
@@ -21,17 +21,17 @@ android {
             abiFilters += listOf("arm64-v8a")
         }
 
-        // ── NDK / CMake ───────────────────────────────────────────────────────
+        // Native compiler options
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
-                // ARM64 for modern handhelds (Retroid G2 / Mangmi Air Y), armeabi-v7a for wider compat, x86_64 for emulators.
+                // Current app and bundled emulator cores are ARM64 only.
                 abiFilters += listOf("arm64-v8a")
             }
         }
     }
 
-    // ── NDK CMake project ─────────────────────────────────────────────────────
+    // Native build definition
     externalNativeBuild {
         cmake {
             path    = file("src/main/cpp/CMakeLists.txt")
@@ -57,7 +57,7 @@ android {
     buildFeatures {
         compose     = true
         aidl        = false
-        buildConfig = true      // Needed for version info in later phases
+        buildConfig = true      // Exposes app version information.
         shaders     = false
     }
 

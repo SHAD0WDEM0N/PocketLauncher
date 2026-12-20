@@ -1,22 +1,60 @@
+# Local development and IDE state
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+.gradle/
 local.properties
-*.apk
-app/build/
-build/
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+.antigravity/
+.DS_Store
+/captures/
+.externalNativeBuild/
+.cxx/
 
+# Build and packaging outputs
+/build/
+/app/build/
+*.apk
+*.apks
+*.aab
+*.idsig
+
+# Local signing keys and private configuration (never commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+.env
+.env.*
+!.env.example
+/.pocketlauncher-signing/
+
+# Pinned upstream source checkouts, created by the build scripts
 /third_party/mgba/
+/third_party/fceumm/
+/third_party/snes9x/
+/third_party/genesis/
+/third_party/pcsx/
+/third_party/ppsspp/
+
+# Generated core binaries and runtime assets, rebuilt from pinned sources
 /app/src/main/jniLibs/arm64-v8a/libmgba_libretro.so
+/app/src/main/jniLibs/arm64-v8a/libfceumm_libretro.so
+/app/src/main/jniLibs/arm64-v8a/libsnes9x_libretro.so
+/app/src/main/jniLibs/arm64-v8a/libgenesis_libretro.so
+/app/src/main/jniLibs/arm64-v8a/libpcsx_libretro.so
+/app/src/main/jniLibs/arm64-v8a/libppsspp_libretro.so
+/app/src/main/assets/ppsspp-system.zip
+
+# Generated upstream notices; keep hand-maintained notices such as Silkscreen
 /app/src/main/assets/licenses/mgba-*.txt
+/app/src/main/assets/licenses/fceumm-*.txt
+/app/src/main/assets/licenses/snes9x-*.txt
+/app/src/main/assets/licenses/genesis-*.txt
+/app/src/main/assets/licenses/pcsx-*.txt
+/app/src/main/assets/licenses/ppsspp-*.txt
