@@ -15,6 +15,7 @@ import com.example.pocketlauncher.apps.AppPreferences
 import com.example.pocketlauncher.apps.AppOption
 import com.example.pocketlauncher.apps.AppTab
 import com.example.pocketlauncher.apps.DashboardItem
+import com.example.pocketlauncher.quick.*
 import com.example.pocketlauncher.theme.PocketAppearance
 import com.example.pocketlauncher.ui.home.settingsItems
 import kotlinx.coroutines.channels.Channel
@@ -26,7 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT }
-enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, GAME_LIBRARY, APPEARANCE }
+enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, GAME_LIBRARY, APPEARANCE, QUICK_ACCESS, QUICK_LIST }
 enum class GameLibraryTab { RECENT, FAVOURITES }
 data class HistoryEntry(val systemIndex:Int,val gameIndex:Int,val system:SampleSystem,val game:SampleGame,val key:String,val record:GameHistory)
 data class PocketUiState(
@@ -63,7 +64,16 @@ data class PocketUiState(
     val appIndex:Int=0,
     val appsLoading:Boolean=true,
     val appsError:Boolean=false,
+    val nativeUsage:Map<String,NativeUsage> = emptyMap(),
+    val resumeStates:Map<String,ResumeSlot> = emptyMap(),
+    val quickCard:Int=0,
+    val quickCategory:QuickCategory=QuickCategory.RECENT,
+    val quickSort:QuickSort=QuickSort.DEFAULT,
+    val quickQuery:String="",
+    val quickSelectedId:String?=null,
 ) {
+    val quickAllEntries:List<QuickEntry> get()=QuickLibrary.collect(systems,gameHistory,androidApps,appPreferences,nativeUsage,resumeStates)
+    val quickEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,quickCategory,quickQuery,quickSort)
     val visibleAndroidApps:List<AndroidApp> get()=AndroidAppLibrary.filter(androidApps,appPreferences,appTab)
     val selectedAndroidApp:AndroidApp? get()=visibleAndroidApps.getOrNull(appIndex)
     // Canonical indices never change: saved selections, ROM storage and scraper routing stay stable.
@@ -97,6 +107,8 @@ class MainViewModel : ViewModel() {
     // Independent from ROM loading and enrichment; native launches never wait for a scraper.
     private val androidActionsChannel=Channel<AndroidAction>(Channel.BUFFERED)
     val androidActions=androidActionsChannel.receiveAsFlow()
+    private val quickActionsChannel=Channel<QuickAction>(Channel.BUFFERED)
+    val quickActions=quickActionsChannel.receiveAsFlow()
     private val _uiState = MutableStateFlow(PocketUiState())
     val uiState: StateFlow<PocketUiState> = _uiState.asStateFlow()
     private var saveAppPreferences:(AppPreferences)->Unit={}
@@ -114,6 +126,57 @@ class MainViewModel : ViewModel() {
         appIndex=AndroidAppLibrary.retain(old.visibleAndroidApps,old.appIndex,next.visibleAndroidApps))
     fun selectAppTab(tab:AppTab){
         _uiState.update{s->if(s.screen==Screen.ANDROID_APPS&&tab!=s.appTab)s.copy(appTab=tab,appIndex=0) else s}
+    }
+    fun refreshNativeUsage(records:Map<String,NativeUsage>){
+        _uiState.update{it.copy(nativeUsage=records)}
+    }
+    fun refreshResumeStates(states:Map<String,ResumeSlot>){
+        _uiState.update{it.copy(resumeStates=states)}
+    }
+    fun openQuickAccess(){
+        if(_uiState.value.screen!=Screen.DASHBOARD)return
+        _uiState.update{it.copy(screen=Screen.QUICK_ACCESS,quickCard=0,quickSelectedId=null)}
+        quickActionsChannel.trySend(QuickAction.Refresh)
+    }
+    fun openQuickCategory(category:QuickCategory){
+        if(_uiState.value.screen!=Screen.QUICK_ACCESS||category !in QuickCategory.cards)return
+        _uiState.update{it.copy(screen=Screen.QUICK_LIST,quickCard=QuickCategory.cards.indexOf(category),
+            quickCategory=category,quickSort=QuickSort.DEFAULT,quickSelectedId=null)}
+    }
+    fun requestQuickSearch(){
+        if(_uiState.value.screen in listOf(Screen.QUICK_ACCESS,Screen.QUICK_LIST))quickActionsChannel.trySend(QuickAction.Search)
+    }
+    fun searchQuick(query:String){
+        _uiState.update{s->if(s.screen in listOf(Screen.QUICK_ACCESS,Screen.QUICK_LIST))
+            s.copy(screen=Screen.QUICK_LIST,quickCategory=QuickCategory.SEARCH,quickSort=QuickSort.DEFAULT,
+                quickQuery=query.trim().take(120),quickSelectedId=null) else s}
+    }
+    fun cycleQuickSort(){
+        _uiState.update{s->if(s.screen==Screen.QUICK_LIST)
+            s.copy(quickSort=QuickSort.entries[(s.quickSort.ordinal+1)%QuickSort.entries.size]) else s}
+    }
+    fun focusQuickEntry(id:String){
+        _uiState.update{s->if(s.screen==Screen.QUICK_LIST&&s.quickEntries.any{it.id==id})s.copy(quickSelectedId=id) else s}
+    }
+    fun openQuickEntry(id:String){
+        val s=_uiState.value
+        if(s.screen!=Screen.QUICK_LIST)return
+        val entry=s.quickEntries.firstOrNull{it.id==id}?:return
+        _uiState.update{it.copy(quickSelectedId=id)}
+        when(entry){
+            is QuickEntry.Retro->quickActionsChannel.trySend(QuickAction.Play(entry.system.shortName,entry.game.sha1,
+                if(s.quickCategory==QuickCategory.CONTINUE) entry.resume?:return else null))
+            is QuickEntry.Native->androidActionsChannel.trySend(AndroidAction.Launch(entry.app))
+        }
+    }
+    fun toggleQuickFavourite(id:String){
+        val s=_uiState.value
+        if(s.screen!=Screen.QUICK_LIST)return
+        when(val entry=s.quickEntries.firstOrNull{it.id==id}){
+            is QuickEntry.Retro->toggleFavourite(entry.key)
+            is QuickEntry.Native->updateAppOption(entry.app.id,AppOption.FAVOURITE)
+            null->Unit
+        }
     }
     fun selectDashboard(item:DashboardItem){
         if(_uiState.value.screen!=Screen.DASHBOARD)return
@@ -233,6 +296,23 @@ class MainViewModel : ViewModel() {
             actionsChannel.trySend(LibraryAction.STOP_ENRICHMENT);return true
         }
         if(current.screen==Screen.DASHBOARD&&button==PocketButton.A){selectDashboard(current.dashboardItem);return true}
+        if(current.screen==Screen.DASHBOARD&&button==PocketButton.SELECT){openQuickAccess();return true}
+        if(current.screen==Screen.QUICK_ACCESS){
+            when(button){
+                PocketButton.A->{openQuickCategory(QuickCategory.cards[current.quickCard]);return true}
+                PocketButton.X->{requestQuickSearch();return true}
+                else->Unit
+            }
+        }
+        if(current.screen==Screen.QUICK_LIST){
+            when(button){
+                PocketButton.A->{QuickLibrary.selected(current.quickEntries,current.quickSelectedId)?.let{openQuickEntry(it.id)};return true}
+                PocketButton.X->{QuickLibrary.selected(current.quickEntries,current.quickSelectedId)?.let{toggleQuickFavourite(it.id)};return true}
+                PocketButton.Y->{cycleQuickSort();return true}
+                PocketButton.SELECT->{requestQuickSearch();return true}
+                else->Unit
+            }
+        }
         if(current.screen==Screen.ANDROID_APPS){
             when(button){
                 PocketButton.A->{current.selectedAndroidApp?.let{launchAndroidApp(it.id)};return true}
@@ -274,6 +354,18 @@ class MainViewModel : ViewModel() {
                     PocketButton.LEFT,PocketButton.UP,PocketButton.L1 -> s.copy(dashboardItem=DashboardItem.entries[Math.floorMod(s.dashboardItem.ordinal-1,DashboardItem.entries.size)])
                     PocketButton.RIGHT,PocketButton.DOWN,PocketButton.R1 -> s.copy(dashboardItem=DashboardItem.entries[(s.dashboardItem.ordinal+1)%DashboardItem.entries.size])
                     PocketButton.START,PocketButton.MENU -> s.copy(screen=Screen.SETTINGS,settingsIndex=0,settingsReturn=Screen.DASHBOARD)
+                    else->s
+                }
+                Screen.QUICK_ACCESS -> when(button){
+                    PocketButton.LEFT,PocketButton.UP,PocketButton.L1 -> s.copy(quickCard=(s.quickCard-1).coerceAtLeast(0))
+                    PocketButton.RIGHT,PocketButton.DOWN,PocketButton.R1 -> s.copy(quickCard=(s.quickCard+1).coerceAtMost(QuickCategory.cards.lastIndex))
+                    PocketButton.B,PocketButton.SELECT -> s.copy(screen=Screen.DASHBOARD)
+                    else->s
+                }
+                Screen.QUICK_LIST -> when(button){
+                    PocketButton.UP,PocketButton.LEFT -> s.copy(quickSelectedId=QuickLibrary.move(s.quickEntries,s.quickSelectedId,-1))
+                    PocketButton.DOWN,PocketButton.RIGHT -> s.copy(quickSelectedId=QuickLibrary.move(s.quickEntries,s.quickSelectedId,1))
+                    PocketButton.B -> s.copy(screen=Screen.QUICK_ACCESS)
                     else->s
                 }
                 Screen.ANDROID_APPS -> when(button){

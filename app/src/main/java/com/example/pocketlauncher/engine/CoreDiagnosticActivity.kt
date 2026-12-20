@@ -194,7 +194,7 @@ class CoreDiagnosticActivity:Activity(){
                 intArrayOf(menuPalette.panelTop.copy(alpha=.97f).toArgb(),menuPalette.surface.copy(alpha=.97f).toArgb()))
             setPadding(dp(16),dp(12),dp(16),dp(10));visibility=View.GONE
         }
-        menuTitle=TextView(this).apply{setTextColor(menuPalette.accent.toArgb());typeface=resources.getFont(com.example.pocketlauncher.R.font.silkscreen_regular);textSize=16f;setPadding(0,0,0,dp(6))}
+        menuTitle=TextView(this).apply{setTextColor(menuPalette.accent.toArgb());typeface=android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL);textSize=16f;setPadding(0,0,0,dp(6))}
         menuList=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         menuScroll=ScrollView(this).apply{isFillViewport=false;addView(menuList)}
         menuNote=TextView(this).apply{setTextColor(menuPalette.muted.toArgb());textSize=12f}
@@ -413,7 +413,19 @@ class CoreDiagnosticActivity:Activity(){
             val batteryRoot=File(filesDir,"libretro/saves")
             val stateRoot=File(filesDir,"libretro/states")
             save=(if(psx)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
-            stateStore=if(psx)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
+            val store=if(psx)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
+            stateStore=store
+            // Resume is explicit. Never silently start a fresh game if the requested state is invalid.
+            val resumeSlot=intent.getIntExtra("resumeSlot",0)
+            if(resumeSlot!=0){
+                if(stopped.get())return
+                if(resumeSlot !in 1..10||!store.matchesContent(intent.getStringExtra("gameSha").orEmpty()))
+                    throw IOException("Cannot resume: ROM changed. Rescan your library.")
+                try{store.load(resumeSlot)}catch(e:Exception){
+                    throw IOException("Cannot resume slot $resumeSlot: "+(e.message?:"State rejected")+". Launch normally from Recently played.",e)
+                }
+                if(psx)discInfo=PocketEngine.nativeDiskInfo()
+            }
             runOnUiThread{if(!isDestroyed)loadingView.visibility=View.GONE}
             val core=PocketEngine.nativeCoreName()
             val timing=PocketEngine.nativeTiming()

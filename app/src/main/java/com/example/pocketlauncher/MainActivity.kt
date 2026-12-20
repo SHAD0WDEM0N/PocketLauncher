@@ -29,6 +29,8 @@ import com.example.pocketlauncher.apps.AndroidAppCatalog
 import com.example.pocketlauncher.apps.AndroidAction
 import com.example.pocketlauncher.apps.AppPreferences
 import com.example.pocketlauncher.apps.AppOption
+import com.example.pocketlauncher.quick.*
+import com.example.pocketlauncher.ui.home.SampleGame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -62,6 +64,19 @@ class MainActivity : ComponentActivity() {
     private val library by lazy { RomLibrary(applicationContext) }
     private val historyStore by lazy{com.example.pocketlauncher.library.GameHistoryStore(applicationContext)}
     private val appCatalog by lazy{AndroidAppCatalog(applicationContext)}
+    private val nativeUsageStore by lazy{NativeUsageStore(applicationContext)}
+    private var resumeIndexJob:kotlinx.coroutines.Job?=null
+    private fun refreshQuickStates(){
+        resumeIndexJob?.cancel()
+        resumeIndexJob=lifecycleScope.launch{
+            try{
+                viewModel.refreshResumeStates(withContext(Dispatchers.IO){
+                    ResumeIndex.scan(java.io.File(filesDir,"libretro/states"))
+                })
+            }catch(e:CancellationException){throw e}
+             catch(_:Exception){viewModel.refreshResumeStates(emptyMap())}
+        }
+    }
     private val appPreferences by lazy{getSharedPreferences("android_collection",MODE_PRIVATE)}
     private var appsJob:kotlinx.coroutines.Job?=null
     private var appsReceiverRegistered=false
@@ -89,10 +104,10 @@ class MainActivity : ComponentActivity() {
             .putStringSet("hidden",prefs.hidden.toSet()).putStringSet("marked_games",prefs.markedGames.toSet())
             .putStringSet("marked_apps",prefs.markedApps.toSet()).apply()
     }
-    private fun launchNative(intent:Intent){
-        if(nativeLaunching||gameRunning||pickingFolder||isFinishing||isDestroyed)return
+    private fun launchNative(intent:Intent):Boolean{
+        if(nativeLaunching||gameRunning||pickingFolder||isFinishing||isDestroyed)return false
         nativeLaunching=true
-        try{startActivity(intent)}
+        try{startActivity(intent);return true}
         catch(_:android.content.ActivityNotFoundException){
             nativeLaunching=false
             Toast.makeText(this,"Application is no longer available.",Toast.LENGTH_SHORT).show()
@@ -101,6 +116,49 @@ class MainActivity : ComponentActivity() {
             nativeLaunching=false
             Toast.makeText(this,"Android blocked access to this application.",Toast.LENGTH_SHORT).show()
             refreshAndroidApps()
+        }
+        return false
+    }
+    private fun launchNativeApp(app:AndroidApp){
+        // Never record a rejected or blocked launch.
+        if(launchNative(appCatalog.launchIntent(app))){
+            try{
+                val record=nativeUsageStore.record(app.id)
+                viewModel.refreshNativeUsage(viewModel.uiState.value.nativeUsage+(app.id to record))
+            }catch(e:Exception){android.util.Log.w("PocketLauncher","Could not record native launch",e)}
+        }
+    }
+    private fun quickSearchDialog(){
+        if(isFinishing||isDestroyed||gameRunning||nativeLaunching||pickingFolder)return
+        val themed=android.view.ContextThemeWrapper(this,AppearancePreferences.dialogStyle(this))
+        val input=android.widget.EditText(themed).apply{
+            hint="Game or app name"
+            setSingleLine(true)
+            inputType=android.text.InputType.TYPE_CLASS_TEXT
+            imeOptions=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            filters=arrayOf(android.text.InputFilter.LengthFilter(120))
+            setText(viewModel.uiState.value.quickQuery)
+            setSelection(text.length)
+        }
+        val inset=(20*resources.displayMetrics.density).toInt()
+        val frame=android.widget.FrameLayout(themed).apply{
+            setPadding(inset,0,inset,0)
+            addView(input,android.widget.FrameLayout.LayoutParams(-1,-2))
+        }
+        val dialog=android.app.AlertDialog.Builder(themed).setTitle("Search games & apps")
+            .setView(frame).setPositiveButton("Search"){_,_->viewModel.searchQuick(input.text.toString())}
+            .setNegativeButton("Cancel",null).create()
+        input.setOnEditorActionListener{_,action,_->
+            if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){
+                dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();true
+            }else false
+        }
+        showControllerDialog(dialog)
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        input.requestFocus()
+        input.post{
+            if(dialog.isShowing)(getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
         }
     }
     // Home is always user-controlled. Older Android and firmware without the role UI
@@ -218,7 +276,7 @@ class MainActivity : ComponentActivity() {
                     viewModel.refreshHistory(historyStore.snapshot())
                     transferMessage("Imported "+counts.first+" backup entries; "+counts.second+" existing entries kept.")
                 }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.refreshHistory(historyStore.snapshot());transferMessage("Import stopped: "+e.message+"; previously imported entries were kept.")}
-                finally{transferBusy=false}
+                finally{transferBusy=false;refreshQuickStates()}
             }
         }
     }
@@ -322,6 +380,25 @@ class MainActivity : ComponentActivity() {
     private val gameLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()){
         gameRunning=false;resetOnResume=false
         viewModel.refreshHistory(historyStore.snapshot())
+        refreshQuickStates()
+    }
+    private fun launchRetro(system:String,game:SampleGame,resume:ResumeSlot?=null){
+        if(pickingFolder||nativeLaunching||isFinishing||isDestroyed)return
+        if(gameRunning||com.example.pocketlauncher.engine.CoreDiagnosticActivity.isSessionActive()){
+            Toast.makeText(this,"Previous game is closing. Try again in a moment.",Toast.LENGTH_SHORT).show();return
+        }
+        if(transferBusy){transferMessage("Wait for save transfer to finish before playing.");return}
+        gameRunning=true
+        try{
+            gameLauncher.launch(Intent(this,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java)
+                .putExtra("uri",game.uri).putExtra("fileName",game.fileName).putExtra("gameSha",game.sha1)
+                .putExtra("title",game.title).putExtra("system",system).apply{
+                    resume?.let{putExtra("resumeSlot",it.slot)}
+                })
+        }catch(e:RuntimeException){
+            gameRunning=false
+            Toast.makeText(this,"Unable to open game: "+(e.message?:"Launch failed"),Toast.LENGTH_SHORT).show()
+        }
     }
     private val manualFolderPicker=registerForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
         pickingFolder=false
@@ -482,6 +559,7 @@ class MainActivity : ComponentActivity() {
         nativeLaunching=false
         if(resetOnResume&&!gameRunning&&!pickingFolder){viewModel.goHome();resetOnResume=false}
         refreshAndroidApps()
+        refreshQuickStates()
     }
 
     override fun onSaveInstanceState(outState:Bundle){
@@ -492,6 +570,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         stickHandler.removeCallbacksAndMessages(null)
         appsJob?.cancel()
+        resumeIndexJob?.cancel()
         if(appsReceiverRegistered){unregisterReceiver(appChanges);appsReceiverRegistered=false}
         super.onDestroy()
     }
@@ -510,6 +589,7 @@ class MainActivity : ComponentActivity() {
         viewModel.setPinnedSystems(pinnedSystems())
         viewModel.attachHistory(historyStore.snapshot(),historyStore::setFavourite)
         viewModel.attachAppPreferences(readAppPreferences(),::persistAppPreferences)
+        viewModel.refreshNativeUsage(nativeUsageStore.snapshot())
         val filter=IntentFilter().apply{
             addAction(Intent.ACTION_PACKAGE_ADDED);addAction(Intent.ACTION_PACKAGE_REMOVED)
             addAction(Intent.ACTION_PACKAGE_CHANGED);addAction(Intent.ACTION_PACKAGE_REPLACED)
@@ -525,8 +605,27 @@ class MainActivity : ComponentActivity() {
                         AndroidAction.Refresh->refreshAndroidApps()
                         AndroidAction.Settings->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))launchNative(Intent(Settings.ACTION_SETTINGS))
                         AndroidAction.HomeRole->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))homeRoleMenu()
-                        is AndroidAction.Launch->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))launchNative(appCatalog.launchIntent(action.app))
+                        is AndroidAction.Launch->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))launchNativeApp(action.app)
                         is AndroidAction.Manage->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))androidAppOptions(action.app)
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch{
+            viewModel.quickActions.collect{action->
+                when(action){
+                    QuickAction.Refresh->{
+                        viewModel.refreshHistory(historyStore.snapshot())
+                        refreshAndroidApps();refreshQuickStates()
+                    }
+                    QuickAction.Search->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))quickSearchDialog()
+                    is QuickAction.Play->if(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)){
+                        // Resolve immutable identity again rather than trusting a stale carousel index.
+                        val state=viewModel.uiState.value
+                        val game=state.systems.firstOrNull{it.shortName==action.system}?.games
+                            ?.firstOrNull{it.sha1.equals(action.sha,true)}
+                        if(game!=null)launchRetro(action.system,game,action.resume)
+                        else Toast.makeText(this@MainActivity,"Game no longer in the library.",Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -560,17 +659,12 @@ class MainActivity : ComponentActivity() {
                                 scanJob?.cancel()
                             }
                         }
-                        else if(action==LibraryAction.CORE_DIAGNOSTIC && (gameRunning || com.example.pocketlauncher.engine.CoreDiagnosticActivity.isSessionActive())){
-                            Toast.makeText(this@MainActivity,"Previous game is closing. Try again in a moment.",Toast.LENGTH_SHORT).show()
-                        }
-                        else if(action==LibraryAction.CORE_DIAGNOSTIC&&!transferBusy){
+                        else if(action==LibraryAction.CORE_DIAGNOSTIC){
                             val state=viewModel.uiState.value
                             state.systems[state.systemIndex].games.getOrNull(state.menuIndex)?.let{game->
-                                gameRunning=true
-                                gameLauncher.launch(Intent(this@MainActivity,com.example.pocketlauncher.engine.CoreDiagnosticActivity::class.java).putExtra("uri",game.uri).putExtra("fileName",game.fileName).putExtra("gameSha",game.sha1).putExtra("title",game.title).putExtra("system",state.systems[state.systemIndex].shortName))
+                                launchRetro(state.systems[state.systemIndex].shortName,game)
                             }
                         }
-                        else if(action==LibraryAction.CORE_DIAGNOSTIC){transferMessage("Wait for save transfer to finish before playing.")}
                         else if(action==LibraryAction.UPDATE){updater.show()}
                         else if(action==LibraryAction.BIOS){biosMenu()}
                         else if(action==LibraryAction.MANAGE_SYSTEMS){manageSystems()}

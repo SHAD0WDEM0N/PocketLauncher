@@ -24,6 +24,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -48,7 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontFamily
 import com.example.pocketlauncher.R
-import com.example.pocketlauncher.theme.PixelFontFamily
+import com.example.pocketlauncher.theme.PocketFontFamily
 import com.example.pocketlauncher.theme.PocketPalette
 import com.example.pocketlauncher.theme.LocalPocketPalette
 import com.example.pocketlauncher.theme.PocketAppearance
@@ -70,6 +71,7 @@ import com.example.pocketlauncher.Screen
 import com.example.pocketlauncher.GameLibraryTab
 import com.example.pocketlauncher.apps.DashboardItem
 import com.example.pocketlauncher.apps.AppTab
+import com.example.pocketlauncher.quick.QuickCategory
 import com.example.pocketlauncher.library.GameHistory
 import com.example.pocketlauncher.ui.museum.MuseumObject
 import com.example.pocketlauncher.ui.museum.CollectorProfiles
@@ -112,7 +114,14 @@ fun CollectionScreen(state: PocketUiState,
                      onAppTab:(AppTab)->Unit={},
                      onOpenApp:(String)->Unit={},
                      onManageApp:(String)->Unit={},
-                     onFocusApp:(String)->Unit={}) {
+                     onFocusApp:(String)->Unit={},
+                     onQuickAccess:()->Unit={},
+                     onQuickCategory:(QuickCategory)->Unit={},
+                     onQuickEntry:(String)->Unit={},
+                     onQuickFocus:(String)->Unit={},
+                     onQuickFavourite:(String)->Unit={},
+                     onQuickSearch:()->Unit={},
+                     onQuickSort:()->Unit={}) {
     val palette=LocalPocketPalette.current
     val context = LocalContext.current
     var status by remember { mutableStateOf("") }
@@ -142,22 +151,24 @@ fun CollectionScreen(state: PocketUiState,
                     drawRect(palette.background,Offset(dot*3,dot*2),Size(dot,dot))
                 }
                 Spacer(Modifier.width((7*unit).dp))
-                Text("POCKETLAUNCHER",color=palette.text,fontSize=(14*unit).sp,fontFamily=PixelFontFamily,maxLines=1)
+                Text("PocketLauncher",color=palette.text,fontSize=(14*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,maxLines=1)
                 Spacer(Modifier.weight(1f))
-                Text(status,color=palette.muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace,maxLines=1)
+                Text(status,color=palette.muted,fontSize=(10*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,maxLines=1)
             }
             Spacer(Modifier.height((8 * unit).dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             when (state.screen) {
                 Screen.DASHBOARD -> DashboardPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onDashboardChoice)
+                Screen.QUICK_ACCESS -> QuickAccessPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onQuickCategory,onQuickSearch)
+                Screen.QUICK_LIST -> QuickListPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onQuickEntry,onQuickFocus,onQuickFavourite,onQuickSearch,onQuickSort)
                 Screen.ANDROID_APPS -> AndroidAppsPanel(state,unit,Modifier.weight(1f).fillMaxWidth(),onAppTab,onOpenApp,onManageApp,onFocusApp)
                 Screen.HOME -> {
                     Row(Modifier.fillMaxWidth().padding(top = (8 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("L1", color = palette.muted, fontSize = (11 * unit).sp)
                         Spacer(Modifier.weight(1f))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(system.name.uppercase(Locale.ROOT),color=palette.text,fontSize=(17*unit).sp,fontFamily=PixelFontFamily,maxLines=1)
-                            Text("${state.visibleIndex + 1} / ${state.visibleSystems.size}  •  ${system.games.size} GAMES",color=palette.muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace)
+                            Text(system.name,color=palette.text,fontSize=(17*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,maxLines=1)
+                            Text("${state.visibleIndex + 1} / ${state.visibleSystems.size}  •  ${system.games.size} games",color=palette.muted,fontSize=(10*unit).sp,fontFamily=PocketFontFamily)
                         }
                         Spacer(Modifier.weight(1f))
                         Text("R1", color = palette.muted, fontSize = (11 * unit).sp)
@@ -172,7 +183,7 @@ fun CollectionScreen(state: PocketUiState,
                     }
                     } else {
                         Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text("NO GAMES FOUND",color=palette.text,fontSize=(18*unit).sp,fontFamily=PixelFontFamily)
+                            Text("No games found",color=palette.text,fontSize=(18*unit).sp,fontFamily=PocketFontFamily)
                             Spacer(Modifier.height((9*unit).dp))
                             Text(if(state.scanning)"Library scan in progress" else "Press A to choose your ROM folder",color=palette.accent,fontSize=(14*unit).sp)
                             Text("Link a dedicated folder in Manage systems.",color=palette.muted,fontSize=(11*unit).sp)
@@ -183,7 +194,7 @@ fun CollectionScreen(state: PocketUiState,
                     val visible=state.visibleSystems
                     Column(Modifier.weight(1f).fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally) {
                         Spacer(Modifier.height((8*unit).dp))
-                        Text("CHOOSE SYSTEM",color=palette.text,fontSize=(19*unit).sp,fontFamily=PixelFontFamily)
+                        Text("Choose a system",color=palette.text,fontSize=(19*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold)
                         if(visible.isEmpty()){
                             Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                                 Canvas(Modifier.size((48*unit).dp)){
@@ -193,7 +204,7 @@ fun CollectionScreen(state: PocketUiState,
                                     drawRect(palette.accent,Offset(px,px*4),Size(px*10,px*6))
                                     drawRect(palette.surface,Offset(px*2,px*5),Size(px*8,px*4))
                                 }
-                                Text(if(state.scanning)"SCANNING LIBRARY" else "NO SYSTEMS FOUND",color=palette.text,fontSize=(16*unit).sp,fontFamily=PixelFontFamily,textAlign=TextAlign.Center)
+                                Text(if(state.scanning)"Scanning library" else "No systems found",color=palette.text,fontSize=(16*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center)
                                 Spacer(Modifier.height((5*unit).dp))
                                 Text(if(state.scanning)"Searching for supported games…" else "Choose a ROM folder or add a system manually.",color=palette.muted,fontSize=(12*unit).sp,textAlign=TextAlign.Center)
                             }
@@ -205,7 +216,7 @@ fun CollectionScreen(state: PocketUiState,
                                 }
                             }
                             Spacer(Modifier.height((4*unit).dp))
-                            Text("${visible.size} SYSTEMS   /   ${visible.sumOf{it.games.size}} GAMES",color=palette.muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace,modifier=Modifier.padding(bottom=(5*unit).dp))
+                            Text("${visible.size} systems   /   ${visible.sumOf{it.games.size}} games",color=palette.muted,fontSize=(10*unit).sp,fontFamily=PocketFontFamily,modifier=Modifier.padding(bottom=(5*unit).dp))
                         }
                     }
                 }
@@ -213,7 +224,7 @@ fun CollectionScreen(state: PocketUiState,
                 Screen.APPEARANCE -> AppearancePanel(state,unit,Modifier.weight(1f).fillMaxWidth())
                 Screen.SETTINGS -> {
                     Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("SETTINGS",color=palette.text,fontSize=(19*unit).sp,fontFamily=PixelFontFamily)
+                        Text("Settings",color=palette.text,fontSize=(19*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold)
                         Spacer(Modifier.height((5 * unit).dp))
                         Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
                         settingsItems.forEachIndexed { i, label ->
@@ -246,7 +257,7 @@ fun CollectionScreen(state: PocketUiState,
                                 Modifier.fillMaxSize().padding((5 * unit).dp), idlePhase=idlePhase)
                         }
                         Column(Modifier.weight(.85f).padding(start = (12 * unit).dp)) {
-                            Text(system.name.uppercase(Locale.ROOT),color=palette.accent,fontSize=(11*unit).sp,fontFamily=PixelFontFamily)
+                            Text(system.name,color=palette.accent,fontSize=(11*unit).sp,fontFamily=PocketFontFamily)
                             Text(game.title, color = palette.text, fontSize = (23 * unit).sp, fontWeight = FontWeight.Bold, maxLines=2)
                             Text(game.subtitle, color = palette.muted, fontSize = (12 * unit).sp)
                             Spacer(Modifier.height((12 * unit).dp))
@@ -280,11 +291,13 @@ fun CollectionScreen(state: PocketUiState,
                             modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=palette.accent,trackColor=palette.track)
                     }else LinearProgressIndicator(modifier=Modifier.fillMaxWidth().height((3*unit).dp),color=palette.accent,trackColor=palette.track)
                 }
-            }else if(state.screen !in listOf(Screen.DASHBOARD,Screen.ANDROID_APPS))Text(state.libraryStatus,color=palette.muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+            }else if(state.screen !in listOf(Screen.DASHBOARD,Screen.ANDROID_APPS,Screen.QUICK_ACCESS,Screen.QUICK_LIST))Text(state.libraryStatus,color=palette.muted,fontSize=(9*unit).sp,maxLines=1,overflow=TextOverflow.Ellipsis)
             Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border))
             Row(Modifier.fillMaxWidth().padding(top = (7 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
                 val hints = when (state.screen) {
-                    Screen.DASHBOARD -> listOf("↔" to "Browse","A" to "Open")
+                    Screen.DASHBOARD -> listOf("↔" to "Browse","A" to "Open","SELECT" to "Quick access")
+                    Screen.QUICK_ACCESS -> listOf("↔" to "Browse","A" to "Open","X" to "Search","B" to "Back")
+                    Screen.QUICK_LIST -> listOf("↕" to "Browse","A" to (if(state.quickCategory==QuickCategory.CONTINUE)"Resume" else "Open"),"X" to "Fav","Y" to "Sort","B" to "Back")
                     Screen.ANDROID_APPS -> listOf("↔↕" to "Browse","A" to "Open","X" to "Fav","Y" to "Manage","B" to "Home")
                     Screen.HOME -> if(game==null) listOf("A" to "Import","B" to "Systems","L1/R1" to "Switch")
                         else listOf("↔" to "Browse","A" to "Inspect","B" to "Systems","L1/R1" to "Switch")
@@ -296,7 +309,7 @@ fun CollectionScreen(state: PocketUiState,
                     else -> listOf("B" to "Back")
                 }
                 hints.forEach { (button, action) ->
-                    Hint(button, action, unit)
+                    Hint(button, action, unit,if(state.screen==Screen.DASHBOARD&&button=="SELECT")Modifier.clickable(onClick=onQuickAccess) else Modifier)
                     Spacer(Modifier.width((9 * unit).dp))
                 }
                 Spacer(Modifier.weight(1f))
@@ -313,7 +326,7 @@ fun CollectionScreen(state: PocketUiState,
 private fun AppearancePanel(state:PocketUiState,unit:Float,modifier:Modifier){
     val palette=LocalPocketPalette.current
     Column(modifier.padding(vertical=(8*unit).dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-        Text("APPEARANCE",color=palette.text,fontSize=(19*unit).sp,fontFamily=PixelFontFamily)
+        Text("Appearance",color=palette.text,fontSize=(19*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold)
         Spacer(Modifier.height((12*unit).dp))
         Row(Modifier.fillMaxWidth(.88f).weight(1f,fill=false),horizontalArrangement=Arrangement.spacedBy((12*unit).dp)){
             PocketAppearance.entries.forEachIndexed{index,appearance->
@@ -326,7 +339,7 @@ private fun AppearancePanel(state:PocketUiState,unit:Float,modifier:Modifier){
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Box(Modifier.size((11*unit).dp).background(candidate.accent))
                             Spacer(Modifier.width((4*unit).dp))
-                            Text("POCKET",color=candidate.text,fontFamily=PixelFontFamily,fontSize=(10*unit).sp,maxLines=1)
+                            Text("Pocket",color=candidate.text,fontFamily=PocketFontFamily,fontSize=(10*unit).sp,maxLines=1)
                         }
                         Row(Modifier.fillMaxWidth().weight(1f).padding(vertical=(5*unit).dp),horizontalArrangement=Arrangement.spacedBy((4*unit).dp)){
                             listOf("GB","GBA","PS1").forEachIndexed{i,id->
@@ -337,9 +350,9 @@ private fun AppearancePanel(state:PocketUiState,unit:Float,modifier:Modifier){
                         }
                     }
                     Spacer(Modifier.height((7*unit).dp))
-                    Text(appearance.label.uppercase(Locale.ROOT),color=if(selected)palette.accent else palette.text,
-                        fontSize=(13*unit).sp,fontFamily=PixelFontFamily,textAlign=TextAlign.Center,maxLines=1)
-                    Text(if(state.appearance==appearance)"ACTIVE" else if(selected)"A to apply" else " ",
+                    Text(appearance.label,color=if(selected)palette.accent else palette.text,
+                        fontSize=(13*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,maxLines=1)
+                    Text(if(state.appearance==appearance)"Active" else if(selected)"A to apply" else " ",
                         color=palette.muted,fontSize=(10*unit).sp,maxLines=1)
                 }
             }
@@ -372,24 +385,24 @@ private fun GameLibraryPanel(state:PocketUiState,unit:Float,modifier:Modifier){
     }
     Column(modifier.padding(top=(8*unit).dp,bottom=(5*unit).dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("GAME LIBRARY",color=palette.text,fontSize=(17*unit).sp,fontFamily=PixelFontFamily)
+            Text("Game library",color=palette.text,fontSize=(17*unit).sp,fontFamily=PocketFontFamily)
             Spacer(Modifier.weight(1f))
-            Text("${entries.size} "+(if(entries.size==1)"GAME" else "GAMES"),color=palette.muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace)
+            Text("${entries.size} "+(if(entries.size==1)"game" else "games"),color=palette.muted,fontSize=(10*unit).sp,fontFamily=PocketFontFamily)
         }
         Spacer(Modifier.height((6*unit).dp))
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy((6*unit).dp)){
             GameLibraryTab.entries.forEach{tab->
                 val active=tab==state.libraryTab
-                Text(if(tab==GameLibraryTab.RECENT)"RECENTLY PLAYED" else "FAVOURITES",color=if(active)palette.accent else palette.muted,
-                    fontSize=(12*unit).sp,fontFamily=PixelFontFamily,textAlign=TextAlign.Center,
+                Text(if(tab==GameLibraryTab.RECENT)"Recently played" else "Favourites",color=if(active)palette.accent else palette.muted,
+                    fontSize=(12*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,textAlign=TextAlign.Center,
                     maxLines=1,modifier=Modifier.weight(1f).pixelPanel(palette,active).padding(vertical=(7*unit).dp))
             }
         }
         Spacer(Modifier.height((6*unit).dp))
         if(entries.isEmpty()){
             Column(Modifier.fillMaxWidth().weight(1f).pixelPanel(palette),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                Text(if(state.libraryTab==GameLibraryTab.RECENT)"NO RECENT GAMES" else "NO FAVOURITES",
-                    color=palette.text,fontFamily=PixelFontFamily,fontSize=(15*unit).sp)
+                Text(if(state.libraryTab==GameLibraryTab.RECENT)"No recent games" else "No favourites",
+                    color=palette.text,fontFamily=PocketFontFamily,fontSize=(15*unit).sp)
                 Spacer(Modifier.height((6*unit).dp))
                 Text(if(state.libraryTab==GameLibraryTab.RECENT)"Played games will appear here." else "Inspect a game and press SELECT to add it.",
                     color=palette.muted,fontSize=(12*unit).sp,textAlign=TextAlign.Center,modifier=Modifier.padding(horizontal=(10*unit).dp))
@@ -414,9 +427,9 @@ private fun GameLibraryPanel(state:PocketUiState,unit:Float,modifier:Modifier){
 }
 
 @Composable
-private fun Hint(button: String, action: String, unit: Float) {
+private fun Hint(button: String, action: String, unit: Float,modifier:Modifier=Modifier) {
     val palette=LocalPocketPalette.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
+    Row(modifier,verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
         ControllerGlyph(button,unit)
         Text(action, color = palette.text, fontSize = (10 * unit).sp, maxLines = 1)
     }
@@ -424,7 +437,7 @@ private fun Hint(button: String, action: String, unit: Float) {
 
 /** Physical controller shapes, with restrained Super Famicom-style face-button accents. */
 @Composable
-private fun ControllerGlyph(button:String,unit:Float){
+internal fun ControllerGlyph(button:String,unit:Float){
     val palette=LocalPocketPalette.current
     val light=palette.background==Color.White
     if(button in listOf("A","B","X","Y")){
@@ -530,9 +543,9 @@ private fun SystemCard(item:SampleSystem,focused:Boolean,unit:Float,modifier:Mod
         // A small jewel-colour insert gives each chrome-edged console tile its own hardware identity.
         Box(Modifier.width((30*unit).dp).height((3*unit).dp).background(systemTrim(item.shortName)))
         Spacer(Modifier.height((4*unit).dp))
-        Text(item.name.uppercase(Locale.ROOT),color=if(focused)palette.accent else palette.text,fontSize=(12*unit).sp,fontFamily=PixelFontFamily,
+        Text(item.name,color=if(focused)palette.accent else palette.text,fontSize=(12*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,
             maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
-        Text("${item.games.size} "+if(item.games.size==1)"game" else "games",color=palette.muted,fontSize=(10*unit).sp,fontFamily=FontFamily.Monospace,maxLines=1)
+        Text("${item.games.size} "+if(item.games.size==1)"game" else "games",color=palette.muted,fontSize=(10*unit).sp,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,maxLines=1)
     }
 }
 
@@ -594,7 +607,7 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float) {
 
 /** Original 64x48 sprites are enlarged with nearest-neighbour, never filtered. */
 @Composable
-private fun ConsoleArt(system:String,modifier:Modifier){
+internal fun ConsoleArt(system:String,modifier:Modifier){
     val id=when(system){
         "GB"->R.drawable.pixel_gb
         "GBC"->R.drawable.pixel_gbc

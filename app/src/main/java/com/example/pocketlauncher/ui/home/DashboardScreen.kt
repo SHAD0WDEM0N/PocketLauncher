@@ -34,7 +34,7 @@ import com.example.pocketlauncher.apps.AndroidAppLibrary
 import com.example.pocketlauncher.apps.AppTab
 import com.example.pocketlauncher.apps.DashboardItem
 import com.example.pocketlauncher.theme.LocalPocketPalette
-import com.example.pocketlauncher.theme.PixelFontFamily
+import com.example.pocketlauncher.theme.PocketFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -86,7 +86,7 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
                     // Keep the same dashboard icon slot, with a restrained outline symbol inside.
                     DashboardGlyph(item,Modifier.size(minOf((110*unit).dp,h*.58f)))
                     Spacer(Modifier.height((5*unit).dp))
-                    Text(item.title,color=if(selected)palette.accent else palette.text,fontFamily=PixelFontFamily,
+                    Text(item.title,color=if(selected)palette.accent else palette.text,fontFamily=PocketFontFamily,fontWeight=FontWeight.SemiBold,
                         fontSize=(13*unit).sp,maxLines=2,textAlign=TextAlign.Center)
                     Spacer(Modifier.height((4*unit).dp))
                     val subtitle=when(item){
@@ -105,7 +105,7 @@ fun DashboardPanel(state:PocketUiState,unit:Float,modifier:Modifier,onChoice:(Da
 private val appIconDispatcher=Dispatchers.IO.limitedParallelism(3)
 
 @Composable
-private fun AppIcon(app:AndroidApp,modifier:Modifier){
+internal fun AppIcon(app:AndroidApp,modifier:Modifier){
     val context=LocalContext.current.applicationContext
     val palette=LocalPocketPalette.current
     // A new component or package revision gets a fresh state, never the old tile's icon.
@@ -222,7 +222,7 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
     }
     Column(modifier.padding(top=(7*unit).dp)){
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-            Text("GAMES & APPS",fontFamily=PixelFontFamily,fontSize=(16*unit).sp,color=palette.text)
+            Text("Games & apps",fontFamily=PocketFontFamily,fontSize=(16*unit).sp,color=palette.text)
             Spacer(Modifier.weight(1f))
             Text(if(state.appsLoading)"Refreshing…" else "${entries.size} installed",color=palette.muted,fontSize=(10*unit).sp)
         }
@@ -243,13 +243,13 @@ fun AndroidAppsPanel(state:PocketUiState,unit:Float,modifier:Modifier,
         if(entries.isEmpty()){
             Column(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                 Text(when{
-                    state.appsError->"APP LIST UNAVAILABLE"
-                    state.appsLoading->"FINDING APPS"
-                    state.appTab==AppTab.FAVOURITES->"NO FAVOURITES"
-                    state.appTab==AppTab.HIDDEN->"NO HIDDEN APPS"
-                    state.appTab==AppTab.GAMES->"NO GAMES FOUND"
-                    else->"NO APPS FOUND"
-                },fontFamily=PixelFontFamily,fontSize=(15*unit).sp,color=palette.text,textAlign=TextAlign.Center)
+                    state.appsError->"App list unavailable"
+                    state.appsLoading->"Finding apps"
+                    state.appTab==AppTab.FAVOURITES->"No favourites"
+                    state.appTab==AppTab.HIDDEN->"No hidden apps"
+                    state.appTab==AppTab.GAMES->"No games found"
+                    else->"No apps found"
+                },fontFamily=PocketFontFamily,fontSize=(15*unit).sp,color=palette.text,textAlign=TextAlign.Center)
                 if(state.appsError||state.appTab==AppTab.FAVOURITES||state.appTab==AppTab.GAMES)
                     Text(when{
                         state.appsError->"Return Home and reopen to refresh."

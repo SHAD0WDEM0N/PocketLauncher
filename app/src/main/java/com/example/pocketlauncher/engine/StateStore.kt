@@ -12,6 +12,7 @@ class StateStore(root:File,private val hash:String,core:CoreSpec=CoreSpec.MGBA){
     constructor(root:File,rom:ByteArray,core:CoreSpec=CoreSpec.MGBA):this(root,MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(it.toInt() and 255)},core)
     init{require(hash.matches(Regex("[0-9a-f]{40}")))}
     private val dir=File(root,core.stateNamespace+"/"+hash).apply{mkdirs()}
+    fun matchesContent(expected:String)=hash.equals(expected,true)
     private fun file(slot:Int):AtomicFile{
         require(slot in 1..10)
         return AtomicFile(File(dir,"slot-"+slot+".state"))
@@ -27,8 +28,10 @@ class StateStore(root:File,private val hash:String,core:CoreSpec=CoreSpec.MGBA){
     }
     fun load(slot:Int){
         val f=file(slot)
-        if(!f.baseFile.isFile&&!File(f.baseFile.path+".bak").isFile)throw IOException("Slot is empty")
-        if(f.baseFile.length()>16L*1024*1024)throw IOException("State too large")
+        val backup=File(f.baseFile.path+".bak")
+        val effective=if(backup.isFile)backup else f.baseFile
+        if(!effective.isFile)throw IOException("Slot is empty")
+        if(effective.length() !in 1..com.example.pocketlauncher.quick.ResumeIndex.MAX_STATE_BYTES)throw IOException("State is empty or too large")
         val bytes=f.readFully()
         if(bytes.size !in 1..16*1024*1024||!PocketEngine.nativeLoadState(bytes))throw IOException("Core rejected state")
     }

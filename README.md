@@ -190,3 +190,7 @@ Opt-in default Android home app via system selection, original adaptive PocketLa
 ### Phase 2.11.1 — App catalogue polish and controller glyphs (v0.21.1)
 
 Continuous frame-clock-driven focus scrolling with bounded endpoints, preloaded app icons and touch/controller focus coordination. Original controller-shaped button hints replace boxed letters. See [Phase 2.11.1 test notes](docs/PHASE-2.11.1.md).
+
+### Phase 2.12 — Quick Access and modern typography (v0.22.0)
+
+SELECT from the dashboard opens unified recent games/apps, favourites and explicit resume from existing save states. Search and usage-aware sorting stay local, and the launcher uses readable system sans-serif headings instead of pixel typography. See [Phase 2.12 test notes](docs/PHASE-2.12.md).

@@ -54,7 +54,7 @@ fun InputTestScreen(
         Spacer(Modifier.height(12.dp))
 
         Text(
-            text  = "INPUT TEST",
+            text  = "Input test",
             style = MaterialTheme.typography.displayLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -72,7 +72,7 @@ fun InputTestScreen(
 
         // ── Live button state grid ────────────────────────────────────────────
         Text(
-            text  = "CURRENTLY HELD",
+            text  = "Currently held",
             style = MaterialTheme.typography.headlineMedium,
             color = palette.subtle,
         )
@@ -86,7 +86,7 @@ fun InputTestScreen(
 
         // ── Event log ─────────────────────────────────────────────────────────
         Text(
-            text  = "EVENT LOG",
+            text  = "Event log",
             style = MaterialTheme.typography.headlineMedium,
             color = palette.subtle,
         )
