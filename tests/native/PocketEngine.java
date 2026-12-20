@@ -25,6 +25,19 @@ public class PocketEngine {
         check(frame!=null&&frame.length==3,"Expected one rendered pixel");
         return frame[2]&255;
     }
+    private void testPixelFormats(){
+        final int[] expected={3,2,0xffff0000,0xff00ff00,0xff0000ff,0xffffffff,0xff000000,0xffffff00};
+        for(String core:new String[]{"mgba","fceumm","snes9x","genesis","pcsx"}){
+            for(byte format=2;format<=4;format++){
+                String error=nativeOpen(".",new byte[]{format},core,"",".");
+                check(error.isEmpty(),"Pixel fixture could not open "+core+": "+error);
+                check(java.util.Arrays.equals(expected,nativeStep(0,0,0,0,0)),core+" pixel format "+format+" / padded pitch");
+                check(java.util.Arrays.equals(expected,nativeStep(0,0,0,0,0)),core+" duplicate-frame handling");
+                nativeClose();
+            }
+        }
+        System.out.println("Native pixel regression PASS: five software core IDs, all three formats, padded pitch, duplicate frames");
+    }
     private void test(){
         nativeInit();
         open();
@@ -51,6 +64,7 @@ public class PocketEngine {
         check(nativeStep(1<<8,0,0,0,0)==null,"Hardware marker must not be dereferenced by software host");
         nativeClose();
         check(!nativeLoadState(saved),"Closed core rejects state");
+        testPixelFormats();
         nativeShutdown();
         System.out.println("Native regression PASS: border OFF, manual load, cold resume, invalid state, warmup audio discarded");
     }

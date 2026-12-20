@@ -46,6 +46,7 @@ internal class GpuVideoRenderer(
         var window:Surface?=null
         var program=0
         var tex=0
+        var vertexBuffer=0
         try{
             display=eglGetDisplay(EGL_DEFAULT_DISPLAY)
             checkEgl(display!=EGL_NO_DISPLAY,"display")
@@ -81,33 +82,33 @@ internal class GpuVideoRenderer(
             val intensity=glGetUniformLocation(program,"uIntensity")
             val quad=ByteBuffer.allocateDirect(16*4).order(ByteOrder.nativeOrder()).asFloatBuffer()
             quad.put(floatArrayOf(-1f,-1f,0f,1f, 1f,-1f,1f,1f, -1f,1f,0f,0f, 1f,1f,1f,0f)).position(0)
-            glEnableVertexAttribArray(position);glVertexAttribPointer(position,2,GL_FLOAT,false,16,quad)
-            quad.position(2);glEnableVertexAttribArray(uv);glVertexAttribPointer(uv,2,GL_FLOAT,false,16,quad)
+            // Keep vertices in GL-owned storage. A JNI client-address pointer into the
+            // temporary direct FloatBuffer can outlive the Java buffer under ART/GC,
+            // especially when larger console frames create more allocation pressure.
+            glGenBuffers(1,ids,0);vertexBuffer=ids[0]
+            check(vertexBuffer!=0){"Unable to allocate vertex buffer"}
+            glBindBuffer(GL_ARRAY_BUFFER,vertexBuffer)
+            glBufferData(GL_ARRAY_BUFFER,16*4,quad,GL_STATIC_DRAW)
+            glEnableVertexAttribArray(position);glVertexAttribPointer(position,2,GL_FLOAT,false,16,0)
+            glEnableVertexAttribArray(uv);glVertexAttribPointer(uv,2,GL_FLOAT,false,16,2*4)
+            glBindBuffer(GL_ARRAY_BUFFER,0)
             glDisable(GL_DEPTH_TEST);glDisable(GL_BLEND);glPixelStorei(GL_UNPACK_ALIGNMENT,4)
             checkGl("setup")
             var buffer=ByteBuffer.allocateDirect(4).order(ByteOrder.nativeOrder())
             var fw=0;var fh=0
             var previous:IntArray?=null
             var first=true
-            val drawable=IntArray(2)
-            var lastDrawable=0 to 0
+            var lastSize=0 to 0
             while(true){
                 val dimensions=synchronized(lock){
                     while(!dirty&&!stopping)lock.wait()
                     if(stopping)null else{dirty=false;size}
                 }?:break
-                val (viewW,viewH)=dimensions
-                if(viewW<=0||viewH<=0)continue
-                // EGL may report a different buffer extent during window resize/rotation.
-                // Use the full real drawable, never a nominal 16:9 display or stale callback size.
-                checkEgl(eglQuerySurface(display,surface,EGL_WIDTH,drawable,0),"drawable width")
-                checkEgl(eglQuerySurface(display,surface,EGL_HEIGHT,drawable,1),"drawable height")
-                val sw=drawable[0];val sh=drawable[1]
+                val (sw,sh)=dimensions
                 if(sw<=0||sh<=0)continue
-                if(lastDrawable.first!=sw||lastDrawable.second!=sh){
-                    lastDrawable=sw to sh
-                    Log.i("PocketVideo","Drawable ${sw}x${sh}, view ${viewW}x${viewH}")
-                }
+                // TextureView supplies its measured drawable size; use that same size
+                // for the viewport and destination, as in the tested 2.14.4 renderer.
+                if(dimensions!=lastSize){lastSize=dimensions;Log.i("PocketVideo","TextureView drawable ${sw}x${sh}")}
                 val frame=latest.get()
                 val settings=options.get()
                 glViewport(0,0,sw,sh);glClearColor(0f,0f,0f,1f);glClear(GL_COLOR_BUFFER_BIT)
@@ -148,6 +149,7 @@ internal class GpuVideoRenderer(
         }finally{
             if(display!=EGL_NO_DISPLAY){
                 if(context!=EGL_NO_CONTEXT&&surface!=EGL_NO_SURFACE){
+                    if(vertexBuffer!=0)glDeleteBuffers(1,intArrayOf(vertexBuffer),0)
                     if(tex!=0)glDeleteTextures(1,intArrayOf(tex),0)
                     if(program!=0)glDeleteProgram(program)
                 }

@@ -17,8 +17,12 @@ cat > "$TMP/include/android/log.h" <<'LOG'
 static inline int __android_log_vprint(int,const char*,const char*,va_list){return 0;}
 static inline int __android_log_print(int,const char*,const char*,...){return 0;}
 LOG
-g++ -std=c++17 -shared -fPIC -I"$HEADER" tests/native/fake_libretro.cpp -o "$TMP/libmgba_libretro.so"
-g++ -std=c++17 -shared -fPIC -I"$HEADER" -I"$TMP/include" -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+g++ -std=c++17 -O2 -DNDEBUG -shared -fPIC -I"$HEADER" tests/native/fake_libretro.cpp -o "$TMP/libmgba_libretro.so"
+for core in fceumm snes9x genesis pcsx; do
+    ln -s libmgba_libretro.so "$TMP/lib${core}_libretro.so"
+done
+# Also exercise the optimized host configuration used by permanently signed builds.
+g++ -std=c++17 -O2 -DNDEBUG -shared -fPIC -I"$HEADER" -I"$TMP/include" -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
     app/src/main/cpp/pocket_engine.cpp -ldl -pthread -o "$TMP/libpocket-engine.so"
 "$JAVA_HOME/bin/javac" -d "$TMP/classes" tests/native/PocketEngine.java
 LD_LIBRARY_PATH="$TMP${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$JAVA_HOME/bin/java" -cp "$TMP/classes" \

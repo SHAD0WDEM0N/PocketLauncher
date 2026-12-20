@@ -682,7 +682,7 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 meter.sample(now,frames,presentedCount())?.let{sample->
                     val stats=PocketEngine.nativeStats()
-                    val report="$core | %.1f FPS".format(sample.coreFps)+" | "+(if(psp)"Native GLES / PPSSPP" else video.backendLabel)+" | %.1f rendered/s".format(sample.presentedFps)+" | View ${video.viewportLabel()} | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
+                    val report="$core | %.1f FPS".format(sample.coreFps)+" | "+(if(psp)"Native GLES / PPSSPP" else video.backendLabel)+" | %.1f rendered/s".format(sample.presentedFps)+" | View ${video.viewportLabel()}"+(if(psp)"" else " | Source ${video.sourceLabel()}")+" | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
                     Log.i("PocketLibretro",report)
                     val reportEpoch=measuredEpoch
                     runOnUiThread{

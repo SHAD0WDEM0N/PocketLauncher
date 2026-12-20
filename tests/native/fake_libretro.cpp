@@ -9,6 +9,7 @@ static retro_audio_sample_t audio_cb;
 static retro_input_poll_t poll_cb;
 static retro_input_state_t input_cb;
 static unsigned frame;
+static unsigned pixelTest=0;
 static bool ready_to_restore;
 static uint8_t ram[8];
 
@@ -32,18 +33,37 @@ void retro_get_system_info(retro_system_info* info){
     info->valid_extensions="gb";info->need_fullpath=false;
 }
 void retro_get_system_av_info(retro_system_av_info* info){
-    *info={};info->geometry={1,1,1,1,1.0f};info->timing={60.0,44100.0};
+    *info={};info->geometry=pixelTest?retro_game_geometry{3,2,3,2,1.5f}:retro_game_geometry{1,1,1,1,1.0f};info->timing={60.0,44100.0};
 }
-bool retro_load_game(const retro_game_info*){
+bool retro_load_game(const retro_game_info* game){
     frame=0;ready_to_restore=false;std::memset(ram,0,sizeof(ram));
-    retro_variable border={"mgba_sgb_borders",nullptr};
-    if(!env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&border)||!border.value||std::strcmp(border.value,"OFF"))return false;
-    retro_pixel_format fmt=RETRO_PIXEL_FORMAT_XRGB8888;
+    pixelTest=game&&game->data&&game->size==1?*static_cast<const uint8_t*>(game->data):0;
+    if(pixelTest<2||pixelTest>4){
+        pixelTest=0;
+        retro_variable border={"mgba_sgb_borders",nullptr};
+        if(!env_cb(RETRO_ENVIRONMENT_GET_VARIABLE,&border)||!border.value||std::strcmp(border.value,"OFF"))return false;
+    }
+    retro_pixel_format fmt=pixelTest==3?RETRO_PIXEL_FORMAT_RGB565:pixelTest==4?RETRO_PIXEL_FORMAT_0RGB1555:RETRO_PIXEL_FORMAT_XRGB8888;
     return env_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT,&fmt);
 }
 void retro_unload_game(){}
 void retro_run(){
     poll_cb();
+    if(pixelTest){
+        // Padded rows, opaque colours and a duplicate-frame callback verify the host pixel path.
+        if(frame++>0){video_cb(nullptr,3,2,0);return;}
+        if(pixelTest==2){
+            const uint32_t data[]={0x12ff0000,0x3400ff00,0x560000ff,0xdeadbeef,0x78ffffff,0x00000000,0x9affff00,0xdeadbeef};
+            video_cb(data,3,2,4*sizeof(uint32_t));
+        }else if(pixelTest==3){
+            const uint16_t data[]={0xf800,0x07e0,0x001f,0xaaaa,0xffff,0x0000,0xffe0,0xaaaa};
+            video_cb(data,3,2,4*sizeof(uint16_t));
+        }else{
+            const uint16_t data[]={0x7c00,0x03e0,0x001f,0xaaaa,0x7fff,0x0000,0x7fe0,0xaaaa};
+            video_cb(data,3,2,4*sizeof(uint16_t));
+        }
+        return;
+    }
     // The cold frame must not inject any gamepad input.
     if(frame==0&&input_cb(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)!=0)return;
     if(frame>0&&input_cb(0,RETRO_DEVICE_JOYPAD,0,RETRO_DEVICE_ID_JOYPAD_A)){

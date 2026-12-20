@@ -57,6 +57,7 @@ internal class GameVideoView(context:Context):FrameLayout(context){
         viewportSize=w to h
     }
     fun viewportLabel():String{val (w,h)=viewportSize;return "${w}×${h}"}
+    fun sourceLabel():String=latest.get()?.let{"${it[0]}×${it[1]}"}?:"Waiting"
     fun framesPresented()=presented.get()
     fun offer(frame:IntArray){
         if(!VideoGeometry.validFrame(frame))return
