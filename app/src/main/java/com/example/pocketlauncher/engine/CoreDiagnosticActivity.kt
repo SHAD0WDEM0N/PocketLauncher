@@ -383,6 +383,11 @@ class CoreDiagnosticActivity:Activity(){
                     .firstOrNull{it.sha1.equals(hash,true)&&it.uri==uri.toString()}
                     ?:throw IOException("Disc not found; rescan the library")
                 val plan=game.discPlan?:throw IOException("Disc layout missing; rescan the library")
+                if(intent.getIntExtra("resumeSlot",0)!=0){
+                    // Revalidate the existing sampled disc fingerprint on an explicit resume.
+                    val currentHash=DiscStorage.identity(this,plan){if(stopped.get())throw IOException("Cancelled")}
+                    if(!currentHash.equals(hash,true))throw IOException("Cannot resume: disc changed. Rescan your library.")
+                }
                 // A previous process may have died while staging; the session guard excludes concurrent players.
                 cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith("pocket-psx-")}?.forEach{it.deleteRecursively()}
                 val temp=File(cacheDir,"pocket-psx-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create disc staging folder")}

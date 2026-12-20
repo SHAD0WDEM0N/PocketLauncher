@@ -185,6 +185,7 @@ fun QuickListPanel(state:PocketUiState,unit:Float,modifier:Modifier,onOpen:(Stri
                         val top=anchor.offset+(current.index-anchor.index)*pitch
                         val bottom=top+anchor.size
                         val delta=when{
+                            anchor.size>layout.viewportEndOffset-layout.viewportStartOffset->top-layout.viewportStartOffset
                             top<layout.viewportStartOffset->top-layout.viewportStartOffset
                             bottom>layout.viewportEndOffset->bottom-layout.viewportEndOffset
                             else->0

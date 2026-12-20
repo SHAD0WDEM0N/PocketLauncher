@@ -11,7 +11,7 @@ import java.io.File
 import java.util.Locale
 
 enum class QuickCategory(val title:String) {
-    RECENT("Recently played"), FAVOURITES("Favourites"), CONTINUE("Continue playing"), SEARCH("Search")
+    RECENT("Recently played"), FAVOURITES("Favourites"), CONTINUE("Continue playing"), SEARCH("Search");
     companion object{val cards=listOf(RECENT,FAVOURITES,CONTINUE)}
 }
 enum class QuickSort(val title:String) {
