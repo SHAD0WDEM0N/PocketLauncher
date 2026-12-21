@@ -1,0 +1,48 @@
+name: PocketLauncher N64 source probe
+on:
+  push:
+    branches: ['research/phase-2.18-n64']
+    paths:
+      - '.github/workflows/n64-probe.yml'
+      - 'scripts/probe_n64_android.sh'
+      - 'scripts/inspect_n64_probe.py'
+      - 'tests/security/test_n64_probe.py'
+      - 'app/src/main/java/com/example/pocketlauncher/library/N64Cartridge.kt'
+      - 'app/src/test/java/com/example/pocketlauncher/ui/main/N64CartridgeTest.kt'
+permissions:
+  contents: read
+concurrency:
+  group: pocketlauncher-n64-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Run source-probe fixture tests
+        run: python3 -m unittest discover -s tests/security -p test_n64_probe.py -v
+      - name: Install pinned Android NDK and SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build upstream N64 GLES3 ARM64 core and collect admission evidence
+        run: bash scripts/probe_n64_android.sh
+      - name: Verify cartridge byte-order intake (not yet registered in the launcher)
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --tests '*N64CartridgeTest' --no-daemon --stacktrace
+      - name: Upload review reports only (no APK or core binary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketLauncher-N64-Source-Probe-REPORT
+          path: build/n64-probe-report/
+          if-no-files-found: warn
+          retention-days: 14
