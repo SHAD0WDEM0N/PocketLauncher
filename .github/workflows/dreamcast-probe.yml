@@ -1,0 +1,41 @@
+name: PocketLauncher Dreamcast source probe
+on:
+  push:
+    branches: ['research/phase-2.17-dreamcast']
+    paths:
+      - '.github/workflows/dreamcast-probe.yml'
+      - 'scripts/probe_flycast_android.sh'
+      - 'scripts/inspect_flycast_probe.py'
+      - 'tests/security/test_flycast_probe.py'
+permissions:
+  contents: read
+concurrency:
+  group: pocketlauncher-flycast-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run ABI probe fixture tests
+        run: python3 -m unittest discover -s tests/security -p test_flycast_probe.py -v
+      - name: Install pinned Android NDK and CMake
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build upstream Flycast for Android ARM64 and collect admission evidence
+        run: bash scripts/probe_flycast_android.sh
+      - name: Upload review reports only (no APK or core binary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketLauncher-Dreamcast-Source-Probe-REPORT
+          path: build/flycast-probe-report/
+          if-no-files-found: warn
+          retention-days: 14
