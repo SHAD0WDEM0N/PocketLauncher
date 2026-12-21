@@ -38,11 +38,40 @@ class HotkeyTrackerTest {
         assertNull(t.update(1500,bindings,750,true))
         t.clear();assertNull(t.update(3000,bindings,750));assertFalse(t.held())
     }
+    @Test fun startSelectDefaultHoldAndRelease(){
+        val t=HotkeyTracker()
+        val defaults=listOf(HotkeyBinding(HotkeyAction.MENU,Hotkeys.DEFAULT_MENU))
+        val delay=Hotkeys.DEFAULT_DELAY
+        t.key(1,108,8,true) // Start alone never opens the menu.
+        assertNull(t.update(0,defaults,delay))
+        assertNull(t.update(500,defaults,delay))
+        t.key(2,109,4,true) // Different device: still no chord.
+        assertNull(t.update(600,defaults,delay))
+        assertNull(t.update(900,defaults,delay))
+        t.key(2,109,4,false)
+        t.key(1,109,4,true)
+        assertNull(t.update(1000,defaults,delay))
+        assertNull(t.update(1249,defaults,delay))
+        assertEquals(HotkeyAction.MENU,t.update(1250,defaults,delay)?.action)
+        assertEquals(12,t.suppression())
+        assertNull(t.update(1500,defaults,delay))
+        t.key(1,108,8,false)
+        assertNull(t.update(1501,defaults,delay))
+        assertEquals(12,t.suppression())
+        t.key(1,109,4,false)
+        assertNull(t.update(1502,defaults,delay))
+        assertEquals(0,t.suppression())
+        t.key(1,109,4,true)
+        t.key(1,108,8,true)
+        assertNull(t.update(2000,defaults,delay))
+        assertEquals(HotkeyAction.MENU,t.update(2250,defaults,delay)?.action)
+    }
     @Test fun validCombinations(){
         assertTrue(Hotkeys.valid(Hotkeys.DEFAULT_MENU))
         assertEquals(listOf(HotkeyAction.MENU),HotkeyAction.entries.toList())
         assertFalse(Hotkeys.valid(0xC0))
         assertFalse(Hotkeys.valid(15))
         assertEquals("D-pad Left + B",Hotkeys.label(65))
+        assertEquals("Start + Select",Hotkeys.label(Hotkeys.DEFAULT_MENU))
     }
 }

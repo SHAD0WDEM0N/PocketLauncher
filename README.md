@@ -8,7 +8,7 @@ Set PocketLauncher as your default Android Home app and make it the starting poi
 
 Unlike a conventional emulator frontend that simply hands a ROM to another app, PocketLauncher includes its own integrated emulation experience, complete with local save states, in-game saves, graphics settings, shaders, controller shortcuts and a quick menu.
 
-**Current development version: v0.25.0 · Phase 2.15.1 · First public beta in preparation**
+**Current development test candidate: v0.26.1 · Phase 2.16 · Replacement-core validation (not a public release)**
 
 [What it can do](#features) · [Supported systems](#supported-systems) · [Tested devices](#device-compatibility) · [Roadmap](#roadmap) · [Report an issue](https://github.com/SHAD0WDEM0N/PocketLauncher/issues)
 
@@ -98,7 +98,7 @@ Future systems are subject to performance, controller support and compatibility 
 - **Local in-game saves:** keep battery-backed saves, virtual memory cards and PSP Memory Stick saves on your device.
 - **Multiple local save-state slots:** save, load or delete compatible snapshots from the in-game quick menu. No third-party emulator or cloud account is needed for local save states.
 - **Resume gameplay:** recently played games can resume from compatible saved states; automatic resume is available for supported games and normal exit paths.
-- **Global and per-system shortcuts:** the default quick-menu shortcut is D-pad Left + B (hold); customise the global combination and hold duration or override them for individual systems.
+- **Global and per-system shortcuts:** the factory quick-menu shortcut is Start + Select held for 250 ms; customise the global combination and hold duration or override them for individual systems.
 - **Quick save, quick load and fast-forward:** configurable gameplay actions where supported by the system. Fast-forward support and behaviour can vary.
 - **Save backups:** backup and restore supported save data. Save-state compatibility and portability vary by system and build; some states are local-only.
 
@@ -154,7 +154,7 @@ The first public test release is being prepared. When it is ready, download the 
 
 - [Official releases](https://github.com/SHAD0WDEM0N/PocketLauncher/releases) — public downloads and release notes when available.
 - [GitHub Actions](https://github.com/SHAD0WDEM0N/PocketLauncher/actions) — internal development and verification builds; not recommended as the public distribution channel.
-- [Current release candidate notes](docs/PHASE-2.15.1.md) — v0.25.0 development changes.
+- [Current test candidate notes](docs/PHASE-2.16-CORE-TRIAL.md) — v0.26.1 signed in-place replacement-core validation. The existing stable baseline is v0.25.0.
 
 Once a compatible permanently signed version is installed, subsequent releases signed with the same certificate can normally be installed over it. Older development APKs signed with a different key may require a one-time migration. Back up your data before changing versions.
 
@@ -167,7 +167,7 @@ The built-in updater is intended to check official GitHub releases and offer use
 3. Open **Games & Apps** to launch your installed Android games and apps.
 4. Open **Retro**, select your game storage folders and scan your collection. Optionally enable your preferred artwork services.
 5. Select a retro game and press A to launch it directly inside PocketLauncher. Import your own compatible BIOS files where required.
-6. Open the in-game quick menu with the default D-pad Left + B (hold) shortcut to manage saves, graphics and other supported options.
+6. Open the in-game quick menu with the default Start + Select (hold 250 ms) shortcut to manage saves, graphics and other supported options.
 
 PocketLauncher does not include game ROMs, disc images or proprietary BIOS files. Users must supply their own lawfully obtained game files.
 

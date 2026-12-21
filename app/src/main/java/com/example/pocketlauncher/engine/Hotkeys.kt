@@ -5,11 +5,11 @@ enum class HotkeyAction(val label:String){
     MENU("Quick access menu")
 }
 object Hotkeys {
-    const val DEFAULT_MENU=65 // D-pad Left (64) + B (1)
-    const val DEFAULT_DELAY=750L
+    const val DEFAULT_MENU=12 // Start (8) + Select (4)
+    const val DEFAULT_DELAY=250L
     val buttons=listOf("B","Y","Select","Start","D-pad Up","D-pad Down","D-pad Left","D-pad Right","A","X","L1","R1","L2","R2","L3","R3")
     val delays=listOf(250L,500L,750L,1000L,1500L,2000L)
-    fun label(mask:Int)=if(mask==0)"Unassigned" else buttons.indices.filter{mask and (1 shl it)!=0}.sortedWith(compareBy{if(it in 4..7)0 else 1}).joinToString(" + "){buttons[it]}
+    fun label(mask:Int)=if(mask==0)"Unassigned" else if(mask==DEFAULT_MENU)"Start + Select" else buttons.indices.filter{mask and (1 shl it)!=0}.sortedWith(compareBy{if(it in 4..7)0 else 1}).joinToString(" + "){buttons[it]}
     fun resolveShortcut(globalMask:Int?,globalDelay:Long?,systemMask:Int?,systemDelay:Long?):MenuShortcut {
         val mask=systemMask?.takeIf{valid(it)}?:globalMask?.takeIf{valid(it)}?:DEFAULT_MENU
         val delay=systemDelay?.takeIf{it in delays}?:globalDelay?.takeIf{it in delays}?:DEFAULT_DELAY

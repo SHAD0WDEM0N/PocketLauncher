@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
+      # Only master and the explicit owner core-trial branch use the permanent signer.
+      # Pull requests and all other development branches remain untrusted/unsigned.
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
@@ -20,8 +22,8 @@ jobs:
           cache: gradle
       - name: Test APK security audit
         run: python3 -m unittest discover -s tests/security -v
-      - name: Verify permanent signing key (master)
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      - name: Verify permanent signing key (trusted candidate)
+        if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev/phase-2.16-core-trial') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           KEYSTORE: ${{ secrets.POCKETLAUNCHER_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
@@ -46,10 +48,10 @@ jobs:
         run: bash scripts/test_native_resume.sh
       - run: chmod +x gradlew
       - name: Test and build development APK
-        if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && github.ref != 'refs/heads/dev/phase-2.16-core-trial')
         run: ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
       - name: Verify development ARM64 APK
-        if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && github.ref != 'refs/heads/dev/phase-2.16-core-trial')
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.example.pocketlauncher.coretrial'"
           python3 - <<'PY'
@@ -79,25 +81,25 @@ jobs:
               assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
               print("ARM64 host and all seven cores verification PASS")
           PY
-      - name: Assemble release candidate (master)
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      - name: Assemble signed upgrade candidate
+        if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev/phase-2.16-core-trial') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
-      - name: Sign and verify ARM64 candidate (master)
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      - name: Sign and verify ARM64 upgrade candidate
+        if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev/phase-2.16-core-trial') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           KEYSTORE: ${{ secrets.POCKETLAUNCHER_KEYSTORE_BASE64 }}
           PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
           SIGNER_SHA256: ${{ vars.POCKETLAUNCHER_SIGNER_SHA256 }}
         run: bash scripts/sign-apk.sh
       - name: Audit signed APK manifest and library inventory
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev/phase-2.16-core-trial') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print dist/PocketLauncher-ARM64.apk > dist/merged-manifest.xml
           python3 scripts/audit_signed_apk.py dist/PocketLauncher-ARM64.apk dist/merged-manifest.xml dist/security-audit.json
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        if: (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/dev/phase-2.16-core-trial') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         with:
-          name: PocketLauncher-SIGNED-ARM64
+          name: ${{ github.ref == 'refs/heads/dev/phase-2.16-core-trial' && 'PocketLauncher-SIGNED-UPDATE-ARM64' || 'PocketLauncher-SIGNED-ARM64' }}
           path: |
             dist/PocketLauncher-ARM64.apk
             dist/PocketLauncher-ARM64.apk.sha256
@@ -108,7 +110,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v4
-        if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && github.ref != 'refs/heads/dev/phase-2.16-core-trial')
         with:
           name: PocketLauncher-Phase2.16-CoreTrial-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk

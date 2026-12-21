@@ -32,7 +32,7 @@ class HotkeyDialogs(private val activity:Activity){
                         prefs.setDelay(Hotkeys.delays[j]);dialog.dismiss();platform(system)
                     }.setNegativeButton("Cancel"){_,_->platform(system)}.show()
                 2->builder().setTitle(if(prefs.isGlobal)"Restore factory default?" else "Use global shortcut?")
-                    .setMessage(if(prefs.isGlobal)"Restore D-pad Left + B, held for 750 ms. Custom systems are unchanged."
+                    .setMessage(if(prefs.isGlobal)"Restore "+Hotkeys.label(Hotkeys.DEFAULT_MENU)+", held for "+Hotkeys.DEFAULT_DELAY+" ms. Custom systems are unchanged."
                         else "Remove this system's custom shortcut and hold time so it follows the global default.")
                     .setNegativeButton("Cancel"){_,_->platform(system)}
                     .setPositiveButton(if(prefs.isGlobal)"Reset" else "Use global"){_,_->prefs.reset();platform(system)}.show()
