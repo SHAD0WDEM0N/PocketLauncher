@@ -556,13 +556,7 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
 @Composable
 internal fun ConsoleArt(system:String,modifier:Modifier){
     val style=LocalPocketPersonalisation.current.systemArt
-    if(system=="DC"){
-        val palette=LocalPocketPalette.current
-        Image(painterResource(R.drawable.system_outline_dc),contentDescription=null,modifier=modifier,
-            colorFilter=ColorFilter.tint(if(palette.background==Color.White)Color(0xFF40536D) else Color(0xFFB8C9DF)))
-        return
-    }
-    if(style==SystemArtStyle.COLOUR||(system=="PSP"&&style!=SystemArtStyle.OUTLINE)){
+    if(style==SystemArtStyle.COLOUR||((system=="PSP"||system=="DC")&&style!=SystemArtStyle.OUTLINE)){
         val icon=when(system){
             "GB"->R.drawable.system_colour_gb
             "GBC"->R.drawable.system_colour_gbc
@@ -573,6 +567,7 @@ internal fun ConsoleArt(system:String,modifier:Modifier){
             "SMS"->R.drawable.system_colour_sms
             "GG"->R.drawable.system_colour_gg
             "PSP"->R.drawable.system_colour_psp
+            "DC"->R.drawable.system_colour_dc
             else->R.drawable.system_colour_ps1
         }
         Image(painterResource(icon),contentDescription=null,modifier=modifier)
@@ -589,6 +584,7 @@ internal fun ConsoleArt(system:String,modifier:Modifier){
             "SMS"->R.drawable.system_outline_sms
             "GG"->R.drawable.system_outline_gg
             "PSP"->R.drawable.system_outline_psp
+            "DC"->R.drawable.system_outline_dc
             else->R.drawable.system_outline_ps1
         }
         val palette=LocalPocketPalette.current

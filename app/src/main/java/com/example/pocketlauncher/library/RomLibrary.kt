@@ -45,9 +45,12 @@ class RomLibrary(private val context:Context) {
             val art=if(system=="PSP"&&!savedArt.name.endsWith("_psp_icon.png")&&!validPspCover(savedArt))
                 File(artwork,sha+"_psp_icon.png").takeIf{it.isFile}?.absolutePath.orEmpty()
             else savedArt.takeIf{it.isFile}?.absolutePath.orEmpty()
-            groups[system]?.add(SampleGame(j.getString("title"),j.optString("subtitle"),j.getLong("color"),
+            val dcInfo=if(system=="DC")DreamcastNames.parse(j.getString("fileName")) else null
+            val savedTitle=j.getString("title")
+            val title=if(dcInfo!=null&&!j.optBoolean("matched")&&j.optInt("tgdbId")==0)dcInfo.title else savedTitle
+            groups[system]?.add(SampleGame(title,j.optString("subtitle"),j.getLong("color"),
                 j.getString("uri"),j.getString("fileName"),sha,j.getString("crc"),j.optString("headerTitle"),
-                j.optString("region"),j.optString("year"),j.optString("developer"),j.optString("publisher"),art,
+                j.optString("region").ifBlank{dcInfo?.region.orEmpty()},j.optString("year"),j.optString("developer"),j.optString("publisher"),art,
                 j.optBoolean("matched"),j.optString("canonicalName"),j.optString("language"),j.optInt("tgdbId"),j.optString("overview"),
                 j.optJSONObject("discPlan")?.let{runCatching{DiscStorage.decode(it)}.getOrNull()},j.optString("discId")))
         }
@@ -184,7 +187,8 @@ class RomLibrary(private val context:Context) {
         val deadline=android.os.SystemClock.elapsedRealtime()+timeoutMs
         val playlist=catalogName(system)
         val title=game.canonicalName.ifBlank{game.headerTitle}
-        val guesses=if(system=="PSP"&&game.canonicalName.isNotBlank())
+        val guesses=if(system=="DC")ArtworkMatch.dreamcastCandidates(game.fileName,game.canonicalName,game.title,game.region)
+        else if(system=="PSP"&&game.canonicalName.isNotBlank())
             ArtworkMatch.exactCandidates("",game.canonicalName,"")
         else ArtworkMatch.exactCandidates(game.fileName,title,game.title)+
             (if(system=="PSP"&&game.region.isNotBlank()) ArtworkMatch.exactCandidates("", "", game.title+" ("+game.region+")") else emptyList())
@@ -269,6 +273,7 @@ class RomLibrary(private val context:Context) {
         if(names.isEmpty()){report("Libretro: exact cover not found; index unavailable (network or quota)");return game}
         val chosen=if(system=="PSP")ArtworkMatch.choosePsp(names,game.fileName,game.canonicalName,
             game.headerTitle.ifBlank{game.title},game.region)
+            else if(system=="DC")ArtworkMatch.chooseDreamcast(names,game.fileName,game.canonicalName,game.title,game.region)
             else ArtworkMatch.choose(names,game.fileName,game.canonicalName.ifBlank{game.headerTitle},game.title,game.region)
         if(chosen==null){report("No unambiguous Libretro cover");return game}
         val bytes=download("https://raw.githubusercontent.com/libretro-thumbnails/"+repo+"/master/Named_Boxarts/"+segment(chosen),6*1024*1024)
@@ -353,10 +358,11 @@ class RomLibrary(private val context:Context) {
                         val identity=DiscStorage.identity(context,plan){contextJob.ensureActive()}
                         usedDiscFiles.addAll(plan.members.map{it.source.path})
                         if(!seen.add(identity)){duplicates++;continue}
-                        val fresh=SampleGame(RomIdentity.displayName(candidate.name),"Dreamcast disc",colors[10],
-                            candidate.uri.toString(),candidate.name,identity,"",discPlan=plan)
+                        val info=DreamcastNames.parse(candidate.name)
+                        val fresh=SampleGame(info.title,"Dreamcast disc",colors[10],
+                            candidate.uri.toString(),candidate.name,identity,"",region=info.region,discPlan=plan)
                         val old=previous["DC" to identity]
-                        grouped.getValue("DC").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan,title=if(old.matched||old.tgdbId>0)old.title else fresh.title)?:fresh)
+                        grouped.getValue("DC").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan,title=if(old.matched||old.tgdbId>0)old.title else fresh.title,region=old.region.ifBlank{info.region})?:fresh)
                     }catch(e:IOException){skipped++}
                     continue
                 }

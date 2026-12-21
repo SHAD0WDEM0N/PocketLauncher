@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.pocketlauncher"
         minSdk        = 26          // Android 8.0 minimum; device compatibility is tested separately.
         targetSdk     = 36
-        versionCode   = 61
-        versionName   = "0.27.0"
+        versionCode   = 62
+        versionName   = "0.27.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

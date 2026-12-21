@@ -3,7 +3,7 @@ package com.example.pocketlauncher.library
 import java.util.Locale
 
 object ArtworkMatch {
-    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|chd|pbp|m3u|iso|cso)$"""),"")
+    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|gdi|chd|pbp|m3u|iso|cso)$"""),"")
     private fun sanitized(s:String)=name(s).map{if(it.code in listOf(38,42,47,58,96,60,62,63,92,124)) '_' else it}.joinToString("")
     private fun normalized(s:String)=ScraperMatching.normalized(name(s))
     /** Exact, region-preserving filenames are safe to try without a remote index. */
@@ -27,6 +27,26 @@ object ArtworkMatch {
         if(region.isNotBlank()&&regional.map(::normalized).distinct().size==1)
             return regional.sortedWith(compareBy<String>{it.length}.thenBy{it}).firstOrNull()
         return null
+    }
+    /** Prefer the region from the original GDI name, but never a prefix or fuzzy title match. */
+    fun dreamcastCandidates(filename:String,canonical:String,title:String,region:String):List<String>{
+        val parsed=DreamcastNames.parse(filename)
+        val cleanTitle=title.ifBlank{parsed.title}
+        val preferredRegion=region.ifBlank{parsed.region}
+        val regional=if(preferredRegion.isBlank())"" else "$cleanTitle ($preferredRegion)"
+        return exactCandidates("",canonical,regional)+exactCandidates("",cleanTitle,parsed.title)
+    }
+    fun chooseDreamcast(names:List<String>,filename:String,canonical:String,title:String,region:String):String?{
+        for(candidate in dreamcastCandidates(filename,canonical,title,region))
+            names.firstOrNull{it.equals(candidate,true)}?.let{return it}
+        val parsed=DreamcastNames.parse(filename)
+        val wanted=listOf(canonical,title,parsed.title).map(::normalized).filter{it.isNotBlank()}.toSet()
+        val matches=names.filter{normalized(it) in wanted}
+        val preferredRegion=region.ifBlank{parsed.region}
+        val regional=if(preferredRegion.isBlank())matches else matches.filter{
+            DreamcastNames.parse(it.removeSuffix(".png")).region.equals(preferredRegion,true)
+        }
+        return regional.singleOrNull()
     }
     fun choose(names:List<String>,filename:String,canonical:String,title:String,region:String):String?{
         val queries=listOf(canonical,filename,title).filter{it.isNotBlank()}

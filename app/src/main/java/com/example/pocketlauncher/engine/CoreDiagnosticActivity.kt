@@ -153,7 +153,18 @@ class CoreDiagnosticActivity:Activity(){
     private val hardwarePlatform get()=platform=="PSP"||platform=="DC"
     private fun hardwareRenderer()=if(platform=="DC")DiagnosticRenderer.DREAMCAST_GLES else DiagnosticRenderer.PSP_GLES
     private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
-    private val controllerPreset by lazy{java.util.concurrent.atomic.AtomicInteger(prefs.getInt("controller_preset",0).coerceIn(0,3))}
+    private val controllerMapping by lazy{AtomicReference(SystemButtonMapping.load(platform,
+        prefs.getString("controller_map_v1",null),prefs.getInt("controller_preset",-1).takeIf{it in 0..3}))}
+    private var mappingSource=8
+    private var mappingRow=0
+    private fun saveMapping(mapping:SystemButtonMapping){
+        controllerMapping.set(mapping)
+        prefs.edit().putString("controller_map_v1",mapping.encode()).remove("controller_preset").apply()
+        clearInput()
+    }
+    private fun returnToRemap(){
+        page="remap";selected=mappingRow;rebuildMenu()
+    }
     private val audioPrefs by lazy{getSharedPreferences("gameplay_display",MODE_PRIVATE)}
     private fun immersive(){
         // The gameplay surface follows the real landscape window, including on 3:2 and 4:3 handhelds.
@@ -336,15 +347,49 @@ class CoreDiagnosticActivity:Activity(){
                 "Tester report (copy)" to {TesterReportDialog.show(this,allowShare=false)},
                 "Back" to {go("display")})
             "controls"->buildList {
-                add("Face buttons: "+ControllerProfile.labels[controllerPreset.get()] to {
-                    val next=(controllerPreset.get()+1)%ControllerProfile.labels.size
-                    controllerPreset.set(next);prefs.edit().putInt("controller_preset",next).apply();rebuildMenu()
-                })
+                add("Remap controls" to {go("remap")})
+                add("Button presets" to {go("presets")})
+                add("Reset controls" to {go("reset_controls")})
                 if(platform=="PS1")add(("Controller: "+if(psxDualshock.get())"DualShock" else "Digital pad") to {
                     enqueue("controller",if(psxDualshock.get())0 else 1)
                 })
                 add("Back" to {go("main")})
             }
+            "remap"->buildList {
+                val mapping=controllerMapping.get()
+                for((index,id) in SystemButtonMapping.physicalOrder.withIndex()){
+                    val target=SystemButtonMapping.targetLabel(platform,mapping.target(id))
+                    add((SystemButtonMapping.physicalLabel(id)+" → "+target) to {
+                        mappingSource=id;mappingRow=index
+                        page="remap_target"
+                        val targets=SystemButtonMapping.availableTargets(platform)
+                        selected=targets.indexOf(mapping.target(id)).takeIf{it>=0}?:targets.size
+                        rebuildMenu()
+                    })
+                }
+                add("Back" to {go("controls")})
+            }
+            "remap_target"->buildList {
+                val current=controllerMapping.get()
+                for(id in SystemButtonMapping.availableTargets(platform)+listOf(-1)){
+                    val label=SystemButtonMapping.targetLabel(platform,id)+(if(current.target(mappingSource)==id)" • Current" else "")
+                    add(label to {saveMapping(current.assign(mappingSource,id));returnToRemap()})
+                }
+                add("Cancel" to {returnToRemap()})
+            }
+            "presets"->buildList {
+                for(index in ControllerProfile.labels.indices){
+                    val label=if(platform=="DC")when(index){0->"Original position layout";3->"Match Dreamcast labels (default)";else->ControllerProfile.labels[index]} else ControllerProfile.labels[index]
+                    add(label to {saveMapping(SystemButtonMapping.fromPreset(index));go("controls")})
+                }
+                add("Back" to {go("controls")})
+            }
+            "reset_controls"->listOf(
+                "Cancel" to {go("controls")},
+                "Reset $platform controls" to {
+                    saveMapping(SystemButtonMapping.fromPreset(SystemButtonMapping.defaultPreset(platform)))
+                    go("controls")
+                })
             "discs"->buildList {
                 val count=discInfo[0];val active=discInfo[1]
                 for(i in 0 until count.coerceIn(0,DiscLayoutLimit)){
@@ -367,7 +412,7 @@ class CoreDiagnosticActivity:Activity(){
                 add("Exit to collection" to {go("exit")})
             }
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"delete"->"DELETE STATE";"discs"->"DISC SWITCH";"exit"->"EXIT GAME";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"remap"->"REMAP • "+platform;"remap_target"->"MAP "+SystemButtonMapping.physicalLabel(mappingSource);"presets"->"PRESETS • "+platform;"reset_controls"->"RESET • "+platform;"delete"->"DELETE STATE";"discs"->"DISC SWITCH";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -380,10 +425,16 @@ class CoreDiagnosticActivity:Activity(){
             menuList.addView(row)
         }
         menuScroll.post{menuList.getChildAt(selected)?.let{menuScroll.smoothScrollTo(0,it.top)}}
-        menuNote.text=if(page=="overlay")"A Toggle  •  B Back  •  Shows in game" else "A Select  •  B Back"
+        menuNote.text=when(page){
+            "overlay"->"A Toggle  •  B Back  •  Shows in game"
+            "remap"->"Physical → game  •  Saved for $platform"
+            "remap_target"->"A Assign  •  B Cancel  •  Swaps if in use"
+            "presets"->"A Replace $platform map  •  B Back"
+            else->"A Select  •  B Back"
+        }
     }
     private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
-    private fun menuBack(){if(stateBusy)return;if(page=="main")closeMenu() else go(when(page){"delete"->"states";"overlay"->"display";else->"main"})}
+    private fun menuBack(){if(stateBusy)return;when(page){"main"->closeMenu();"remap_target"->returnToRemap();else->go(when(page){"delete"->"states";"overlay"->"display";"remap","presets","reset_controls"->"controls";else->"main"})}}
     private fun menuSelect(){if(!stateBusy)rows.getOrNull(selected)?.second?.invoke()}
     private fun loadRom(uri:Uri):ByteArray{
         if(uri.scheme!="content")throw IOException("Expected a selected library content URI")
@@ -657,13 +708,17 @@ class CoreDiagnosticActivity:Activity(){
                     pending=ShortArray(0);pendingOffset=0;primed=0;deadline=System.nanoTime();previousFast=fast
                     meter.reset(deadline,frames,presentedCount());peak=0
                 }
-                val mask=ControllerProfile.remap(input.mask() and suppressMask.inv(),controllerPreset.get())
+                val mapping=controllerMapping.get()
+                val physicalTriggers=triggers.get()
+                val suppressed=suppressMask
+                val physicalMask=(input.mask() or SystemButtonMapping.triggerMask(physicalTriggers[0],physicalTriggers[1])) and suppressed.inv()
+                val mask=mapping.apply(physicalMask)
                 val axes=analog.get()
                 if(hw&&(pspLastScale!=video.scaleMode||pspLastSmooth!=video.smooth)){
                     pspLastScale=video.scaleMode;pspLastSmooth=video.smooth
                     PocketEngine.nativeHardwareOptions(pspLastScale,pspLastSmooth)
                 }
-                if(dc){val t=triggers.get();PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
+                if(dc){val t=mapping.triggerValues(physicalTriggers[0],physicalTriggers[1],suppressed);PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
                 val frame=PocketEngine.nativeStep(mask,axes[0],axes[1],axes[2],axes[3])
                 if(frame==null){
                     if(hw&&!stopped.get())throw IOException(PocketEngine.nativeHardwareFailure())
@@ -825,11 +880,10 @@ class CoreDiagnosticActivity:Activity(){
                     val rightY=if(device?.getMotionRange(MotionEvent.AXIS_RZ,event.source)!=null)MotionEvent.AXIS_RZ else MotionEvent.AXIS_RY
                     analog.set(intArrayOf(RetroInput.analog(event.getAxisValue(MotionEvent.AXIS_X)),
                         RetroInput.analog(event.getAxisValue(MotionEvent.AXIS_Y)),RetroInput.analog(event.getAxisValue(rightX)),RetroInput.analog(event.getAxisValue(rightY))))
-                    if(platform=="DC"){
-                        fun trigger(primary:Int,alternate:Int):Int = (maxOf(event.getAxisValue(primary),event.getAxisValue(alternate)).coerceIn(0f,1f)*32767).toInt()
-                        triggers.set(intArrayOf(trigger(MotionEvent.AXIS_LTRIGGER,MotionEvent.AXIS_BRAKE),trigger(MotionEvent.AXIS_RTRIGGER,MotionEvent.AXIS_GAS)))
-                    }
                 }else analog.set(IntArray(4))
+                // Some handhelds emit trigger axes only; others also send button key events.
+                fun trigger(primary:Int,alternate:Int):Int = (maxOf(event.getAxisValue(primary),event.getAxisValue(alternate)).coerceIn(0f,1f)*32767).toInt()
+                triggers.set(intArrayOf(trigger(MotionEvent.AXIS_LTRIGGER,MotionEvent.AXIS_BRAKE),trigger(MotionEvent.AXIS_RTRIGGER,MotionEvent.AXIS_GAS)))
             }
             evaluateHotkeys()
             if(wasOpen&&isMenuOpen()){

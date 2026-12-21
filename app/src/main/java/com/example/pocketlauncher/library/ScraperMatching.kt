@@ -5,7 +5,7 @@ import java.util.Locale
 
 object ScraperMatching {
     fun clean(name:String):String {
-        var text=name.replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|chd|pbp|m3u|iso|cso)$"""),"")
+        var text=name.replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|gdi|chd|pbp|m3u|iso|cso)$"""),"")
             .replace(Regex("""\s*\([^()]*\)|\s*\[[^\[\]]*\]""")," ").replace('_',' ').trim()
         val article=Regex("""(?i)^(.+), (The|A|An)$""").matchEntire(text)
         if(article!=null)text=article.groupValues[2]+" "+article.groupValues[1]

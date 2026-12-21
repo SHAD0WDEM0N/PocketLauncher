@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="72dp" android:viewportWidth="96" android:viewportHeight="72">
+    <!-- Original, stylised three-quarter view of the ivory console; no copied branding. -->
+    <path android:pathData="M18,11 Q19,8 25,8 H71 Q77,8 79,12 L89,43 Q91,48 89,57 L86,62 Q85,64 80,64 H16 Q11,64 10,61 L7,56 Q5,49 7,43 Z" android:fillColor="#454B51" android:strokeColor="#3F464D" android:strokeWidth="1.2" android:strokeLineJoin="round"/>
+    <path android:pathData="M7,44 Q6,38 13,37 H83 Q90,38 89,44 V56 Q89,60 84,61 H12 Q7,60 7,56 Z" android:fillColor="#B5B8B5" android:strokeColor="#7C8489" android:strokeWidth="1" android:strokeLineJoin="round"/>
+    <path android:pathData="M16,10 Q18,6 24,6 H72 Q78,6 80,10 L89,39 Q91,45 84,47 H12 Q5,45 7,39 Z" android:fillColor="#D3D4CD" android:strokeColor="#8D9497" android:strokeWidth="1.1" android:strokeLineJoin="round"/>
+    <path android:pathData="M18,11 Q20,8 25,8 H71 Q76,8 78,11 L85,36 Q87,40 82,41 H14 Q9,40 11,36 Z" android:fillColor="#F1F0E7"/>
+    <path android:pathData="M20,11 H76 M12,36 L18,14 M78,14 L84,36" android:fillColor="#00000000" android:strokeColor="#FCFBF4" android:strokeWidth=".8" android:strokeLineCap="round"/>
+    <!-- Large hinged GD-ROM lid, concentric moulding and hinge. -->
+    <path android:pathData="M48,9 C60,9 70,15 71,23 C73,32 62,39 48,39 C34,39 23,32 25,23 C26,15 36,9 48,9 Z" android:fillColor="#C6C9C4" android:strokeColor="#969D9D" android:strokeWidth="1.15"/>
+    <path android:pathData="M48,10.7 C59.5,10.7 68.5,16.4 69.4,23.1 C70.3,30.5 60.5,36.8 48,36.8 C35.5,36.8 25.7,30.5 26.6,23.1 C27.5,16.4 36.5,10.7 48,10.7 Z" android:fillColor="#E3E4DD" android:strokeColor="#D2D5D0" android:strokeWidth=".6"/>
+    <path android:pathData="M28,21 C31,14 39,12 48,12 C55,12 62,15 65,18 C53,14 41,15 28,21 Z" android:fillColor="#F7F6ED"/>
+    <path android:pathData="M43,9 H53 L54,10.5 H42 Z" android:fillColor="#BEC3C0" android:strokeColor="#A2A8A6" android:strokeWidth=".4"/>
+    <path android:pathData="M44,37.8 H52 L53,39.4 H43 Z" android:fillColor="#BCC0BE"/>
+    <!-- Separate power and open controls on the front corners of the top. -->
+    <path android:pathData="M20,30 C23.8,30 26.4,32 26.2,34.7 C26,37.4 23.1,39.4 19.5,39.4 C15.9,39.4 13.5,37.2 14,34.7 C14.5,32 16.3,30 20,30 Z M76,30 C79.7,30 81.5,32 82,34.7 C82.5,37.2 80.1,39.4 76.5,39.4 C72.9,39.4 70,37.4 69.8,34.7 C69.6,32 72.2,30 76,30 Z" android:fillColor="#C0C4C1" android:strokeColor="#9AA2A2" android:strokeWidth=".8"/>
+    <path android:pathData="M19.7,31.6 C17.4,31.6 15.8,33.2 15.7,34.9 M76,31.6 C73.7,31.6 72,33.2 71.9,34.9" android:strokeColor="#F0F1EA" android:strokeWidth=".85" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M20,32.5 V34.5 M18.3,33.7 C16.5,35.6 21.5,37.3 21.6,34.8 M74.4,35.7 L76,33.1 L77.6,35.7 Z" android:strokeColor="#7B8587" android:strokeWidth=".7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000"/>
+    <path android:pathData="M46.3,41.6 A1.7,1.25 0 1,0 49.7,41.6 A1.7,1.25 0 1,0 46.3,41.6 Z" android:fillColor="#E98A3F"/>
+    <!-- Stepped casing with characteristic four recessed front sockets. -->
+    <path android:pathData="M8,46 Q9,48 14,48 H82 Q87,48 88,46 V49 H8 Z" android:fillColor="#D8DAD4"/>
+    <path android:pathData="M12,50 H84 V58 Q83,60 80,60 H16 Q13,60 12,58 Z" android:fillColor="#A3AAA9"/>
+    <path android:pathData="M16,49.5 H80" android:strokeColor="#E7E8DF" android:strokeWidth=".7" android:fillColor="#00000000"/>
+    <path android:pathData="M18,51 H28 Q29.5,51 29.5,52.5 V56 Q29.5,57 28,57 H18 Q16.5,57 16.5,56 V52.5 Q16.5,51 18,51 Z M34.5,51 H44.5 Q46,51 46,52.5 V56 Q46,57 44.5,57 H34.5 Q33,57 33,56 V52.5 Q33,51 34.5,51 Z M51.5,51 H61.5 Q63,51 63,52.5 V56 Q63,57 61.5,57 H51.5 Q50,57 50,56 V52.5 Q50,51 51.5,51 Z M68,51 H78 Q79.5,51 79.5,52.5 V56 Q79.5,57 78,57 H68 Q66.5,57 66.5,56 V52.5 Q66.5,51 68,51 Z" android:fillColor="#505A61" android:strokeColor="#828C90" android:strokeWidth=".65"/>
+    <path android:pathData="M19,53 H27 M35.5,53 H43.5 M52.5,53 H60.5 M69,53 H77" android:strokeColor="#A4AFB1" android:strokeWidth=".85" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M17,59 H29 M34,59 H46 M50,59 H62 M67,59 H79" android:strokeColor="#858E8E" android:strokeWidth=".65" android:strokeLineCap="round" android:fillColor="#00000000"/>
+    <path android:pathData="M13,62 H83" android:strokeColor="#6F777C" android:strokeWidth=".65" android:strokeLineCap="round" android:fillColor="#00000000"/>
+</vector>

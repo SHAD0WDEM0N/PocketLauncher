@@ -149,7 +149,7 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                             if(blocked){logs.add(game.title+": skipped after API error");return@map game}
                             try{
                                 val resolved=if(system.shortName=="PSP")library.resolvePspGame(game) else game
-                                val query=ScraperMatching.clean(if(resolved.tgdbId>0)resolved.title else if(system.shortName=="PSP")resolved.canonicalName.ifBlank{resolved.headerTitle.ifBlank{resolved.fileName.ifBlank{resolved.title}}} else resolved.fileName.ifBlank{resolved.title})
+                                val query=ScraperMatching.clean(if(resolved.tgdbId>0||system.shortName=="DC")resolved.title else if(system.shortName=="PSP")resolved.canonicalName.ifBlank{resolved.headerTitle.ifBlank{resolved.fileName.ifBlank{resolved.title}}} else resolved.fileName.ifBlank{resolved.title})
                                 val result=client.search(system.shortName,query)
                                 val exact=result.games.filter{ScraperMatching.normalized(it.title)==ScraperMatching.normalized(query)}
                                 val match=if(game.tgdbId>0)result.games.firstOrNull{it.id==game.tgdbId} else exact.singleOrNull()
