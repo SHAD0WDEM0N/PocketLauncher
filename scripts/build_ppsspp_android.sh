@@ -28,8 +28,8 @@ NDK="${ANDROID_HOME:?Set ANDROID_HOME}/ndk/27.0.12077973"
 test -f "$SRC/libretro/link.T"
 (
   cd "$SRC/libretro/jni"
-  "$NDK/ndk-build" NDK_TOOLCHAIN_VERSION=clang APP_ABI=arm64-v8a APP_PLATFORM=android-26 APP_CPPFLAGS=-fexceptions \
-    APP_LDFLAGS="-Wl,--version-script=$SRC/libretro/link.T -Wl,--exclude-libs,ALL" -j"$(nproc)"
+  "$NDK/ndk-build" NDK_TOOLCHAIN_VERSION=clang APP_ABI=arm64-v8a APP_PLATFORM=android-26 APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true APP_CPPFLAGS=-fexceptions \
+    APP_LDFLAGS="-Wl,--version-script=$SRC/libretro/link.T -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" -j"$(nproc)"
 )
 OUT="$ROOT/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUT" "$ROOT/app/src/main/assets/licenses" "$ROOT/build/core-sources"

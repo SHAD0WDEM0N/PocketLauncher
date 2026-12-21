@@ -12,3 +12,10 @@ add_library(pocket_gpu_test_libretro SHARED gpu_test_core.cpp)
 target_include_directories(pocket_gpu_test_libretro PRIVATE "${MGBA_SOURCE}/src/platform/libretro")
 target_compile_features(pocket_gpu_test_libretro PRIVATE cxx_std_17)
 target_link_libraries(pocket_gpu_test_libretro PRIVATE GLESv3)
+
+# Native libraries must map on both 4 KiB and 16 KiB Android devices.
+if(ANDROID)
+    foreach(target pocket-engine pocket_gpu_test_libretro)
+        target_link_options(${target} PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
+    endforeach()
+endif()
