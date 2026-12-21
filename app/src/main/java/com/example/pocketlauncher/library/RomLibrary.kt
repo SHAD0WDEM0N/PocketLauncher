@@ -344,7 +344,7 @@ class RomLibrary(private val context:Context) {
             val sources=DiscLayout.index(discSources)
             val usedDiscFiles=mutableSetOf<String>()
             // Playlists first, then CUEs, then single discs. Valid playlists hide their component discs.
-            val ordered=candidates.sortedBy{when(DiscLayout.extension(it.name)){"gdi"->0;"m3u"->1;"cue"->2;"chd","pbp"->3;else->4}}
+            val ordered=candidates.sortedBy{when(DiscLayout.extension(it.name)){"gdi"->0;"m3u"->1;"cue"->2;"chd","pbp","cdi"->3;else->4}}
             for(candidate in ordered){
                 coroutineContext.ensureActive()
                 onProgress("Reading "+(++done)+"/"+total+": "+candidate.name)
@@ -353,8 +353,11 @@ class RomLibrary(private val context:Context) {
                 if(DreamcastFormats.isEntry(forced,candidate.path)){
                     try{
                         val source=DiscSource(candidate.path,candidate.uri.toString(),candidate.size)
-                        val plan=if(extension=="gdi")GdiLayout.plan(source,discSources){DiscStorage.descriptor(context,it,GdiLayout.MAX_DESCRIPTOR_BYTES)}
-                            else DiscLayout.plan(source,sources){DiscStorage.descriptor(context,it)}
+                        val plan=when(extension){
+                            "gdi"->GdiLayout.plan(source,discSources){DiscStorage.descriptor(context,it,GdiLayout.MAX_DESCRIPTOR_BYTES)}
+                            "cdi"->CdiLayout.plan(source)
+                            else->DiscLayout.plan(source,sources){DiscStorage.descriptor(context,it)}
+                        }
                         val identity=DiscStorage.identity(context,plan){contextJob.ensureActive()}
                         usedDiscFiles.addAll(plan.members.map{it.source.path})
                         if(!seen.add(identity)){duplicates++;continue}

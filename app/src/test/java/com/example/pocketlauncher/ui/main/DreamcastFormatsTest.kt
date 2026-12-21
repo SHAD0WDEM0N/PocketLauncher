@@ -17,6 +17,14 @@ class DreamcastFormatsTest {
         assertFalse(DreamcastFormats.isEntry("DC","track01.bin"))
         assertFalse(DreamcastFormats.isEntry("DC","track02.raw"))
     }
+    @Test fun cdiIsDreamcastOnly() {
+        assertTrue("cdi" in DreamcastFormats.extensions)
+        assertTrue(DreamcastFormats.isEntry(null,"random/Game.CDI"))
+        assertTrue(DreamcastFormats.isEntry("DC","Game.cdi"))
+        assertFalse(DreamcastFormats.isEntry("PS1","Dreamcast/Game.cdi"))
+        assertFalse(DreamcastFormats.isEntry("PSP","Game.cdi"))
+        assertFalse("cdi" in com.example.pocketlauncher.library.DiscLayout.entryExtensions)
+    }
     @Test fun stateCapIsolatedFromOtherCores() {
         assertEquals(64L*1024*1024,ResumeIndex.maxFileBytes(CoreSpec.FLYCAST))
         assertEquals(16L*1024*1024,ResumeIndex.maxFileBytes(CoreSpec.PCSX))

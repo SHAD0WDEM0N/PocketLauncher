@@ -3,7 +3,7 @@ package com.example.pocketlauncher.library
 import java.util.Locale
 
 object ArtworkMatch {
-    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|gdi|chd|pbp|m3u|iso|cso)$"""),"")
+    private fun name(s:String)=s.removeSuffix(".png").replace(Regex("""(?i)\.(gb|gbc|gba|nes|sfc|smc|md|gen|bin|smd|sms|gg|cue|gdi|cdi|chd|pbp|m3u|iso|cso)$"""),"")
     private fun sanitized(s:String)=name(s).map{if(it.code in listOf(38,42,47,58,96,60,62,63,92,124)) '_' else it}.joinToString("")
     private fun normalized(s:String)=ScraperMatching.normalized(name(s))
     /** Exact, region-preserving filenames are safe to try without a remote index. */
@@ -28,7 +28,7 @@ object ArtworkMatch {
             return regional.sortedWith(compareBy<String>{it.length}.thenBy{it}).firstOrNull()
         return null
     }
-    /** Prefer the region from the original GDI name, but never a prefix or fuzzy title match. */
+    /** Prefer the region from the original Dreamcast disc name, but never a prefix or fuzzy title match. */
     fun dreamcastCandidates(filename:String,canonical:String,title:String,region:String):List<String>{
         val parsed=DreamcastNames.parse(filename)
         val cleanTitle=title.ifBlank{parsed.title}

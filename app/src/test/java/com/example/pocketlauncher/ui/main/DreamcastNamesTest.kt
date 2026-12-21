@@ -12,6 +12,9 @@ class DreamcastNamesTest {
         assertEquals(DreamcastNames.Info("Spider-Man","USA"),DreamcastNames.parse("Spider-Man v1.000(Activision)(NTSC)(US)[!].GDI"))
         assertEquals(DreamcastNames.Info("Crazy Taxi","Europe"),DreamcastNames.parse("Crazy Taxi (Europe).chd"))
         assertEquals("Sonic Adventure",ScraperMatching.clean("Sonic Adventure.gdi"))
+        assertEquals(DreamcastNames.Info("Spider-Man","USA"),DreamcastNames.parse("Spider-Man v1.000(Activision)(NTSC)(US)[!].CDI"))
+        assertEquals("Crazy Taxi",ScraperMatching.clean("Crazy Taxi.cdi"))
+        assertEquals("Crazy Taxi (Europe).png",ArtworkMatch.dreamcastCandidates("Crazy Taxi (Europe).cdi","","Crazy Taxi","Europe").first())
     }
     @Test fun retainDiscNumbersAndMeaningfulParentheses(){
         assertEquals("Shenmue (Disc 2)",DreamcastNames.parse("Shenmue v1.001(Sega)(US)(Disc 2)[!].gdi").title)

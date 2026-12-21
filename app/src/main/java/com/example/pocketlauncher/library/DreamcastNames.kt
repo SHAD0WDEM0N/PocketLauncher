@@ -5,7 +5,7 @@ import java.util.Locale
 /** Parse display metadata only; never change the source filename, launch plan or content identity. */
 object DreamcastNames {
     data class Info(val title:String,val region:String)
-    private val suffix=Regex("""(?i)\.(gdi|chd)$""")
+    private val suffix=Regex("""(?i)\.(gdi|chd|cdi)$""")
     private val tags=Regex("""\(([^()]*)\)|\[([^\[\]]*)\]""")
     private val endTag=Regex("""\s*(?:\(([^()]*)\)|\[([^\[\]]*)\])\s*$""")
     private val revision=Regex("""(?i)\s+v(?:er(?:sion)?\.?\s*)?\d+(?:\.\d+){1,3}(?=\s*(?:\(|\[|$))""")

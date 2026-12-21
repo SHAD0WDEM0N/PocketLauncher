@@ -2,17 +2,21 @@ package com.example.pocketlauncher.library
 
 import android.content.Context
 import android.net.Uri
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Locale
 
 /** File-backed disc copying: bounded, cancellable and never writes into the user's ROM tree. */
 object DiscStorage {
-    private val safeName=Regex("""f\d{1,3}\.(cue|m3u|bin|img|chd|pbp|sbi|gdi|raw)""")
+    private val safeName=Regex("""f\d{1,3}\.(cue|m3u|bin|img|chd|pbp|sbi|gdi|cdi|raw)""")
     fun encode(plan:DiscPlan):JSONObject=JSONObject().put("entry",plan.entry).put("members",JSONArray().apply{
         plan.members.forEach{m->put(JSONObject().put("path",m.source.path).put("uri",m.source.uri).put("size",m.source.size)
             .put("name",m.name).apply{if(m.text!=null)put("text",m.text)})}
@@ -32,6 +36,12 @@ object DiscStorage {
             plan.members.none{it.name==plan.entry}||
             plan.members.any{!safeName.matches(it.name)||Uri.parse(it.source.uri).scheme!="content"||
                 (it.text?.length?:0)>DiscLayout.MAX_DESCRIPTOR*2})throw IOException("Invalid disc layout; rescan the library")
+        if(plan.members.any{DiscLayout.extension(it.name)=="cdi"}){
+            val member=plan.members.singleOrNull()?:throw IOException("CDI must be a single disc image")
+            if(member.name!=plan.entry||member.name!="f0.cdi"||member.text!=null||
+                DiscLayout.extension(member.source.path)!="cdi")throw IOException("Invalid CDI layout; rescan the library")
+            CdiLayout.plan(member.source)
+        }
     }
     fun descriptor(context:Context,source:DiscSource,limit:Int=DiscLayout.MAX_DESCRIPTOR):String{
         val input=context.contentResolver.openInputStream(Uri.parse(source.uri))?:throw IOException("Cannot open disc descriptor")
@@ -44,6 +54,41 @@ object DiscStorage {
             out.toString(Charsets.UTF_8.name())
         }
     }
+    /** A regular seekable file lets us verify CDI without reading or copying the disc.
+     * Streaming document providers defer this check until their compatibility copy is complete. */
+    private fun inspectCdi(context:Context,source:DiscSource){
+        val descriptor=context.contentResolver.openFileDescriptor(Uri.parse(source.uri),"r")
+            ?:throw IOException("Cannot open CDI image")
+        descriptor.use{fd->
+            try{
+                val stat=Os.fstat(fd.fileDescriptor)
+                if(!OsConstants.S_ISREG(stat.st_mode))return
+                val length=stat.st_size
+                if(source.size>=0&&source.size!=length)throw IOException("CDI changed; rescan library")
+                if(length<CdiLayout.FOOTER_BYTES||length>DiscLayout.MAX_BYTES)throw IOException("Invalid CDI size")
+                val footer=ByteArray(CdiLayout.FOOTER_BYTES)
+                var read=0
+                while(read<footer.size){
+                    val n=Os.pread(fd.fileDescriptor,footer,read,footer.size-read,length-footer.size+read)
+                    if(n<=0)throw IOException("Truncated CDI footer")
+                    read+=n
+                }
+                CdiLayout.validateFooter(footer,length)
+            }catch(e:ErrnoException){
+                if(e.errno!=OsConstants.ESPIPE)throw IOException("Cannot inspect CDI image",e)
+            }
+        }
+    }
+    private fun inspectCopiedCdi(file:File){
+        RandomAccessFile(file,"r").use{input->
+            val length=input.length()
+            if(length<CdiLayout.FOOTER_BYTES)throw IOException("Invalid CDI size")
+            val footer=ByteArray(CdiLayout.FOOTER_BYTES)
+            input.seek(length-footer.size)
+            input.readFully(footer)
+            CdiLayout.validateFooter(footer,length)
+        }
+    }
     /** A sampled identity, not a Redump SHA1. Names, sizes, descriptors and initial data are included. */
     fun identity(context:Context,plan:DiscPlan,cancel:()->Unit):String{
         val digest=MessageDigest.getInstance("SHA-1")
@@ -52,6 +97,7 @@ object DiscStorage {
             digest.update((member.name+"\u0000"+member.source.path.substringAfterLast('/').lowercase(Locale.ROOT)+"\u0000"+member.source.size+"\u0000").toByteArray())
             if(member.text!=null)digest.update(member.text.toByteArray())
             else {
+                if(DiscLayout.extension(member.name)=="cdi")inspectCdi(context,member.source)
                 val input=context.contentResolver.openInputStream(Uri.parse(member.source.uri))?:throw IOException("Missing disc file")
                 input.use{val b=ByteArray(65536);var n=0
                     while(n<b.size){cancel();val read=it.read(b,n,b.size-n);if(read<0)break;if(read==0)continue;n+=read}
@@ -114,6 +160,7 @@ object DiscStorage {
                     }
                     if(copied==0L||(m.source.size>=0&&copied!=m.source.size))throw IOException("Disc changed; rescan the library")
                 }}
+                if(DiscLayout.extension(m.name)=="cdi")inspectCopiedCdi(target)
             }
         }
         return File(root,plan.entry)
