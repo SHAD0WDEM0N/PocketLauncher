@@ -30,12 +30,33 @@ The upstream source repositories, build recipes and exact revisions are recorded
 
 The native host uses in-process dynamic loading and core callbacks/data structures; treating the cores as entirely independent works simply because they are separate shared libraries is not a safe assumption. The [FSF GPL FAQ on plug-ins](https://www.gnu.org/licenses/gpl-faq.html#GPLPlugins) explains the FSF's interpretation of this boundary. A GPL-3.0 launcher licence is a possible direction, not a compatibility conclusion about the entire APK. A proper licence review should confirm the rights and terms in all compiled components, or obtain specialised legal advice.
 
+### Libretro API and core licences
+
+[Libretro's licence guidance](https://docs.libretro.com/development/licenses/) distinguishes the MIT-licensed API from individual core licences. A core implementing the API is not necessarily MIT-licensed or unrestricted. Its table lists Snes9x (including older variants), Genesis Plus GX and PicoDrive as non-commercial. Switching to an older Snes9x core or PicoDrive is therefore not a licensing solution. Keeping the combined launcher free of charge does not by itself establish compatibility with GPL terms.
+
 ### Replacement candidates to evaluate (not implemented)
 
-- **SNES:** [bsnes](https://github.com/libretro/libretro-core-info/blob/master/bsnes_libretro.info), described by Libretro as GPLv3. Test ARM64 availability, performance, game compatibility and required firmware before considering migration.
-- **Sega Mega Drive / Master System / Game Gear:** [BlastEm](https://github.com/libretro/libretro-core-info/blob/master/blastem_libretro.info), described by Libretro as GPLv3 and covering those cartridge systems; [Gearsystem](https://github.com/drhelius/Gearsystem/blob/master/LICENSE) (GPLv3 licence text) can be evaluated separately for 8-bit Sega platforms. Verify actual code/dependency licences, Android build support and save behaviour. Neither is approved or integrated here.
+The following are source-inspected candidates, not verified Android builds or legally cleared distributions. Preserve the unified in-process Libretro experience; users should not need separate emulator apps.
 
-A core replacement is not an automatic drop-in for existing save states. Preserve the existing test candidate and state namespaces, test battery save compatibility/migration and do not silently reinterpret incompatible snapshots. No cores, pinned revisions or save formats have changed in Phase 2.16.
+| Platform | Proposed candidate | Evidence inspected |
+| --- | --- | --- |
+| SNES | bsnes-mercury (performance profile first; balanced/accuracy optional) | [Pinned source](https://github.com/libretro/bsnes-mercury/tree/79d7f9de218b6ffa65a80bbdc5828532bc239232), GPLv3 licence text, Android NDK target under target-libretro/jni, AArch64 libco implementation, serialization and battery-save API. |
+| Mega Drive / Genesis | BlastEm | [Pinned Libretro source](https://github.com/libretro/blastem/tree/b910633a2564a167939891c1c66b8b8de0c6f22f), GPLv3 COPYING, Makefile.libretro explicitly supports android-arm64 and selects NEW_CORE=1 for the generated CPU implementations. Serialization and Genesis SRAM support are present. |
+| Master System / Game Gear | Gearsystem | [Pinned source](https://github.com/drhelius/Gearsystem/tree/68274737200a1a1af361c74a433731edc3bd6dad), GPLv3 licence text, platforms/libretro/jni Android NDK build, .sms/.gg support, serialization and save memory accessors in platforms/libretro/libretro.cpp. Build only the Libretro target and audit its dependency inputs. |
+
+BlastEm also advertises Master System and Game Gear support, but its examined Libretro save-memory accessor appears focused on Genesis storage. Do not assume 8-bit battery save persistence without separate runtime testing. Gearsystem is the proposed first trial for those systems.
+
+SNES fallback options include [Mesen-S](https://github.com/libretro/mesen-s/tree/9e4fdeb9b336470bc96beb8765b2e79c86a2da1e) (GPLv3 licence text, Android NDK target) and [modern bsnes](https://github.com/libretro/bsnes/tree/63ee22f7af8f5d1ada295c2c98fd7bf261fa62a7) (Android NDK target; review individual component licences). All candidates still require complete dependency and source-licence review.
+
+### Proposed implementation and acceptance order
+
+1. Trial bsnes-mercury performance on the isolated development branch. Confirm actual ARM64 compilation, runtime loading, game speed, audio, inputs, OpenGL presentation, shaders, aspect modes, quick menu, reset, save-state round-trip and battery-save persistence.
+2. Trial BlastEm for Mega Drive, then Gearsystem for Master System/Game Gear with the same checks.
+3. Maintain the original core-specific save-state namespaces and preserve all existing user data. Never assume switch-compatible serialized states. Back up and test battery save migration with copies before enabling any automatic migration.
+4. Test the Konkr Pocket Advance and AYANEO Pocket Micro, then the other planned devices. No full-speed or APK compatibility claim can be made until device tests pass.
+5. Review the final combination of exact source revisions, dependency licences, runtime assets and source-distribution obligations before choosing and publishing the launcher licence or a public combined APK.
+
+No cores, pinned revisions, signing credentials or save formats have changed in this documentation review. The existing signed internal test build is not superseded.
 
 ### Distribution checklist
 
