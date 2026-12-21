@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
-# Source-build only; never copy the N64 binary into the application, sign or release.
+# Default: source-build evidence only. Explicit local mode is for personal testing, never public CI.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+MODE="${1:-}"
+if [[ -n "$MODE" && "$MODE" != "--local-private-build" ]]; then
+  echo "Usage: $0 [--local-private-build]" >&2; exit 2
+fi
+if [[ "$MODE" == "--local-private-build" && "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  echo "Local N64 build is not permitted in public CI." >&2; exit 2
+fi
 PIN=8623e490a8773fcb6c10f424cebbdb0ac44e88ea
 WORK="$(mktemp -d "${RUNNER_TEMP:-/tmp}/pocket-n64.XXXXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -54,4 +61,13 @@ test -s "$CORE" && test -s "$WORK/n64.map"
 "$READELF" -h -l -d --dyn-syms --wide "$CORE" > "$REPORT/elf.txt"
 gzip -c "$WORK/n64.map" > "$REPORT/link-map.txt.gz"
 python3 "$ROOT/scripts/inspect_n64_probe.py" "$SRC" "$OBJ" "$WORK/n64.map" "$REPORT"
-echo "N64 source probe PASS — no core or APK retained; manual licence gate still pending."
+if [[ "$MODE" == "--local-private-build" ]]; then
+  OUT="$ROOT/app/src/main/jniLibs/arm64-v8a"
+  mkdir -p "$OUT" "$ROOT/app/src/main/assets/licenses" "$ROOT/build/core-sources"
+  cp "$CORE" "$OUT/libmupen64_libretro.so"
+  git -C "$SRC" archive --format=tar.gz -o "$ROOT/build/core-sources/mupen64plus-next-${PIN}.tar.gz" "$PIN"
+  printf 'Mupen64Plus-Next %s\nPersonal testing only; GPL compatibility review outstanding.\nSource: https://github.com/libretro/mupen64plus-libretro-nx\nBuild recipe: scripts/probe_n64_android.sh\n' "$PIN" > "$ROOT/app/src/main/assets/licenses/mupen64-source.txt"
+  echo "Local N64 core staged. Do not redistribute this experimental build."
+else
+  echo "N64 source probe PASS — no core or APK retained; manual licence gate still pending."
+fi

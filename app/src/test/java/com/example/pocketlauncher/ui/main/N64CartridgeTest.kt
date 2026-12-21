@@ -40,6 +40,24 @@ class N64CartridgeTest {
         assertNull(N64Cartridge.header("Game.n64",ByteArray(64)))
     }
 
+    @Test fun streamIdentityCanonicalizesAcrossShortReadsAndBlocks(){
+        val canonical=ByteArray(65536+4096){(it%251).toByte()}
+        cartridge().copyInto(canonical)
+        val expected=N64Cartridge.identity("Game.z64",canonical.inputStream())!!
+        for((suffix,mask) in listOf("z64" to 0,"v64" to 1,"n64" to 3)){
+            val bytes=encoded(canonical,mask)
+            val stream=object:java.io.ByteArrayInputStream(bytes){
+                override fun read(b:ByteArray,off:Int,len:Int)=super.read(b,off,minOf(len,137))
+            }
+            val actual=N64Cartridge.identity("Game.$suffix",stream)!!
+            assertEquals(expected.sha1,actual.sha1)
+            assertEquals(expected.crc,actual.crc)
+            assertEquals(expected.header.title,actual.header.title)
+        }
+        assertNull(N64Cartridge.identity("Bad.z64",canonical.copyOf(65537).inputStream()))
+        assertNull(N64Cartridge.identity("Bad.z64",canonical.copyOf(64).inputStream()))
+    }
+
     @Test fun rejectsInvalidSizesWithoutModifyingInput(){
         val truncated=cartridge().copyOf(4095)
         val previous=truncated.copyOf()

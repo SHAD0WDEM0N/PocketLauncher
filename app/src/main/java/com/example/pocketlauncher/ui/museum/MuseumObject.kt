@@ -28,7 +28,7 @@ import com.example.pocketlauncher.ui.home.SampleGame
 import kotlin.math.*
 
 private fun platformName(system:String)=when(system) {
-    "GB"->"GAME BOY";"GBC"->"GAME BOY COLOR";"GBA"->"GAME BOY ADVANCE";"NES"->"NINTENDO ENTERTAINMENT SYSTEM";"SNES"->"SUPER NINTENDO";"MD"->"MEGA DRIVE";"SMS"->"MASTER SYSTEM";"GG"->"GAME GEAR";"PS1"->"PLAYSTATION";"PSP"->"PLAYSTATION PORTABLE";"DC"->"DREAMCAST";else->system
+    "GB"->"GAME BOY";"GBC"->"GAME BOY COLOR";"GBA"->"GAME BOY ADVANCE";"NES"->"NINTENDO ENTERTAINMENT SYSTEM";"SNES"->"SUPER NINTENDO";"MD"->"MEGA DRIVE";"SMS"->"MASTER SYSTEM";"GG"->"GAME GEAR";"PS1"->"PLAYSTATION";"PSP"->"PLAYSTATION PORTABLE";"DC"->"DREAMCAST";"N64"->"NINTENDO 64";else->system
 }
 private fun fit(p:Paint,text:String,maxWidth:Float,size:Float) {
     p.textSize=size

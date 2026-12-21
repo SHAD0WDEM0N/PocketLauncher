@@ -2,7 +2,7 @@ package com.example.pocketlauncher.library
 
 import java.util.Locale
 
-/** Cartridge intake foundation; not registered until the core probe passes.
+/** Nintendo 64 cartridge intake and canonical content identity.
  * Header magic determines byte order. Normalization modifies an in-memory buffer only. */
 object N64Cartridge {
     val extensions=setOf("z64","v64","n64")
@@ -39,6 +39,43 @@ object N64Cartridge {
     }
 
     fun validSize(size:Long)=size in MIN_ROM_BYTES.toLong()..MAX_ROM_BYTES.toLong()&&size%4L==0L
+
+    data class Identity(val header:Header,val sha1:String,val crc:String)
+    /** Hash canonical bytes in bounded blocks; arbitrary short reads cannot split a word. */
+    fun identity(filename:String,stream:java.io.InputStream,check:()->Unit={}):Identity? {
+        val buffer=ByteArray(65536)
+        val sha=java.security.MessageDigest.getInstance("SHA-1")
+        val crc=java.util.zip.CRC32()
+        var total=0L
+        var header:Header?=null
+        while(true){
+            var n=0
+            while(n<buffer.size){
+                check()
+                val count=stream.read(buffer,n,buffer.size-n)
+                if(count<0)break
+                if(count==0){val one=stream.read();if(one<0)break;buffer[n++]=one.toByte()}
+                else n+=count
+            }
+            if(n==0)break
+            if(total==0L){
+                if(n<HEADER_BYTES)return null
+                header=N64Cartridge.header(filename,buffer)?:return null
+            }
+            total+=n
+            if(total>MAX_ROM_BYTES||n%4!=0)return null
+            val mask=header!!.order.xorMask
+            if(mask!=0)for(i in 0 until n){
+                val other=i xor mask
+                if(i<other){val tmp=buffer[i];buffer[i]=buffer[other];buffer[other]=tmp}
+            }
+            sha.update(buffer,0,n);crc.update(buffer,0,n)
+            if(n<buffer.size)break
+        }
+        if(!validSize(total))return null
+        return Identity(header?:return null,sha.digest().joinToString(""){"%02X".format(Locale.ROOT,it.toInt() and 255)},
+            "%08X".format(Locale.ROOT,crc.value))
+    }
 
     /** Call after a bounded read; use the canonical Z64 bytes for the hash and core input. */
     fun normalizeInPlace(bytes:ByteArray):Boolean {
