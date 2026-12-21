@@ -47,5 +47,6 @@ with zipfile.ZipFile(apk) as z:
         assert "assets/licenses/"+license in files, license
     assert "assets/ppsspp-system.zip" in files, "Missing PPSSPP runtime assets"
 PY
+python3 scripts/check_apk_alignment.py dist/PocketLauncher-ARM64.apk > dist/native-alignment.json
 (cd dist && sha256sum PocketLauncher-ARM64.apk > PocketLauncher-ARM64.apk.sha256)
 echo "Permanent ARM64 APK and certificate verification PASS"

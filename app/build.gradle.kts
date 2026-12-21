@@ -25,6 +25,7 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
                 // Current app and bundled emulator cores are ARM64 only.
                 abiFilters += listOf("arm64-v8a")
             }

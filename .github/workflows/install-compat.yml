@@ -1,0 +1,51 @@
+name: PocketLauncher fresh-install compatibility validation
+on:
+  push:
+    branches: ['research/phase-2.17-install']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Test regression checks
+        run: python3 -m unittest discover -s tests/security -v
+      - name: Install Android toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Compile existing pinned cores
+        run: |
+          python3 scripts/check_core_inventory.py --inventory-only
+          bash scripts/build_mgba_android.sh
+          bash scripts/build_console_cores_android.sh
+          bash scripts/build_ppsspp_android.sh
+          bash scripts/build_flycast_android.sh
+          python3 scripts/check_core_inventory.py
+      - name: Native resume and border tests
+        run: bash scripts/test_native_resume.sh
+      - name: Assemble unsigned release (not for distribution)
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
+      - name: Validate 16 KiB ELF and APK ZIP alignment
+        run: |
+          mkdir -p build/install-compat-report
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          set -o pipefail
+          python3 scripts/check_apk_alignment.py "$RUNNER_TEMP/aligned.apk" | tee build/install-compat-report/native-alignment.json
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/aligned.apk" > build/install-compat-report/package.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: PocketLauncher-install-compatibility-report
+          path: build/install-compat-report/
+          if-no-files-found: ignore
+          retention-days: 30
