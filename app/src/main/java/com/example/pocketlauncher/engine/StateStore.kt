@@ -28,7 +28,7 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
     fun save(slot:Int){
         val bytes=try{PocketEngine.nativeSaveState()}catch(_:OutOfMemoryError){throw IOException("Not enough memory for state")}
             ?:throw IOException("Core could not serialize this game")
-        val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES.toLong() else ResumeIndex.MAX_STATE_BYTES
+        val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES.toLong() else ResumeIndex.maxFileBytes(core)
         if(bytes.size.toLong() !in 1..limit)throw IOException("State is empty or too large")
         val f=file(slot);val stream=f.startWrite()
         try{
@@ -44,7 +44,7 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
         if(length !in 1..ResumeIndex.maxFileBytes(core))throw IOException("State is empty or too large")
         try{
             val bytes=if(psp)f.openRead().use{PspStateEnvelope.read(it,hash,length)} else f.readFully()
-            val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES else ResumeIndex.MAX_STATE_BYTES.toInt()
+            val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES else ResumeIndex.maxFileBytes(core).toInt()
             if(bytes.size !in 1..limit||!PocketEngine.nativeLoadState(bytes))throw IOException("Core rejected state")
         }catch(e:OutOfMemoryError){throw IOException("Not enough memory to load state",e)}
     }

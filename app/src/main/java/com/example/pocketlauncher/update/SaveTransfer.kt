@@ -19,7 +19,10 @@ object SaveTransfer{
     private val allowed=Regex("(?:saves/(?:(?:bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473)/)?[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|pcsx-e18c574)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd)")
     // Memory Stick user-save files only; never flash0, system assets, or ROM data.
     private val pspSave=Regex("psp/memstick/(?:PSP/)?SAVEDATA/[A-Za-z0-9_-]{1,80}/[A-Za-z0-9_. -]{1,100}")
-    private fun allowedFile(name:String)=allowed.matches(name)||(pspSave.matches(name)&&
+    private val dcSave=Regex("""system/flycast/dc/(?:dc_nvmem\.bin|vmu_save_[A-D][12]\.bin)""")
+    private val dcState=Regex("""states/flycast-ec8e714-dc1/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\.state""")
+    private fun entryLimit(name:String)=if(dcState.matches(name))64*1024*1024 else MAX_ENTRY
+    private fun allowedFile(name:String)=allowed.matches(name)||dcSave.matches(name)||dcState.matches(name)||(pspSave.matches(name)&&
         name.split('/').none{it=="."||it==".."}) 
     private fun relative(name:String)=name.removePrefix("files/").removePrefix("libretro/")
     fun export(context:Context,uri:Uri):Int{
@@ -36,7 +39,7 @@ object SaveTransfer{
             root.walkTopDown().filter{it.isFile}.forEach{f->
                 val name=f.relativeTo(root).invariantSeparatorsPath
                 if(allowedFile(name)){
-                    if(f.length()>MAX_ENTRY)throw IOException("Save file exceeds backup size limit: "+f.name)
+                    if(f.length()>entryLimit(name))throw IOException("Save file exceeds backup size limit: "+f.name)
                     zip.putNextEntry(ZipEntry("libretro/"+name));f.inputStream().use{it.copyTo(zip)};zip.closeEntry();count++
                 }
             }
@@ -57,7 +60,7 @@ object SaveTransfer{
                 val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192)
                 while(true){val n=zip.read(buffer);if(n<0)break
                     total+=n
-                    if(out.size()+n>MAX_ENTRY||total>MAX_TOTAL)throw IOException("Backup size limit exceeded")
+                    if(out.size()+n>entryLimit(name)||total>MAX_TOTAL)throw IOException("Backup size limit exceeded")
                     out.write(buffer,0,n)
                 }
                 if(name==HISTORY_ENTRY){

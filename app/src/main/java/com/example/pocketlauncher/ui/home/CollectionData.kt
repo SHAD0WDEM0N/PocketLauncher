@@ -24,6 +24,7 @@ val emptySystems = listOf(
     SampleSystem("Master System", "SMS", emptyList()),
     SampleSystem("Game Gear", "GG", emptyList()),
     SampleSystem("PlayStation", "PS1", emptyList()),
-    SampleSystem("PlayStation Portable", "PSP", emptyList())
+    SampleSystem("PlayStation Portable", "PSP", emptyList()),
+    SampleSystem("Dreamcast", "DC", emptyList())
 )
 val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "BIOS", "Manage systems", "Appearance", "Default home app", "Personalisation", "GPU diagnostics", "Tester diagnostics", "Return")

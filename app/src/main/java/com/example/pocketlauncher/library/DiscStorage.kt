@@ -12,7 +12,7 @@ import java.util.Locale
 
 /** File-backed disc copying: bounded, cancellable and never writes into the user's ROM tree. */
 object DiscStorage {
-    private val safeName=Regex("""f\d{1,3}\.(cue|m3u|bin|img|chd|pbp|sbi)""")
+    private val safeName=Regex("""f\d{1,3}\.(cue|m3u|bin|img|chd|pbp|sbi|gdi|raw)""")
     fun encode(plan:DiscPlan):JSONObject=JSONObject().put("entry",plan.entry).put("members",JSONArray().apply{
         plan.members.forEach{m->put(JSONObject().put("path",m.source.path).put("uri",m.source.uri).put("size",m.source.size)
             .put("name",m.name).apply{if(m.text!=null)put("text",m.text)})}
@@ -33,12 +33,12 @@ object DiscStorage {
             plan.members.any{!safeName.matches(it.name)||Uri.parse(it.source.uri).scheme!="content"||
                 (it.text?.length?:0)>DiscLayout.MAX_DESCRIPTOR*2})throw IOException("Invalid disc layout; rescan the library")
     }
-    fun descriptor(context:Context,source:DiscSource):String{
+    fun descriptor(context:Context,source:DiscSource,limit:Int=DiscLayout.MAX_DESCRIPTOR):String{
         val input=context.contentResolver.openInputStream(Uri.parse(source.uri))?:throw IOException("Cannot open disc descriptor")
         return input.use{
             val out=ByteArrayOutputStream();val b=ByteArray(8192)
             while(true){val n=it.read(b);if(n<0)break;if(n==0)continue
-                if(out.size()+n>DiscLayout.MAX_DESCRIPTOR)throw IOException("Disc descriptor too large")
+                if(out.size()+n>limit)throw IOException("Disc descriptor too large")
                 out.write(b,0,n)
             }
             out.toString(Charsets.UTF_8.name())

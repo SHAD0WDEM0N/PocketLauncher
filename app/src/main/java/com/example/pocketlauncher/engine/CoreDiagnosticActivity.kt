@@ -73,9 +73,10 @@ class CoreDiagnosticActivity:Activity(){
     @Volatile private var directAttempted=false
     @Volatile private var gameWorker:Thread?=null
     private val analog=AtomicReference(IntArray(4))
+    private val triggers=AtomicReference(IntArray(2))
     @Volatile private var discInfo=intArrayOf(0,-1)
     private val psxDualshock by lazy{AtomicBoolean(prefs.getBoolean("psx_dualshock",false))}
-    private fun clearInput(){input.clear();analog.set(IntArray(4))}
+    private fun clearInput(){input.clear();analog.set(IntArray(4));triggers.set(IntArray(2))}
     private lateinit var drawer:LinearLayout
     private lateinit var scrim:View
     private lateinit var menuList:LinearLayout
@@ -149,6 +150,8 @@ class CoreDiagnosticActivity:Activity(){
         refreshOverlay()
     }
     private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
+    private val hardwarePlatform get()=platform=="PSP"||platform=="DC"
+    private fun hardwareRenderer()=if(platform=="DC")DiagnosticRenderer.DREAMCAST_GLES else DiagnosticRenderer.PSP_GLES
     private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
     private val controllerPreset by lazy{java.util.concurrent.atomic.AtomicInteger(prefs.getInt("controller_preset",0).coerceIn(0,3))}
     private val audioPrefs by lazy{getSharedPreferences("gameplay_display",MODE_PRIVATE)}
@@ -197,13 +200,13 @@ class CoreDiagnosticActivity:Activity(){
             setTextColor(Color.WHITE);textSize=16f;gravity=Gravity.CENTER
             setPadding(dp(16),dp(10),dp(16),dp(10))
             setBackgroundColor(0xDD111114.toInt())
-            text=if(platform=="PSP")"Preparing PSP image…\nB Cancel" else "Preparing PlayStation disc…\nB Cancel"
-            visibility=if(platform=="PS1"||platform=="PSP")View.VISIBLE else View.GONE
+            text=when(platform){"PSP"->"Preparing PSP image…\nB Cancel";"DC"->"Preparing Dreamcast disc…\nB Cancel";else->"Preparing PlayStation disc…\nB Cancel"}
+            visibility=if(platform=="PS1"||hardwarePlatform)View.VISIBLE else View.GONE
         }
         val layout=FrameLayout(this).apply{
             setBackgroundColor(Color.BLACK)
             addView(video,FrameLayout.LayoutParams(-1,-1))
-            if(platform=="PSP"){
+            if(hardwarePlatform){
                 val surfaceView=SurfaceView(this@CoreDiagnosticActivity).apply{
                     isFocusable=false
                     holder.addCallback(object:SurfaceHolder.Callback{
@@ -241,14 +244,14 @@ class CoreDiagnosticActivity:Activity(){
         setContentView(layout);video.requestFocus()
         refreshOverlay()
         video.onBackendChanged={
-            if(running)TesterDiagnostics.recorder.backend(DiagnosticRenderer.fromLabel(video.backendLabel))
+            if(running&&!hardwarePlatform)TesterDiagnostics.recorder.backend(DiagnosticRenderer.fromLabel(video.backendLabel))
             if(isMenuOpen()&&page=="display"&&!stateBusy)rebuildMenu()
         }
-        if(platform!="PSP")video.selectGpu(prefs.getBoolean("gpu_renderer",true))
+        if(!hardwarePlatform)video.selectGpu(prefs.getBoolean("gpu_renderer",true))
         val uri=intent.getStringExtra("uri")
         if(uri.isNullOrBlank()){error("Missing ROM URI");return}
         if(!session.compareAndSet(false,true)){error("Previous game still closing. Try again.");return}
-        TesterDiagnostics.recorder.begin(platform,if(platform=="PSP")DiagnosticRenderer.PSP_GLES else DiagnosticRenderer.fromLabel(video.backendLabel))
+        TesterDiagnostics.recorder.begin(platform,if(hardwarePlatform)hardwareRenderer() else DiagnosticRenderer.fromLabel(video.backendLabel))
         running=true
         gameWorker=Thread({runGame(Uri.parse(uri))},"PocketLibretro").also{it.start()}
     }
@@ -300,14 +303,15 @@ class CoreDiagnosticActivity:Activity(){
                 "Back" to {go("main")})
             "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {explicitExit.set(true);if(platform=="PSP"){stateBusy=true;menuNote.text="Saving automatic resume…"};stopped.set(true);if(!running)finish()})
             "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
-            "display"->if(platform=="PSP")listOf(
-                "Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "") to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()},
-                ("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()},
-                "Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)" to {
+            "display"->if(hardwarePlatform)buildList<Pair<String,()->Unit>>{
+                add(("Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "")) to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()})
+                add(("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()})
+                if(platform=="PSP")add(("Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
-                },
-                ("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")},
-                "Back" to {go("main")})
+                })
+                add(("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")})
+                add("Back" to {go("main")})
+            }
             else listOf(
                 "Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "") to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
                 "Shader: "+effects[video.effect] to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()},
@@ -433,27 +437,31 @@ class CoreDiagnosticActivity:Activity(){
             val spec=CoreRegistry.forSystem(platform)?:throw IOException("Unsupported platform")
             val psx=spec==CoreSpec.PCSX
             val psp=spec==CoreSpec.PPSSPP
-            fun presentedCount()=if(psp)PocketEngine.nativeHardwareFrames() else video.framesPresented()
-            val rom=if(psx||psp)ByteArray(0) else loadRom(uri)
+            val dc=spec==CoreSpec.FLYCAST
+            val hw=psp||dc
+            if(dc)DreamcastBios.requireInstalled(this)
+            fun presentedCount()=if(hw)PocketEngine.nativeHardwareFrames() else video.framesPresented()
+            val rom=if(psx||hw)ByteArray(0) else loadRom(uri)
             if(stopped.get())return
-            val directory=if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else File(filesDir,"libretro/system").apply{mkdirs()}
-            val saveDirectory=if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
+            val directory=if(dc)DreamcastBios.system(this) else if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else File(filesDir,"libretro/system").apply{mkdirs()}
+            val saveDirectory=if(dc)DreamcastBios.saves(this) else if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
-            val discHash=if(psx){
+            val discHash=if(psx||dc){
                 val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
                 if(!hash.matches(Regex("[0-9a-f]{40}")))throw IOException("Disc not indexed; rescan the library")
-                val game=RomLibrary(this).load().systems.first{it.shortName=="PS1"}.games
+                val game=RomLibrary(this).load().systems.first{it.shortName==platform}.games
                     .firstOrNull{it.sha1.equals(hash,true)&&it.uri==uri.toString()}
                     ?:throw IOException("Disc not found; rescan the library")
                 val plan=game.discPlan?:throw IOException("Disc layout missing; rescan the library")
-                if(intent.getIntExtra("resumeSlot",0)!=0){
+                if(dc||intent.getIntExtra("resumeSlot",0)!=0){
                     // Revalidate the existing sampled disc fingerprint on an explicit resume.
                     val currentHash=DiscStorage.identity(this,plan){if(stopped.get())throw IOException("Cancelled")}
                     if(!currentHash.equals(hash,true))throw IOException("Cannot resume: disc changed. Rescan your library.")
                 }
                 // A previous process may have died while staging; the session guard excludes concurrent players.
-                cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith("pocket-psx-")}?.forEach{it.deleteRecursively()}
-                val temp=File(cacheDir,"pocket-psx-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create disc staging folder")}
+                val discPrefix=if(dc)"pocket-dc-" else "pocket-psx-"
+                cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith(discPrefix)}?.forEach{it.deleteRecursively()}
+                val temp=File(cacheDir,discPrefix+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create disc staging folder")}
                 stagedDirectory=temp
                 val direct=DirectDiscSession().also{directSession=it}
                 stagedRom=if(intent.getBooleanExtra("forceDiscCopy",false))null else DiscStorage.direct(this,plan,temp,direct){stopped.get()}
@@ -463,8 +471,8 @@ class CoreDiagnosticActivity:Activity(){
                     stagedRom=DiscStorage.stage(this,plan,temp,{stopped.get()}){message->
                         runOnUiThread{if(!isDestroyed)loadingView.text="Compatibility copy\n"+message+"\nB Cancel"}
                     }
-                }else Log.i("PocketLibretro","PS1 direct seekable storage: no ROM copy")
-                runOnUiThread{if(!isDestroyed)loadingView.text="Starting PlayStation…"}
+                }else Log.i("PocketLibretro","$platform direct seekable storage: no ROM copy")
+                runOnUiThread{if(!isDestroyed)loadingView.text=if(dc)"Starting Dreamcast…\nB Cancel" else "Starting PlayStation…"}
                 hash
             }else if(psp){
                 val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
@@ -502,12 +510,13 @@ class CoreDiagnosticActivity:Activity(){
             val storageMode=when{directSession!=null->DiagnosticStorage.DIRECT;stagedRom!=null->DiagnosticStorage.STAGED;else->DiagnosticStorage.MEMORY}
             val pspResolution=if(psp)prefs.getInt("psp_resolution",1) else null
             TesterDiagnostics.recorder.prepared(storageMode,pspResolution)
-            val err=if(psp){
+            val err=if(hw){
                 val until=System.nanoTime()+5_000_000_000L
                 while(pspSurface.get()==null&&!stopped.get()&&System.nanoTime()<until)LockSupport.parkNanos(20_000_000)
                 if(stopped.get())return
-                val surface=pspSurface.get()?.takeIf{it.isValid}?:throw IOException("PSP GPU surface unavailable")
-                val result=PocketEngine.nativeOpenPsp(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,pspResolution ?: 1)
+                val surface=pspSurface.get()?.takeIf{it.isValid}?:throw IOException("GPU surface unavailable")
+                val result=if(dc)PocketEngine.nativeOpenFlycast(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)
+                    else PocketEngine.nativeOpenPsp(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,pspResolution ?: 1)
                 nativeStarted=result.isBlank()
                 result
             }else{
@@ -517,9 +526,9 @@ class CoreDiagnosticActivity:Activity(){
             if(err.isNotBlank())throw IOException(err)
             coreOpened=true
             TesterDiagnostics.recorder.opened(storageMode,pspResolution)
-            if(psp){
+            if(hw){
                 // The existing native API reports the attached hardware context, also for PSP.
-                TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),"PSP native OpenGL ES")
+                TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),if(dc)"Dreamcast native OpenGL ES" else "PSP native OpenGL ES")
                 PocketEngine.nativeHardwareOptions(video.scaleMode,video.smooth)
             }
             if(psx){
@@ -529,10 +538,10 @@ class CoreDiagnosticActivity:Activity(){
             val legacyBatteryRoot=File(filesDir,"libretro/saves")
             val batteryRoot=CoreRegistry.batteryNamespace(spec)?.let{File(legacyBatteryRoot,it)} ?: legacyBatteryRoot
             val stateRoot=File(filesDir,"libretro/states")
-            if(!psp){
+            if(!hw){
                 save=(if(psx)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
             }
-            stateStore=if(psx||psp)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
+            stateStore=if(psx||hw)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
             // Resume is explicit. Never silently start a fresh game if the requested state is invalid.
             val resumeSlot=intent.getIntExtra("resumeSlot",0)
             if(resumeSlot!=0){
@@ -561,10 +570,10 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 if(psx)discInfo=PocketEngine.nativeDiskInfo()
             }
-            if(!psp)runOnUiThread{if(!isDestroyed)loadingView.visibility=View.GONE}
+            if(!hw)runOnUiThread{if(!isDestroyed)loadingView.visibility=View.GONE}
             val core=PocketEngine.nativeCoreName()
             val timing=PocketEngine.nativeTiming()
-            if(spec!=CoreSpec.MGBA&&!psp){
+            if(spec!=CoreSpec.MGBA&&!hw){
                 val aspect=PocketEngine.nativeAspect()
                 runOnUiThread{if(!isDestroyed)video.setCoreAspect(aspect)}
             }
@@ -643,34 +652,35 @@ class CoreDiagnosticActivity:Activity(){
                     peak=0;measuredEpoch=epoch
                 }
                 if(fast!=previousFast){
-                    if(psp)PocketEngine.nativeHardwareFast(fast)
+                    if(hw)PocketEngine.nativeHardwareFast(fast)
                     if(audioPlaying){track?.pause();track?.flush();audioPlaying=false}
                     pending=ShortArray(0);pendingOffset=0;primed=0;deadline=System.nanoTime();previousFast=fast
                     meter.reset(deadline,frames,presentedCount());peak=0
                 }
                 val mask=ControllerProfile.remap(input.mask() and suppressMask.inv(),controllerPreset.get())
                 val axes=analog.get()
-                if(psp&&(pspLastScale!=video.scaleMode||pspLastSmooth!=video.smooth)){
+                if(hw&&(pspLastScale!=video.scaleMode||pspLastSmooth!=video.smooth)){
                     pspLastScale=video.scaleMode;pspLastSmooth=video.smooth
                     PocketEngine.nativeHardwareOptions(pspLastScale,pspLastSmooth)
                 }
+                if(dc){val t=triggers.get();PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
                 val frame=PocketEngine.nativeStep(mask,axes[0],axes[1],axes[2],axes[3])
                 if(frame==null){
-                    if(psp&&!stopped.get())throw IOException(PocketEngine.nativeHardwareFailure())
+                    if(hw&&!stopped.get())throw IOException(PocketEngine.nativeHardwareFailure())
                     break
                 }
                 frames++
-                if(psp&&!pspFirstFrame){
-                    if(presentedCount()>0&&PocketEngine.nativePspStateReady()){
+                if(hw&&!pspFirstFrame){
+                    if(presentedCount()>0&&(!psp||PocketEngine.nativePspStateReady())){
                         pspFirstFrame=true
                         runOnUiThread{if(!isDestroyed)loadingView.visibility=View.GONE}
-                    }else if(System.nanoTime()>pspBootDeadline)throw IOException("PPSSPP did not present a frame")
+                    }else if(System.nanoTime()>pspBootDeadline)throw IOException("$platform did not present a frame")
                 }
-                if(playStarted==0L&&(!psp||pspFirstFrame))playStarted=System.currentTimeMillis()
+                if(playStarted==0L&&(!hw||pspFirstFrame))playStarted=System.currentTimeMillis()
                 val historyNow=System.nanoTime()
-                if(!paused.get()&&!stopped.get()&&(!psp||pspFirstFrame))playClock.frame(historyNow) else playClock.pause()
+                if(!paused.get()&&!stopped.get()&&(!hw||pspFirstFrame))playClock.frame(historyNow) else playClock.pause()
                 checkpoint(historyNow)
-                if(!psp&&frame.size>2)video.offer(frame)
+                if(!hw&&frame.size>2)video.offer(frame)
                 val samples=PocketEngine.nativeAudio()
                 if(samples.isNotEmpty()){
                     for(s in samples)peak=maxOf(peak,kotlin.math.abs(s.toInt()))
@@ -698,13 +708,13 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 meter.sample(now,frames,presentedCount())?.let{sample->
                     val stats=PocketEngine.nativeStats()
-                    val report="$core | %.1f FPS".format(sample.coreFps)+" | "+(if(psp)"Native GLES / PPSSPP" else video.backendLabel)+" | %.1f rendered/s".format(sample.presentedFps)+" | View ${video.viewportLabel()}"+(if(psp)"" else " | Source ${video.sourceLabel()}")+" | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
+                    val report="$core | %.1f FPS".format(sample.coreFps)+" | "+(if(hw)hardwareRenderer().label else video.backendLabel)+" | %.1f rendered/s".format(sample.presentedFps)+" | View ${video.viewportLabel()}"+(if(hw)"" else " | Source ${video.sourceLabel()}")+" | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
                     Log.i("PocketLibretro",report)
                     TesterDiagnostics.recorder.measure(
-                        if(psp)DiagnosticRenderer.PSP_GLES else DiagnosticRenderer.fromLabel(video.backendLabel),
-                        video.scaleMode,if(psp)null else VideoEffects.labels.getOrNull(video.effect),
-                        if(psp)null else video.intensity,video.smooth,video.viewportLabel(),
-                        if(psp)null else video.sourceLabel(),sample,fast,dropped,audioError.isBlank())
+                        if(hw)hardwareRenderer() else DiagnosticRenderer.fromLabel(video.backendLabel),
+                        video.scaleMode,if(hw)null else VideoEffects.labels.getOrNull(video.effect),
+                        if(hw)null else video.intensity,video.smooth,video.viewportLabel(),
+                        if(hw)null else video.sourceLabel(),sample,fast,dropped,audioError.isBlank())
                     val reportEpoch=measuredEpoch
                     runOnUiThread{
                         if(!isDestroyed&&!isMenuOpen()&&reportEpoch==overlayEpoch&&overlayOptions.enabled){
@@ -730,6 +740,7 @@ class CoreDiagnosticActivity:Activity(){
             // Save only after real gameplay and a graceful stop. Never replace a good
             // resume file on cancellation, a rejected resume, or a runtime failure.
             if(frames>0&&gracefulStop&&failure==null&&
+                (platform!="DC")&& // Automatic Dreamcast resume stays disabled until manual state testing passes.
                 (platform!="PSP"||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&PocketEngine.nativePspStateReady()))){
                 try{stateStore?.save(com.example.pocketlauncher.quick.ResumeIndex.AUTO_SLOT)}
                 catch(e:Exception){
@@ -806,7 +817,7 @@ class CoreDiagnosticActivity:Activity(){
             val wasOpen=isMenuOpen()
             hotkeys.hat(event.deviceId,hat)
             if(!wasOpen){
-                val dual=(platform=="PS1"&&psxDualshock.get())||platform=="PSP"
+                val dual=(platform=="PS1"&&psxDualshock.get())||hardwarePlatform
                 input.axes(event.deviceId,hat,if(dual)0 else stick)
                 if(dual){
                     val device=event.device
@@ -814,6 +825,10 @@ class CoreDiagnosticActivity:Activity(){
                     val rightY=if(device?.getMotionRange(MotionEvent.AXIS_RZ,event.source)!=null)MotionEvent.AXIS_RZ else MotionEvent.AXIS_RY
                     analog.set(intArrayOf(RetroInput.analog(event.getAxisValue(MotionEvent.AXIS_X)),
                         RetroInput.analog(event.getAxisValue(MotionEvent.AXIS_Y)),RetroInput.analog(event.getAxisValue(rightX)),RetroInput.analog(event.getAxisValue(rightY))))
+                    if(platform=="DC"){
+                        fun trigger(primary:Int,alternate:Int):Int = (maxOf(event.getAxisValue(primary),event.getAxisValue(alternate)).coerceIn(0f,1f)*32767).toInt()
+                        triggers.set(intArrayOf(trigger(MotionEvent.AXIS_LTRIGGER,MotionEvent.AXIS_BRAKE),trigger(MotionEvent.AXIS_RTRIGGER,MotionEvent.AXIS_GAS)))
+                    }
                 }else analog.set(IntArray(4))
             }
             evaluateHotkeys()

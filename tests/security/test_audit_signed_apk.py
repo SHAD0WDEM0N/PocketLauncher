@@ -44,8 +44,8 @@ class SecurityGateTest(unittest.TestCase):
     def test_expected_surface(self):
         report=self.run_audit()
         self.assertEqual(report["security_surface_gate"],"PASS")
-        self.assertEqual(len(report["native_libraries"]),10)
-        self.assertEqual(set(report["core_source_notices"]),{"mgba","fceumm","bsnesmercury","blastem","gearsystem","pcsx","ppsspp"})
+        self.assertEqual(len(report["native_libraries"]),11)
+        self.assertEqual(set(report["core_source_notices"]),{"mgba","fceumm","bsnesmercury","blastem","gearsystem","pcsx","ppsspp","flycast"})
 
     def test_unexpected_permission(self):
         ET.SubElement(self.root,"uses-permission",{A+"name":"android.permission.READ_SMS"})

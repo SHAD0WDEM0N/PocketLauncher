@@ -556,6 +556,12 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
 @Composable
 internal fun ConsoleArt(system:String,modifier:Modifier){
     val style=LocalPocketPersonalisation.current.systemArt
+    if(system=="DC"){
+        val palette=LocalPocketPalette.current
+        Image(painterResource(R.drawable.system_outline_dc),contentDescription=null,modifier=modifier,
+            colorFilter=ColorFilter.tint(if(palette.background==Color.White)Color(0xFF40536D) else Color(0xFFB8C9DF)))
+        return
+    }
     if(style==SystemArtStyle.COLOUR||(system=="PSP"&&style!=SystemArtStyle.OUTLINE)){
         val icon=when(system){
             "GB"->R.drawable.system_colour_gb

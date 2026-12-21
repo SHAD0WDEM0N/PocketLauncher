@@ -88,6 +88,18 @@
       ],
       "status": "candidate",
       "review": "Review dependencies/submodules/firmware-like assets and state bridge."
+    },
+    {
+      "id": "flycast",
+      "repo": "flyinghead/flycast",
+      "revision": "ec8e7148994762bc5f6778add4f460558a19c96a",
+      "license": "GPL-2.0-or-later (root and selected files; component-specific terms)",
+      "notice": "flycast-LICENSE.txt",
+      "systems": [
+        "DC"
+      ],
+      "status": "candidate",
+      "review": "ARM64 source-only probe passed. Local retail-only patch excludes BIOS-derived font, arcade flash and printer resources and requires user BIOS. Review all compiled-code and dependency grants, including xBRZ and reios provenance, before any public release; no claim of legal approval."
     }
   ]
 }

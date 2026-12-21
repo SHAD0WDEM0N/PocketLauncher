@@ -17,7 +17,7 @@ internal enum class DiagnosticEvent(val label: String) {
 
 internal enum class DiagnosticRenderer(val label: String) {
     UNKNOWN("Not measured"), CANVAS("Canvas"), GLES_STARTING("OpenGL ES (starting)"),
-    GLES("OpenGL ES"), CANVAS_FALLBACK("Canvas (fallback)"), PSP_GLES("Native GLES / PPSSPP");
+    GLES("OpenGL ES"), CANVAS_FALLBACK("Canvas (fallback)"), PSP_GLES("Native GLES / PPSSPP"), DREAMCAST_GLES("Native GLES / Flycast");
 
     companion object {
         fun fromLabel(label: String) = entries.firstOrNull { it.label == label } ?: UNKNOWN

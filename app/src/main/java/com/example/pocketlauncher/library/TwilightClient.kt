@@ -65,7 +65,7 @@ class TwilightClient {
     suspend fun identify(system:String,game:SampleGame):Match?{
         val item=JSONObject().put("fileName",game.fileName.substringAfterLast('/').substringAfterLast('\\')).put("tag","1")
         game.crc.toLongOrNull(16)?.takeIf{it>0}?.let{item.put("crc32",it)}
-        if(system!="PS1"&&game.sha1.matches(Regex("[0-9a-fA-F]{40}")))item.put("sha1",game.sha1)
+        if(system!="PS1"&&system!="DC"&&game.sha1.matches(Regex("[0-9a-fA-F]{40}")))item.put("sha1",game.sha1)
         val payload=JSONObject().put("items",JSONArray().put(item)).toString().toByteArray(Charsets.UTF_8)
         val bytes=request("/v2/identify",payload)?:return null
         val result=try{JSONObject(bytes.toString(Charsets.UTF_8)).optJSONArray("items")?.optJSONObject(0)}

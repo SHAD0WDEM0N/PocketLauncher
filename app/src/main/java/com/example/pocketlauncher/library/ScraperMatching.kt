@@ -14,5 +14,5 @@ object ScraperMatching {
     fun normalized(name:String)=Normalizer.normalize(clean(name),Normalizer.Form.NFKD)
         .replace(Regex("""\p{M}"""),"").lowercase(Locale.ROOT).replace("&","and")
         .replace(Regex("""[^\p{L}\p{N}]"""),"")
-    fun platform(system:String)=when(system){"GB"->4;"GBC"->41;"GBA"->5;"NES"->7;"SNES"->6;"MD"->18;"SMS"->35;"GG"->20;"PS1"->10;"PSP"->13;else->0}
+    fun platform(system:String)=when(system){"GB"->4;"GBC"->41;"GBA"->5;"NES"->7;"SNES"->6;"MD"->18;"SMS"->35;"GG"->20;"PS1"->10;"PSP"->13;"DC"->16;else->0}
 }

@@ -4,7 +4,7 @@ import java.io.IOException
 import java.util.Locale
 
 /**
- * Dreamcast GDI preflight only. Not registered with the scanner or emulator yet.
+ * Dreamcast GDI preflight. Validate files before registering them with the emulator.
  * Produce a private descriptor referencing generated aliases, not arbitrary paths.
  * Binary track bytes are never read by this planner.
  */

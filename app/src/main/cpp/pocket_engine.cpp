@@ -27,9 +27,11 @@ bool ready=false, initialized=false, loaded=false;
 std::atomic<bool> stopRequested{false};
 void* handle=nullptr;
 std::string directory, saveDirectory, error, coreName, contentPath;
-bool isPsx=false, isMgba=false, isPsp=false;
+bool isPsx=false, isMgba=false, isPsp=false, isFlycast=false;
+int16_t flycastTriggers[2]={0,0};
 int pspResolution=1;
 constexpr size_t PSP_MAX_STATE_BYTES=128u*1024u*1024u;
+constexpr size_t FLYCAST_MAX_STATE_BYTES=64u*1024u*1024u;
 constexpr size_t RETRO_MAX_STATE_BYTES=16u*1024u*1024u;
 using PspStateReady=bool (*)();
 using PspSaveState=bool (*)(void**,size_t*);
@@ -69,7 +71,7 @@ bool environment(unsigned cmd,void* data){
     }
 #endif
 #endif
-    if(cmd==RETRO_ENVIRONMENT_GET_VFS_INTERFACE&&data&&!DiscVfs::files.empty()&&(isPsp||isPsx)){
+    if(cmd==RETRO_ENVIRONMENT_GET_VFS_INTERFACE&&data&&(isFlycast||(!DiscVfs::files.empty()&&(isPsp||isPsx)))){
         auto* info=static_cast<retro_vfs_interface_info*>(data);
         if(info->required_interface_version>3)return false;
         info->required_interface_version=3;info->iface=&DiscVfs::iface;DiscVfs::requested=true;return true;
@@ -114,6 +116,15 @@ bool environment(unsigned cmd,void* data){
             if(!strcmp(v->key,"pcsx_rearmed_memcard2")){v->value="shared";return true;}
             if(!strcmp(v->key,"pcsx_rearmed_drc")){v->value="enabled";return true;}
         }
+        if(isFlycast&&v->key){
+            if(!strcmp(v->key,"reicast_internal_resolution")){v->value="640x480";return true;}
+            if(!strcmp(v->key,"reicast_alpha_sorting")){v->value="per-triangle (normal)";return true;}
+            if(!strcmp(v->key,"reicast_vblank_pacing")||!strcmp(v->key,"reicast_threaded_rendering")){v->value="enabled";return true;}
+            if(!strcmp(v->key,"reicast_hle_bios")||!strcmp(v->key,"reicast_emulate_bba")||
+               !strcmp(v->key,"reicast_upnp")||!strcmp(v->key,"reicast_dcnet")||!strcmp(v->key,"reicast_per_content_vmus")){
+                v->value="disabled";return true;
+            }
+        }
         if(isPsp&&v->key){
             if(!strcmp(v->key,"ppsspp_backend")){v->value="opengl";return true;}
             if(!strcmp(v->key,"ppsspp_internal_resolution")){static const char* values[]={"480x272","960x544","1440x816","1920x1088"};v->value=values[pspResolution-1];return true;}
@@ -151,7 +162,7 @@ void video(const void* data,unsigned w,unsigned h,size_t pitch){
     }
     if(!data)return;
     // A PPSSPP session must not silently substitute CPU frames for negotiated GPU output.
-    if(isPsp){stopRequested=true;return;}
+    if(isPsp||isFlycast){stopRequested=true;return;}
     if(w==0||h==0||w>1024||h>1024)return;
     const size_t bpp=format==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
     if(pitch<w*bpp||pitch>65536)return;
@@ -184,7 +195,10 @@ void poll(){++inputPolls;}
 int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     ++inputReads;
     if(port)return 0;
-    if(device==RETRO_DEVICE_ANALOG&&(isPsx||isPsp)&&index<=1&&id<=1)return analogAxes[index*2+id];
+    if(device==RETRO_DEVICE_ANALOG&&(isPsx||isPsp||isFlycast)&&index<=1&&id<=1)return analogAxes[index*2+id];
+    if(isFlycast&&device==RETRO_DEVICE_ANALOG&&index==RETRO_DEVICE_INDEX_ANALOG_BUTTON&&
+       (id==RETRO_DEVICE_ID_JOYPAD_L2||id==RETRO_DEVICE_ID_JOYPAD_R2))
+        return flycastTriggers[id==RETRO_DEVICE_ID_JOYPAD_L2?0:1]>0?flycastTriggers[id==RETRO_DEVICE_ID_JOYPAD_L2?0:1]:(pad&(1u<<id))?32767:0;
     if(index||device!=RETRO_DEVICE_JOYPAD)return 0;
     int16_t value=id==RETRO_DEVICE_ID_JOYPAD_MASK?static_cast<int16_t>(pad):(id<16?((pad>>id)&1):0);
     if(value)++activeReads;
@@ -192,9 +206,12 @@ int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
 }
 void closeCore(){
 #ifdef __ANDROID__
-    hardware.endCore();
+    if(!isFlycast)hardware.endCore();
 #endif
     if(loaded&&fn_retro_unload_game)fn_retro_unload_game();
+#ifdef __ANDROID__
+    if(isFlycast)hardware.endCore();
+#endif
     loaded=false;
     if(initialized&&fn_retro_deinit)fn_retro_deinit();
     initialized=false;
@@ -207,11 +224,11 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();audio.clear();variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;isMgba=false;isPsp=false;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
+    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;flycastTriggers[0]=flycastTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
     DiscVfs::requested=false;
-    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");error.clear();stopRequested=false;
+    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -224,6 +241,7 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
 #ifdef __ANDROID__
     else if(id=="gpu_test"&&hardware.available())library="libpocket_gpu_test_libretro.so";
     else if(id=="ppsspp"&&hardware.available())library="libppsspp_libretro.so";
+    else if(id=="flycast"&&hardware.available())library="libflycast_libretro.so";
 #endif
     else{error="Unsupported core";return false;}
     handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
@@ -340,6 +358,40 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenPsp)(JNIEnv* env,jobject,jstring 
     }
     return env->NewStringUTF("");
 }
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenFlycast)(JNIEnv* env,jobject,jstring dir,jstring path,jstring saves,jobject surface){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!ready||loaded||handle)return env->NewStringUTF("Engine busy or unavailable");
+    const std::string file=str(env,path);
+    if(file.empty())return env->NewStringUTF("Dreamcast image missing");
+    ANativeWindow* window=surface?ANativeWindow_fromSurface(env,surface):nullptr;
+    if(!window)return env->NewStringUTF("No GPU surface");
+    const bool attached=hardware.attach(window);ANativeWindow_release(window);
+    if(!attached)return env->NewStringUTF("Unable to attach Dreamcast surface");
+    if(!openCore(str(env,dir),str(env,saves),"flycast")){
+        const std::string why=error;closeCore();return env->NewStringUTF(why.c_str());
+    }
+    contentPath=file;
+    retro_game_info info{};info.path=contentPath.c_str();
+    if(!fn_retro_load_game(&info)){
+        const std::string why=hardware.failure().empty()?"Flycast rejected the image":hardware.failure();
+        closeCore();return env->NewStringUTF(why.c_str());
+    }
+    loaded=true;
+    fn_retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    fn_retro_get_system_av_info(&av);
+    if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
+       !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
+        closeCore();return env->NewStringUTF("Invalid Flycast timing");
+    }
+    if(!hardware.start(av.geometry)){
+        const std::string why=hardware.failure();closeCore();return env->NewStringUTF(why.c_str());
+    }
+    return env->NewStringUTF("");
+}
+JNIEXPORT void JNICALL JNI_METHOD(nativeSetFlycastTriggers)(JNIEnv*,jobject,jint left,jint right){
+    std::lock_guard<std::mutex> l(mutex);
+    if(isFlycast){flycastTriggers[0]=static_cast<int16_t>(std::clamp(left,0,32767));flycastTriggers[1]=static_cast<int16_t>(std::clamp(right,0,32767));}
+}
 JNIEXPORT jlong JNICALL JNI_METHOD(nativeHardwareFrames)(JNIEnv*,jobject){
     std::lock_guard<std::mutex> l(mutex);return static_cast<jlong>(hardware.frames());
 }
@@ -351,7 +403,7 @@ JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareFast)(JNIEnv*,jobject,jboolean f
 }
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeHardwareFailure)(JNIEnv* env,jobject){
     std::lock_guard<std::mutex> l(mutex);
-    return env->NewStringUTF(!error.empty()?error.c_str():hardware.failure().empty()?"PPSSPP stopped unexpectedly":hardware.failure().c_str());
+    return env->NewStringUTF(!error.empty()?error.c_str():hardware.failure().empty()?"Hardware core stopped unexpectedly":hardware.failure().c_str());
 }
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGpuTestOpen)(JNIEnv* env,jobject,jobject surface){
     std::lock_guard<std::mutex> l(mutex);
@@ -450,8 +502,9 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
         return arr;
     }
     size_t size=fn_retro_serialize_size();
-    if(!size||size>RETRO_MAX_STATE_BYTES)return nullptr;
-    std::vector<uint8_t> bytes(size);
+    if(!size||size>(isFlycast?FLYCAST_MAX_STATE_BYTES:RETRO_MAX_STATE_BYTES))return nullptr;
+    std::vector<uint8_t> bytes;
+    try{bytes.resize(size);}catch(const std::bad_alloc&){return nullptr;}
     if(!fn_retro_serialize(bytes.data(),size))return nullptr;
     auto arr=env->NewByteArray(static_cast<jsize>(size));
     if(arr)env->SetByteArrayRegion(arr,0,static_cast<jsize>(size),reinterpret_cast<const jbyte*>(bytes.data()));
@@ -463,7 +516,7 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyte
     // PSP must already have completed boot on its owner/GL thread.
     if(isPsp&&(!runs||!pspStateReady||!pspStateReady()))return JNI_FALSE;
     jsize size=env->GetArrayLength(state);
-    if(size<=0||static_cast<size_t>(size)>(isPsp?PSP_MAX_STATE_BYTES:RETRO_MAX_STATE_BYTES))return JNI_FALSE;
+    if(size<=0||static_cast<size_t>(size)>(isPsp?PSP_MAX_STATE_BYTES:isFlycast?FLYCAST_MAX_STATE_BYTES:RETRO_MAX_STATE_BYTES))return JNI_FALSE;
     std::vector<uint8_t> bytes;
     try{bytes.resize(static_cast<size_t>(size));}catch(const std::bad_alloc&){return JNI_FALSE;}
     env->GetByteArrayRegion(state,0,size,reinterpret_cast<jbyte*>(bytes.data()));
@@ -480,7 +533,7 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyte
     }
     const bool restored=fn_retro_unserialize(bytes.data(),bytes.size())&&!stopRequested;
     audio.clear();
-    if(isPsp&&!restored){error="PPSSPP rejected the state. Restart normally from Retro.";stopRequested=true;}
+    if((isPsp||isFlycast)&&!restored){error="Hardware core rejected the state. Restart normally from Retro.";stopRequested=true;}
     if(cold){pixels.clear();width=height=0;}
     __android_log_print(restored?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"PocketLibretro",
         "%s state load (%s, %d bytes)",restored?"Successful":"Rejected",cold?"cold resume":"in-game",size);

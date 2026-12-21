@@ -410,7 +410,11 @@ class MainActivity : ComponentActivity() {
             "Import your own verified SCPH-5500, 5501, 5502 or 1001 BIOS dump. No BIOS is bundled.",
             "No BIOS installed. HLE fallback may have limited compatibility.",
             com.example.pocketlauncher.engine.PsxBios::installed,
-            com.example.pocketlauncher.engine.PsxBios::import)
+            com.example.pocketlauncher.engine.PsxBios::import),
+        DC("Dreamcast", "Import your own verified retail dc_boot.bin (2 MiB). No firmware is bundled.",
+            "No BIOS installed. Dreamcast requires a real BIOS.",
+            com.example.pocketlauncher.engine.DreamcastBios::installed,
+            com.example.pocketlauncher.engine.DreamcastBios::import)
     }
     private var pendingBiosPlatform:BiosPlatform?=null
     private val biosPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->

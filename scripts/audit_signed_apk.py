@@ -25,9 +25,9 @@ LIBS = {
     "libandroidx.graphics.path.so", "libpocket-engine.so",
     "libpocket_gpu_test_libretro.so", "libmgba_libretro.so",
     "libfceumm_libretro.so", "libbsnesmercury_libretro.so",
-    "libblastem_libretro.so", "libgearsystem_libretro.so", "libpcsx_libretro.so", "libppsspp_libretro.so",
+    "libblastem_libretro.so", "libgearsystem_libretro.so", "libpcsx_libretro.so", "libppsspp_libretro.so", "libflycast_libretro.so",
 }
-CORE_IDS = ("mgba", "fceumm", "bsnesmercury", "blastem", "gearsystem", "pcsx", "ppsspp")
+CORE_IDS = ("mgba", "fceumm", "bsnesmercury", "blastem", "gearsystem", "pcsx", "ppsspp", "flycast")
 EXPORTED = {
     ("activity", PACKAGE + ".MainActivity"): None,
     ("receiver", "androidx.profileinstaller.ProfileInstallReceiver"): "android.permission.DUMP",

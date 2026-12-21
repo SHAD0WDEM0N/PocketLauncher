@@ -44,7 +44,7 @@ object ResumeIndex {
         require(validSlot(slot))
         return if(slot==AUTO_SLOT)"resume.state" else "slot-$slot.state"
     }
-    fun maxFileBytes(core:CoreSpec)=if(core==CoreSpec.PPSSPP)PspStateEnvelope.MAX_FILE_BYTES else MAX_STATE_BYTES
+    fun maxFileBytes(core:CoreSpec)=if(core==CoreSpec.PPSSPP)PspStateEnvelope.MAX_FILE_BYTES else if(core==CoreSpec.FLYCAST)64L*1024*1024 else MAX_STATE_BYTES
     fun key(core:CoreSpec,hash:String):String?{
         val normalized=hash.lowercase(Locale.ROOT)
         return if(normalized.matches(sha))"${core.stateNamespace}/$normalized" else null
