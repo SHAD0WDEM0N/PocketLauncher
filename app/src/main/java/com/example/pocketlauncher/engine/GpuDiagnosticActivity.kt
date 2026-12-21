@@ -46,24 +46,30 @@ class GpuDiagnosticActivity:Activity(),SurfaceHolder.Callback{
     private fun startIfReady(){
         if(!resumed||worker!=null||!surface.holder.surface.isValid)return
         stop.set(false)
+        TesterDiagnostics.recorder.gpuTest(GpuTestStatus.STARTING)
         val target=surface.holder.surface
         worker=Thread({
             var opened=false
             try{
                 if(CoreDiagnosticActivity.isSessionActive()){
+                    TesterDiagnostics.recorder.gpuTest(GpuTestStatus.FAILED)
                     report("GPU test unavailable while a game is running.");return@Thread
                 }
                 val error=PocketEngine.nativeGpuTestOpen(target)
-                if(error.isNotEmpty()){report(error);return@Thread}
+                if(error.isNotEmpty()){TesterDiagnostics.recorder.gpuTest(GpuTestStatus.FAILED);report(error);return@Thread}
                 opened=true
                 val gpu=PocketEngine.nativeGpuTestDevice()
+                TesterDiagnostics.recorder.gpu(gpu,"Hardware GPU test")
                 var frames=0
                 val start=System.nanoTime()
                 var last=start
                 var lastFrame=0
                 while(!stop.get()){
                     if(!PocketEngine.nativeGpuTestStep()){
-                        if(!stop.get())report("GPU frame presentation failed.\n$gpu")
+                        if(!stop.get()){
+                            TesterDiagnostics.recorder.gpuTest(GpuTestStatus.FAILED)
+                            report("GPU frame presentation failed.\n$gpu")
+                        }
                         break
                     }
                     frames++
@@ -71,15 +77,16 @@ class GpuDiagnosticActivity:Activity(),SurfaceHolder.Callback{
                     if(frames==1||now-last>=1_000_000_000L){
                         val fps=if(now>last) ((frames-lastFrame)*1e9/(now-last)).toInt() else 0
                         report("GLES hardware frames: $frames • ${if(frames==1) "active" else "$fps FPS"}\n$gpu")
+                        TesterDiagnostics.recorder.gpuTest(GpuTestStatus.PRESENTED,if(frames==1)null else fps)
                         last=now;lastFrame=frames
                     }
                     // eglSwapInterval usually throttles naturally; cap fast drivers to ~60fps.
                     val delay=start+frames*16_666_667L-System.nanoTime()
                     if(delay>0)java.util.concurrent.locks.LockSupport.parkNanos(delay)
                 }
-            }catch(e:Exception){report("GPU test failed: "+(e.message?:"Unknown error"))}
-            catch(e:UnsatisfiedLinkError){report("GPU test unavailable in this build")}
-            finally{if(opened)PocketEngine.nativeClose()}
+            }catch(e:Exception){if(!stop.get())TesterDiagnostics.recorder.gpuTest(GpuTestStatus.FAILED);report("GPU test failed: "+(e.message?:"Unknown error"))}
+            catch(e:UnsatisfiedLinkError){TesterDiagnostics.recorder.gpuTest(GpuTestStatus.FAILED);report("GPU test unavailable in this build")}
+            finally{try{if(opened)PocketEngine.nativeClose()}finally{TesterDiagnostics.recorder.finishGpuTest()}}
         },"PocketHardwareCore").also{it.start()}
     }
     private fun report(message:String){runOnUiThread{if(!isFinishing&&!stop.get())status.text="$message\nB Return"}}

@@ -101,7 +101,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.ref != 'refs/heads/master' || github.event_name == 'pull_request'
         with:
-          name: PocketLauncher-Phase2.15.1-DEV-ARM64
+          name: PocketLauncher-Phase2.16-DEV-ARM64
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -110,6 +110,7 @@ jobs:
           name: PocketLauncher-core-sources
           path: |
             build/core-sources/*.tar.gz
+            scripts/build_mgba_android.sh
             scripts/build_console_cores_android.sh
             scripts/build_ppsspp_android.sh
             scripts/patch_ppsspp_state.py

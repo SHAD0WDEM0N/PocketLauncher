@@ -33,3 +33,6 @@ printf '%s\n' "mGBA 0.10.5, MPL-2.0" "Corresponding source: https://github.com/m
 READELF="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 "$READELF" -h "$OUT/libmgba_libretro.so" | grep AArch64
 "$READELF" --dyn-syms --wide "$OUT/libmgba_libretro.so" | grep -E 'retro_(run|load_game|api_version)$'
+# Preserve the pinned source alongside the other core source archives.
+mkdir -p build/core-sources
+git -C "$SRC" archive --prefix=mgba/ --format=tar.gz "$PIN" > "build/core-sources/mgba-$PIN.tar.gz"

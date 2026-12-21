@@ -65,7 +65,9 @@ internal class GpuVideoRenderer(
             checkEgl(eglMakeCurrent(display,surface,surface,context),"make current")
             // A driver may choose a different interval; the core still owns game timing.
             eglSwapInterval(display,1)
-            Log.i("PocketVideo","GPU "+glGetString(GL_RENDERER)+" / "+glGetString(GL_VERSION))
+            val gpuIdentity=glGetString(GL_RENDERER)+" / "+glGetString(GL_VERSION)
+            Log.i("PocketVideo","GPU "+gpuIdentity)
+            TesterDiagnostics.recorder.gpu(gpuIdentity,"Gameplay OpenGL ES display")
             program=createProgram()
             val ids=IntArray(1);glGenTextures(1,ids,0);tex=ids[0]
             glUseProgram(program)

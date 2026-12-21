@@ -76,6 +76,7 @@ jobs:
           name: PocketLauncher-core-sources
           path: |
             build/core-sources/*.tar.gz
+            scripts/build_mgba_android.sh
             scripts/build_console_cores_android.sh
             scripts/build_ppsspp_android.sh
             scripts/patch_ppsspp_state.py
@@ -88,5 +89,5 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$(cat dist/version.txt)"
-          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json dist/signing-certificate.txt build/core-sources/*.tar.gz scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/patch_ppsspp_state.py --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
+          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json dist/signing-certificate.txt build/core-sources/*.tar.gz scripts/build_mgba_android.sh scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/patch_ppsspp_state.py --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
           gh release edit "$TAG" --draft=false --latest

@@ -61,6 +61,17 @@ class MainScreenViewModelTest {
         assertEquals(com.example.pocketlauncher.LibraryAction.BIOS,kotlinx.coroutines.withTimeout(1000){vm.actions.first()})
         assertEquals(Screen.SETTINGS,vm.uiState.value.screen)
     }
+    @Test fun testerDiagnosticsAvailableWithoutGames() = kotlinx.coroutines.test.runTest {
+        val vm=MainViewModel()
+        val index=com.example.pocketlauncher.ui.home.settingsItems.indexOf("Tester diagnostics")
+        assertTrue(index>=0)
+        assertFalse(vm.uiState.value.hasVisibleSystems)
+        vm.onButton(PocketButton.START)
+        repeat(index){vm.onButton(PocketButton.DOWN)}
+        vm.onButton(PocketButton.A)
+        assertEquals(com.example.pocketlauncher.LibraryAction.TESTER_DIAGNOSTICS,kotlinx.coroutines.withTimeout(1000){vm.actions.first()})
+        assertEquals(Screen.SETTINGS,vm.uiState.value.screen)
+    }
     @Test fun appearanceMenuAppliesAndRetainsSelectedMode(){
         val vm=MainViewModel()
         val changes=mutableListOf<com.example.pocketlauncher.theme.PocketAppearance>()

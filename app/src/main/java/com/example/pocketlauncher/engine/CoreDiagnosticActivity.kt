@@ -240,11 +240,15 @@ class CoreDiagnosticActivity:Activity(){
         volume.set(audioPrefs.getInt("volume",100).coerceIn(0,100))
         setContentView(layout);video.requestFocus()
         refreshOverlay()
-        video.onBackendChanged={if(isMenuOpen()&&page=="display"&&!stateBusy)rebuildMenu()}
+        video.onBackendChanged={
+            if(running)TesterDiagnostics.recorder.backend(DiagnosticRenderer.fromLabel(video.backendLabel))
+            if(isMenuOpen()&&page=="display"&&!stateBusy)rebuildMenu()
+        }
         if(platform!="PSP")video.selectGpu(prefs.getBoolean("gpu_renderer",true))
         val uri=intent.getStringExtra("uri")
         if(uri.isNullOrBlank()){error("Missing ROM URI");return}
         if(!session.compareAndSet(false,true)){error("Previous game still closing. Try again.");return}
+        TesterDiagnostics.recorder.begin(platform,if(platform=="PSP")DiagnosticRenderer.PSP_GLES else DiagnosticRenderer.fromLabel(video.backendLabel))
         running=true
         gameWorker=Thread({runGame(Uri.parse(uri))},"PocketLibretro").also{it.start()}
     }
@@ -325,6 +329,7 @@ class CoreDiagnosticActivity:Activity(){
                 ("Speed counter: "+if(overlayOptions.speed)"On" else "Off") to {changeOverlay(overlayOptions.copy(speed=!overlayOptions.speed))},
                 ("Rendered FPS: "+if(overlayOptions.presented)"On" else "Off") to {changeOverlay(overlayOptions.copy(presented=!overlayOptions.presented))},
                 ("Detailed diagnostics: "+if(overlayOptions.diagnostics)"On" else "Off") to {changeOverlay(overlayOptions.copy(diagnostics=!overlayOptions.diagnostics))},
+                "Tester report (copy)" to {TesterReportDialog.show(this,allowShare=false)},
                 "Back" to {go("display")})
             "controls"->buildList {
                 add("Face buttons: "+ControllerProfile.labels[controllerPreset.get()] to {
@@ -423,6 +428,7 @@ class CoreDiagnosticActivity:Activity(){
             .setOnAudioFocusChangeListener{change->focusGranted.set(change>0)}.build()
         var failure:String?=null
         var gracefulStop=false
+        var coreOpened=false
         try{
             val spec=CoreRegistry.forSystem(platform)?:throw IOException("Unsupported platform")
             val psx=spec==CoreSpec.PCSX
@@ -493,12 +499,15 @@ class CoreDiagnosticActivity:Activity(){
             }
             if(stopped.get())return
             directSession?.let{directAttempted=true;if(!PocketEngine.nativeSetDiscFiles(it.paths,it.fds))throw IOException("Could not register read-only disc handles")}
+            val storageMode=when{directSession!=null->DiagnosticStorage.DIRECT;stagedRom!=null->DiagnosticStorage.STAGED;else->DiagnosticStorage.MEMORY}
+            val pspResolution=if(psp)prefs.getInt("psp_resolution",1) else null
+            TesterDiagnostics.recorder.prepared(storageMode,pspResolution)
             val err=if(psp){
                 val until=System.nanoTime()+5_000_000_000L
                 while(pspSurface.get()==null&&!stopped.get()&&System.nanoTime()<until)LockSupport.parkNanos(20_000_000)
                 if(stopped.get())return
                 val surface=pspSurface.get()?.takeIf{it.isValid}?:throw IOException("PSP GPU surface unavailable")
-                val result=PocketEngine.nativeOpenPsp(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,prefs.getInt("psp_resolution",1))
+                val result=PocketEngine.nativeOpenPsp(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,pspResolution ?: 1)
                 nativeStarted=result.isBlank()
                 result
             }else{
@@ -506,7 +515,13 @@ class CoreDiagnosticActivity:Activity(){
                 PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,stagedRom?.absolutePath.orEmpty(),saveDirectory.absolutePath)
             }
             if(err.isNotBlank())throw IOException(err)
-            if(psp)PocketEngine.nativeHardwareOptions(video.scaleMode,video.smooth)
+            coreOpened=true
+            TesterDiagnostics.recorder.opened(storageMode,pspResolution)
+            if(psp){
+                // The existing native API reports the attached hardware context, also for PSP.
+                TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),"PSP native OpenGL ES")
+                PocketEngine.nativeHardwareOptions(video.scaleMode,video.smooth)
+            }
             if(psx){
                 PocketEngine.nativeSetPsxController(psxDualshock.get())
                 discInfo=PocketEngine.nativeDiskInfo()
@@ -566,7 +581,7 @@ class CoreDiagnosticActivity:Activity(){
                 if(t.state!=AudioTrack.STATE_INITIALIZED)throw IOException("AudioTrack initialization failed")
                 t.setVolume(1f)
                 Log.i("PocketLibretro","Audio source=$inputRate output=$rate focus=${focusGranted.get()} buffer=${t.bufferSizeInFrames}")
-            }catch(e:Exception){audioError=e.message?:"AudioTrack unavailable";track?.release();track=null}
+            }catch(e:Exception){audioError=e.message?:"AudioTrack unavailable";TesterDiagnostics.recorder.event(DiagnosticEvent.AUDIO_UNAVAILABLE);track?.release();track=null}
             val period=(1_000_000_000.0/fps).toLong()
             var deadline=System.nanoTime()
             var pending=ShortArray(0);var pendingOffset=0;var primed=0
@@ -607,7 +622,7 @@ class CoreDiagnosticActivity:Activity(){
                                 "Slot $index • "+when(action){"save"->"Saved";"load"->"Loaded";else->"Deleted"}
                             }
                         }
-                    }catch(e:Exception){e.message?:"State operation failed"}
+                    }catch(e:Exception){TesterDiagnostics.recorder.event(DiagnosticEvent.STATE_OPERATION_FAILED);e.message?:"State operation failed"}
                     runOnUiThread{stateBusy=false;if(isMenuOpen()){if(page=="delete")page="states";rebuildMenu();menuNote.text=message} else if(!isFinishing&&!isDestroyed)Toast.makeText(this,message,Toast.LENGTH_SHORT).show()}
                 }
                 if(paused.get()){
@@ -671,19 +686,24 @@ class CoreDiagnosticActivity:Activity(){
                     if(pendingOffset<pending.size){
                         val n=t.write(pending,pendingOffset,pending.size-pendingOffset,AudioTrack.WRITE_NON_BLOCKING)
                         if(n>0){pendingOffset+=n;written+=n/2;primed+=n/2}
-                        else if(n<0){audioError="write error $n";dropped+=(pending.size-pendingOffset)/2;pendingOffset=pending.size}
+                        else if(n<0){if(audioError.isBlank())TesterDiagnostics.recorder.event(DiagnosticEvent.AUDIO_WRITE_FAILED);audioError="write error $n";dropped+=(pending.size-pendingOffset)/2;pendingOffset=pending.size}
                     }
                     if(!audioPlaying&&primed>=minOf(rate/25,t.bufferSizeInFrames/2)&&primed>0){t.play();audioPlaying=true}
                 }
                 val now=System.nanoTime()
                 if(now-lastSave>=10_000_000_000L){
-                    try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Save failed",e)}
+                    try{save?.flush()}catch(e:Exception){TesterDiagnostics.recorder.event(DiagnosticEvent.BATTERY_SAVE_FAILED);Log.e("PocketLibretro","Save failed",e)}
                     lastSave=now
                 }
                 meter.sample(now,frames,presentedCount())?.let{sample->
                     val stats=PocketEngine.nativeStats()
                     val report="$core | %.1f FPS".format(sample.coreFps)+" | "+(if(psp)"Native GLES / PPSSPP" else video.backendLabel)+" | %.1f rendered/s".format(sample.presentedFps)+" | View ${video.viewportLabel()}"+(if(psp)"" else " | Source ${video.sourceLabel()}")+" | PCM ${stats[2]} peak $peak | written $written head ${track?.playbackHeadPosition?:0} | drop $dropped | pad 0x"+mask.toString(16)+" | active ${stats[5]} | "+(audioError.ifBlank{"audio OK"})
                     Log.i("PocketLibretro",report)
+                    TesterDiagnostics.recorder.measure(
+                        if(psp)DiagnosticRenderer.PSP_GLES else DiagnosticRenderer.fromLabel(video.backendLabel),
+                        video.scaleMode,if(psp)null else VideoEffects.labels.getOrNull(video.effect),
+                        if(psp)null else video.intensity,video.smooth,video.viewportLabel(),
+                        if(psp)null else video.sourceLabel(),sample,fast,dropped,audioError.isBlank())
                     val reportEpoch=measuredEpoch
                     runOnUiThread{
                         if(!isDestroyed&&!isMenuOpen()&&reportEpoch==overlayEpoch&&overlayOptions.enabled){
@@ -699,8 +719,11 @@ class CoreDiagnosticActivity:Activity(){
                 else if(remaining < -period*3)deadline=System.nanoTime()
             }
             gracefulStop=stopped.get()
-        }catch(e:Exception){if(!stopped.get())failure=e.message?:"Runtime error"}
-        catch(e:UnsatisfiedLinkError){failure="Native bridge unavailable"}
+        }catch(e:Exception){if(!stopped.get()){
+            failure=e.message?:"Runtime error"
+            TesterDiagnostics.recorder.event(if(coreOpened)DiagnosticEvent.RUNTIME_FAILED else DiagnosticEvent.BOOT_FAILED)
+        }}
+        catch(e:UnsatisfiedLinkError){failure="Native bridge unavailable";TesterDiagnostics.recorder.event(DiagnosticEvent.NATIVE_BRIDGE_UNAVAILABLE)}
         finally{
             checkpoint(System.nanoTime(),force=true)
             // Save only after real gameplay and a graceful stop. Never replace a good
@@ -709,11 +732,15 @@ class CoreDiagnosticActivity:Activity(){
                 (platform!="PSP"||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&PocketEngine.nativePspStateReady()))){
                 try{stateStore?.save(com.example.pocketlauncher.quick.ResumeIndex.AUTO_SLOT)}
                 catch(e:Exception){
+                    TesterDiagnostics.recorder.event(DiagnosticEvent.AUTO_STATE_FAILED)
                     Log.w("PocketLibretro","Automatic resume save failed",e)
                     if(platform=="PSP")runOnUiThread{if(!isDestroyed)Toast.makeText(this,"Automatic resume not saved: "+(e.message?:"State unavailable"),Toast.LENGTH_LONG).show()}
                 }
             }
-            if(frames>0)try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
+            if(frames>0)try{save?.flush()}catch(e:Exception){TesterDiagnostics.recorder.event(DiagnosticEvent.BATTERY_SAVE_FAILED);Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
+            val unexpectedEnd=!gracefulStop&&!stopped.get()&&failure==null
+            if(unexpectedEnd)TesterDiagnostics.recorder.event(DiagnosticEvent.RUNTIME_FAILED)
+            TesterDiagnostics.recorder.end(failure!=null||unexpectedEnd,frames>0)
             try{track?.stop()}catch(_:Exception){}
             try{track?.release()}catch(_:Exception){}
             manager.abandonAudioFocusRequest(focus)

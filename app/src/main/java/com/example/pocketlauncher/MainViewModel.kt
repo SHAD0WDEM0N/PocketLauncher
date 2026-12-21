@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT, PERSONALISATION, GPU_DIAGNOSTIC }
+enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT, PERSONALISATION, GPU_DIAGNOSTIC, TESTER_DIAGNOSTICS }
 enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, APPEARANCE, QUICK_LIST }
 data class PocketUiState(
     val screen: Screen = Screen.DASHBOARD,
@@ -360,6 +360,9 @@ class MainViewModel : ViewModel() {
         }
         if(current.screen==Screen.SETTINGS&&button==PocketButton.A&&settingsItems.getOrNull(current.settingsIndex)=="GPU diagnostics"){
             actionsChannel.trySend(LibraryAction.GPU_DIAGNOSTIC);return true
+        }
+        if(current.screen==Screen.SETTINGS&&button==PocketButton.A&&settingsItems.getOrNull(current.settingsIndex)=="Tester diagnostics"){
+            actionsChannel.trySend(LibraryAction.TESTER_DIAGNOSTICS);return true
         }
         if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
