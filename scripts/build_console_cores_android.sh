@@ -7,8 +7,8 @@ OUT="$ROOT/app/src/main/jniLibs/arm64-v8a"
 LICENSES="$ROOT/app/src/main/assets/licenses"
 mkdir -p "$OUT" "$LICENSES" "$ROOT/third_party" "$ROOT/build/core-sources"
 # Use upstream Android build definitions and pinned source; never download an unverified prebuilt .so.
-build_core(){
-  local id="$1" repo="$2" pin="$3" jni="$4" src="$ROOT/third_party/$1" build="$ROOT/build/$1-arm64"
+fetch_core(){
+  local repo="$1" pin="$2" src="$3"
   if [[ ! -d "$src/.git" ]]; then
     mkdir -p "$src"
     git -C "$src" init
@@ -17,6 +17,33 @@ build_core(){
     git -C "$src" checkout --detach FETCH_HEAD
   fi
   test "$(git -C "$src" rev-parse HEAD)" = "$pin"
+}
+verify_core(){
+  local id="$1" readelf="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+  "$readelf" -h "$OUT/lib${id}_libretro.so" | grep AArch64
+  local symbols
+  symbols="$("$readelf" --dyn-syms --wide "$OUT/lib${id}_libretro.so")"
+  for symbol in retro_run retro_load_game retro_api_version retro_set_controller_port_device retro_serialize retro_unserialize retro_get_memory_data retro_get_memory_size; do
+    grep -E " ${symbol}$" <<<"$symbols"
+  done
+}
+record_source(){
+  local id="$1" repo="$2" pin="$3" src="$ROOT/third_party/$1"
+  printf '%s\n' "Corresponding source: https://github.com/$repo/tree/$pin" > "$LICENSES/$id-source.txt"
+  if [[ "$id" == bsnesmercury ]]; then
+    printf '%s\n' "Local ARM64 coroutine correction: scripts/patch_bsnes_arm64.py; included in corresponding source archive" >> "$LICENSES/$id-source.txt"
+    git -C "$src" ls-files -z | tar -C "$src" --null -T - --transform="s,^,$id/," -czf "$ROOT/build/core-sources/$id-$pin.tar.gz"
+  else
+    git -C "$src" archive --prefix="$id/" --format=tar.gz "$pin" > "$ROOT/build/core-sources/$id-$pin.tar.gz"
+  fi
+}
+build_core(){
+  local id="$1" repo="$2" pin="$3" jni="$4" src="$ROOT/third_party/$1" build="$ROOT/build/$1-arm64"
+  shift 4
+  fetch_core "$repo" "$pin" "$src"
+  if [[ "$id" == bsnesmercury ]]; then
+    python3 "$ROOT/scripts/patch_bsnes_arm64.py" "$src/libco/aarch64.c"
+  fi
   if [[ "$id" == pcsx ]]; then
     git -C "$src" submodule update --init --depth=1 frontend/libpicofe
     test "$(git -C "$src/frontend/libpicofe" rev-parse HEAD)" = a2697389e76744cfa0c56c13a172845c45ede719
@@ -26,23 +53,38 @@ build_core(){
     NDK_PROJECT_PATH="$src" APP_ABI=arm64-v8a APP_PLATFORM=android-26 \
     APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true \
     APP_BUILD_SCRIPT="$src/$jni/Android.mk" NDK_APPLICATION_MK="$src/$jni/Application.mk" \
-    NDK_OUT="$build/obj" NDK_LIBS_OUT="$build/libs"
+    NDK_OUT="$build/obj" NDK_LIBS_OUT="$build/libs" "$@"
   cp "$build/libs/arm64-v8a/libretro.so" "$OUT/lib${id}_libretro.so"
-  local readelf="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-  "$readelf" -h "$OUT/lib${id}_libretro.so" | grep AArch64
-  for symbol in retro_run retro_load_game retro_api_version retro_set_controller_port_device retro_serialize retro_unserialize; do
-    "$readelf" --dyn-syms --wide "$OUT/lib${id}_libretro.so" | grep -E " ${symbol}$"
-  done
-  printf '%s\n' "Corresponding source: https://github.com/$repo/tree/$pin" > "$LICENSES/$id-source.txt"
-  git -C "$src" archive --prefix="$id/" --format=tar.gz "$pin" > "$ROOT/build/core-sources/$id-$pin.tar.gz"
+  verify_core "$id"
+  record_source "$id" "$repo" "$pin"
 }
 build_core fceumm libretro/libretro-fceumm fb919fb6fa881aaa6279b765d480220579e5c606 jni
 cp third_party/fceumm/Copying "$LICENSES/fceumm-Copying.txt"
 cp third_party/fceumm/src/ntsc/license.txt "$LICENSES/fceumm-ntsc-license.txt"
-build_core snes9x libretro/snes9x af870e0e46e02c64818d02db221040cc06d4aafc libretro/jni
-cp third_party/snes9x/LICENSE "$LICENSES/snes9x-LICENSE.txt"
-build_core genesis libretro/Genesis-Plus-GX 51348f65738b0c75f4b8b4488fbc67645e3769af libretro/jni
-cp third_party/genesis/LICENSE.txt "$LICENSES/genesis-LICENSE.txt"
+# Never silently retain a stale restricted core in a reused checkout.
+rm -f "$OUT/libsnes9x_libretro.so" "$OUT/libgenesis_libretro.so" \
+      "$LICENSES"/snes9x-*.txt "$LICENSES"/genesis-*.txt
+build_core bsnesmercury libretro/bsnes-mercury 79d7f9de218b6ffa65a80bbdc5828532bc239232 target-libretro/jni PROFILE=performance
+cp third_party/bsnesmercury/LICENSE "$LICENSES/bsnesmercury-GPL-3.0.txt"
+# BlastEm's upstream Android ARM64 target uses generated CPU cores, not x86 JIT code.
+BLAST_PIN=b910633a2564a167939891c1c66b8b8de0c6f22f
+BLAST_SRC="$ROOT/third_party/blastem"
+fetch_core libretro/blastem "$BLAST_PIN" "$BLAST_SRC"
+LLVM="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+make -C "$BLAST_SRC" -f Makefile.libretro -j2 platform=android-arm64 \
+  ANDROID_API=26 NDK_LLVM="$LLVM" AR="$LLVM/bin/llvm-ar" \
+  LIBLDFLAGS="-Wl,--version-script=link.T -Wl,-Bsymbolic -Wl,-z,max-page-size=16384"
+cp "$BLAST_SRC/blastem_libretro_android.so" "$OUT/libblastem_libretro.so"
+verify_core blastem
+record_source blastem libretro/blastem "$BLAST_PIN"
+cp "$BLAST_SRC/COPYING" "$LICENSES/blastem-GPL-3.0.txt"
+cp "$BLAST_SRC/libchdr/LICENSE.txt" "$LICENSES/blastem-libchdr-LICENSE.txt"
+cp "$BLAST_SRC/lzma/LICENSE.txt" "$LICENSES/blastem-lzma-LICENSE.txt"
+cp "$BLAST_SRC/zlib/LICENSE" "$LICENSES/blastem-zlib-LICENSE.txt"
+build_core gearsystem drhelius/Gearsystem 68274737200a1a1af361c74a433731edc3bd6dad platforms/libretro/jni
+cp third_party/gearsystem/LICENSE "$LICENSES/gearsystem-GPL-3.0.txt"
+cp third_party/gearsystem/src/audio/COPYING.LESSER "$LICENSES/gearsystem-audio-LGPL.txt"
+cp third_party/gearsystem/src/audio/emu2413/LICENSE.txt "$LICENSES/gearsystem-emu2413-LICENSE.txt"
 build_core pcsx libretro/pcsx_rearmed e18c57469424764a191275868fa292da5899cb42 jni
 cp third_party/pcsx/COPYING "$LICENSES/pcsx-GPL-2.0.txt"
 cp third_party/pcsx/deps/libchdr/LICENSE.txt "$LICENSES/pcsx-libchdr-LICENSE.txt"

@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "policy": "No non-commercial or unreviewed core may enter a public combined release. Inventory candidate status is not legal approval.",
+  "cores": [
+    {
+      "id": "mgba",
+      "repo": "mgba-emu/mgba",
+      "revision": "26b7884bc25a5933960f3cdcd98bac1ae14d42e2",
+      "license": "MPL-2.0",
+      "notice": "mgba-MPL-2.0.txt",
+      "systems": [
+        "GB",
+        "GBC",
+        "GBA"
+      ],
+      "status": "candidate",
+      "review": "Dependency headers and secondary licensing not yet fully checked."
+    },
+    {
+      "id": "fceumm",
+      "repo": "libretro/libretro-fceumm",
+      "revision": "fb919fb6fa881aaa6279b765d480220579e5c606",
+      "license": "GPL-2.0-or-later (selected files)",
+      "notice": "fceumm-Copying.txt",
+      "systems": [
+        "NES"
+      ],
+      "status": "candidate",
+      "review": "Main header allows GPLv2+; check all compiled files and NTSC terms."
+    },
+    {
+      "id": "bsnesmercury",
+      "repo": "libretro/bsnes-mercury",
+      "revision": "79d7f9de218b6ffa65a80bbdc5828532bc239232",
+      "license": "GPL-3.0 (root)",
+      "notice": "bsnesmercury-GPL-3.0.txt",
+      "systems": [
+        "SNES"
+      ],
+      "status": "candidate",
+      "review": "Special-chip HLE code (DSP3/DSP4/ST0010) has shared upstream authors with Snes9x; confirm grants/provenance, firmware assets and audio code before public distribution. Local ARM64 patch included."
+    },
+    {
+      "id": "blastem",
+      "repo": "libretro/blastem",
+      "revision": "b910633a2564a167939891c1c66b8b8de0c6f22f",
+      "license": "GPL-3.0 (root)",
+      "notice": "blastem-GPL-3.0.txt",
+      "systems": [
+        "MD"
+      ],
+      "status": "candidate",
+      "review": "Check embedded databases, generated CPU code and libchdr/lzma/zlib dependencies."
+    },
+    {
+      "id": "gearsystem",
+      "repo": "drhelius/Gearsystem",
+      "revision": "68274737200a1a1af361c74a433731edc3bd6dad",
+      "license": "GPL-3.0-or-later (selected files)",
+      "notice": "gearsystem-GPL-3.0.txt",
+      "systems": [
+        "SMS",
+        "GG"
+      ],
+      "status": "candidate",
+      "review": "Check audio LGPL, emu2413, miniz, firmware and only Libretro target inputs."
+    },
+    {
+      "id": "pcsx",
+      "repo": "libretro/pcsx_rearmed",
+      "revision": "e18c57469424764a191275868fa292da5899cb42",
+      "license": "GPL-2.0-or-later (selected files)",
+      "notice": "pcsx-GPL-2.0.txt",
+      "systems": [
+        "PS1"
+      ],
+      "status": "candidate",
+      "review": "Complete linked code/submodule review; archive libpicofe separately."
+    },
+    {
+      "id": "ppsspp",
+      "repo": "hrydgard/ppsspp",
+      "revision": "e49c0bd8836a8a8f678565357773386f1174d3f5",
+      "license": "GPL-2.0-or-later (selected files)",
+      "notice": "ppsspp-LICENSE.txt",
+      "systems": [
+        "PSP"
+      ],
+      "status": "candidate",
+      "review": "Review dependencies/submodules/firmware-like assets and state bridge."
+    }
+  ]
+}

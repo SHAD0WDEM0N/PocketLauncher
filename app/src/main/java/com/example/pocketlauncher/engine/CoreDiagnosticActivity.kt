@@ -437,7 +437,7 @@ class CoreDiagnosticActivity:Activity(){
             val rom=if(psx||psp)ByteArray(0) else loadRom(uri)
             if(stopped.get())return
             val directory=if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else File(filesDir,"libretro/system").apply{mkdirs()}
-            val saveDirectory=if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else directory
+            val saveDirectory=if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
             val discHash=if(psx){
                 val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
@@ -526,7 +526,8 @@ class CoreDiagnosticActivity:Activity(){
                 PocketEngine.nativeSetPsxController(psxDualshock.get())
                 discInfo=PocketEngine.nativeDiskInfo()
             }
-            val batteryRoot=File(filesDir,"libretro/saves")
+            val legacyBatteryRoot=File(filesDir,"libretro/saves")
+            val batteryRoot=CoreRegistry.batteryNamespace(spec)?.let{File(legacyBatteryRoot,it)} ?: legacyBatteryRoot
             val stateRoot=File(filesDir,"libretro/states")
             if(!psp){
                 save=(if(psx)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}

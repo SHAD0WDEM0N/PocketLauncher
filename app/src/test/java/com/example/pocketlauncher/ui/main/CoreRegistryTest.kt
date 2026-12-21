@@ -7,20 +7,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CoreRegistryTest {
-    @Test fun routesPlatformsAndPreservesLegacyNamespaces(){
+    @Test fun routesPlatformsAndIsolatesReplacementNamespaces(){
         assertEquals(CoreSpec.MGBA,CoreRegistry.forSystem("GBC"))
         assertEquals("mgba-26b7884",CoreRegistry.forSystem("GBA")?.stateNamespace)
         assertEquals(CoreSpec.FCEUMM,CoreRegistry.forSystem("nes"))
-        assertEquals(CoreSpec.SNES9X,CoreRegistry.forSystem("SNES"))
+        assertEquals(CoreSpec.BSNES,CoreRegistry.forSystem("SNES"))
         assertNull(CoreRegistry.forSystem("../../unsafe"))
         assertTrue(CoreSpec.FCEUMM.fileBacked)
-        assertFalse(CoreSpec.SNES9X.fileBacked)
+        assertFalse(CoreSpec.BSNES.fileBacked)
         assertEquals(10,emptySystems.size)
         assertEquals(CoreRegistry.systems,emptySystems.map{it.shortName})
         assertEquals(10,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
-        assertEquals(6,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
-        for(system in listOf("MD","SMS","GG"))assertEquals(CoreSpec.GENESIS,CoreRegistry.forSystem(system))
-        assertTrue(CoreSpec.GENESIS.fileBacked)
+        assertEquals(7,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
+        assertEquals(CoreSpec.BLASTEM,CoreRegistry.forSystem("MD"))
+        for(system in listOf("SMS","GG"))assertEquals(CoreSpec.GEARSYSTEM,CoreRegistry.forSystem(system))
+        assertTrue(CoreSpec.BLASTEM.fileBacked)
+        assertTrue(CoreSpec.GEARSYSTEM.fileBacked)
+        assertEquals("bsnesmercury-79d7f9d-p1",CoreSpec.BSNES.stateNamespace)
+        assertEquals("blastem-b910633",CoreSpec.BLASTEM.stateNamespace)
+        assertEquals("gearsystem-6827473",CoreSpec.GEARSYSTEM.stateNamespace)
+        for(core in listOf(CoreSpec.BSNES,CoreSpec.BLASTEM,CoreSpec.GEARSYSTEM))assertEquals(core.stateNamespace,CoreRegistry.batteryNamespace(core))
+        for(core in listOf(CoreSpec.MGBA,CoreSpec.FCEUMM,CoreSpec.PCSX,CoreSpec.PPSSPP))assertNull(CoreRegistry.batteryNamespace(core))
         assertEquals(CoreSpec.PCSX,CoreRegistry.forSystem("ps1"))
         assertTrue(CoreSpec.PCSX.fileBacked)
         assertEquals(CoreSpec.PPSSPP,CoreRegistry.forSystem("PSP"))

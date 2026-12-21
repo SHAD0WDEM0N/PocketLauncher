@@ -27,16 +27,16 @@ public class PocketEngine {
     }
     private void testPixelFormats(){
         final int[] expected={3,2,0xffff0000,0xff00ff00,0xff0000ff,0xffffffff,0xff000000,0xffffff00};
-        for(String core:new String[]{"mgba","fceumm","snes9x","genesis","pcsx"}){
+        for(String core:new String[]{"mgba","fceumm","bsnesmercury","blastem","gearsystem","pcsx"}){
             for(byte format=2;format<=4;format++){
-                String error=nativeOpen(".",new byte[]{format},core,"",".");
+                String error=nativeOpen(".",new byte[]{format},core,core.equals("gearsystem")?"game.gg":"",".");
                 check(error.isEmpty(),"Pixel fixture could not open "+core+": "+error);
                 check(java.util.Arrays.equals(expected,nativeStep(0,0,0,0,0)),core+" pixel format "+format+" / padded pitch");
                 check(java.util.Arrays.equals(expected,nativeStep(0,0,0,0,0)),core+" duplicate-frame handling");
                 nativeClose();
             }
         }
-        System.out.println("Native pixel regression PASS: five software core IDs, all three formats, padded pitch, duplicate frames");
+        System.out.println("Native pixel regression PASS: six software core IDs, all three formats, padded pitch, duplicate frames");
     }
     private void test(){
         nativeInit();

@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.pocketlauncher"
         minSdk        = 26          // Android 8.0 minimum; device compatibility is tested separately.
         targetSdk     = 36
-        versionCode   = 58
-        versionName   = "0.25.1"
+        versionCode   = 59
+        versionName   = "0.25.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -40,6 +40,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Isolate experimental emulation cores from the permanently signed app and its saves.
+            applicationIdSuffix = ".coretrial"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

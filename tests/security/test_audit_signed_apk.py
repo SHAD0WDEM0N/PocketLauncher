@@ -44,7 +44,8 @@ class SecurityGateTest(unittest.TestCase):
     def test_expected_surface(self):
         report=self.run_audit()
         self.assertEqual(report["security_surface_gate"],"PASS")
-        self.assertEqual(len(report["native_libraries"]),9)
+        self.assertEqual(len(report["native_libraries"]),10)
+        self.assertEqual(set(report["core_source_notices"]),{"mgba","fceumm","bsnesmercury","blastem","gearsystem","pcsx","ppsspp"})
 
     def test_unexpected_permission(self):
         ET.SubElement(self.root,"uses-permission",{A+"name":"android.permission.READ_SMS"})
@@ -65,6 +66,11 @@ class SecurityGateTest(unittest.TestCase):
     def test_bundled_apk(self):
         with zipfile.ZipFile(self.apk,"a") as z:z.writestr("assets/other.apk",b"test")
         with self.assertRaisesRegex(ValueError,"Unexpected bundled installer"):self.run_audit()
+
+    def test_restricted_legacy_core_rejected(self):
+        for name in ("snes9x","genesis"):
+            with zipfile.ZipFile(self.apk,"a") as z:z.writestr("lib/arm64-v8a/lib"+name+"_libretro.so",b"test")
+        with self.assertRaisesRegex(ValueError,"Native library allowlist"):self.run_audit()
 
     def test_unexpected_native_lib(self):
         with zipfile.ZipFile(self.apk,"a") as z:z.writestr("lib/arm64-v8a/libunknown.so",b"test")

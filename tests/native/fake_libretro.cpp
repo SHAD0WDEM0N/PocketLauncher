@@ -36,6 +36,9 @@ void retro_get_system_av_info(retro_system_av_info* info){
     *info={};info->geometry=pixelTest?retro_game_geometry{3,2,3,2,1.5f}:retro_game_geometry{1,1,1,1,1.0f};info->timing={60.0,44100.0};
 }
 bool retro_load_game(const retro_game_info* game){
+    #ifdef REQUIRE_GAME_PATH
+    if(!game || !game->path || std::strcmp(game->path, "game.gg") || !game->data) return false;
+    #endif
     frame=0;ready_to_restore=false;std::memset(ram,0,sizeof(ram));
     pixelTest=game&&game->data&&game->size==1?*static_cast<const uint8_t*>(game->data):0;
     if(pixelTest<2||pixelTest>4){

@@ -34,15 +34,19 @@ jobs:
           PASSWORD: ${{ secrets.POCKETLAUNCHER_KEYSTORE_PASSWORD }}
           SIGNER_SHA256: ${{ vars.POCKETLAUNCHER_SIGNER_SHA256 }}
         run: bash scripts/sign-apk.sh --check
+      - name: Validate core admission inventory
+        run: python3 scripts/check_core_inventory.py --inventory-only
       - name: Install Android toolchain
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Build pinned mGBA, FCEUmm, Snes9x, Genesis Plus GX and PCSX-ReARMed
+      - name: Build pinned mGBA, FCEUmm, bsnes-mercury, BlastEm, Gearsystem and PCSX-ReARMed
         run: |
           bash scripts/build_mgba_android.sh
           bash scripts/build_console_cores_android.sh
       - name: Build pinned PPSSPP Android core and assets
         run: bash scripts/build_ppsspp_android.sh
+      - name: Verify pinned core inventory and source archives
+        run: python3 scripts/check_core_inventory.py
       - name: Native host resume and border regression
         run: bash scripts/test_native_resume.sh
       - name: Compile and test
@@ -80,8 +84,13 @@ jobs:
             scripts/build_console_cores_android.sh
             scripts/build_ppsspp_android.sh
             scripts/patch_ppsspp_state.py
+            scripts/patch_bsnes_arm64.py
+            docs/core-inventory.json
           if-no-files-found: error
           retention-days: 30
+      - name: Check complete core review before publishing
+        if: inputs.publish
+        run: python3 scripts/check_core_inventory.py --release
       - name: Publish stable GitHub release
         if: inputs.publish
         env:
@@ -89,5 +98,5 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$(cat dist/version.txt)"
-          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json dist/signing-certificate.txt build/core-sources/*.tar.gz scripts/build_mgba_android.sh scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/patch_ppsspp_state.py --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
+          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json dist/signing-certificate.txt build/core-sources/*.tar.gz scripts/build_mgba_android.sh scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/patch_ppsspp_state.py scripts/patch_bsnes_arm64.py docs/core-inventory.json --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
           gh release edit "$TAG" --draft=false --latest

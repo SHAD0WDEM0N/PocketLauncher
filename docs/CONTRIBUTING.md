@@ -28,3 +28,5 @@ Do not commit ROMs, BIOS files, game saves, local IDE or agent-session files, AP
 We intend to keep the launcher open to community development. Respect the rights and licence conditions of all upstream components. Do not introduce code or assets with unclear redistribution rights; identify third-party source and applicable licences in contributions. The [licensing inventory](LICENSING.md) describes the items still under review before public binary distribution.
 
 Community builds are not official PocketLauncher releases. Never distribute a build under the impression that it is the owner-signed official APK.
+
+Before any new emulator core or revision can enter a combined APK, follow the [core admission policy](CORE-ADMISSION.md) and update the [pinned inventory](core-inventory.json). Candidate status is not approval for public release; the CI publication gate requires review and the final launcher licence.

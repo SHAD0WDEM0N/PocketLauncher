@@ -2,7 +2,7 @@
 
 Publicly visible source is not, by itself, a complete licence grant. PocketLauncher is intended to remain an openly developed project; earlier documentation described GPL-3.0 as the intended launcher licence. The root licence file and combined distribution terms still need review. This document records known dependencies; it is not a new licence or a legal determination that the combined APK is cleared for distribution.
 
-## Integrated emulator components
+## Previously signed v0.25.0 emulator components (historical)
 
 | Component | Licence material / restrictions | Exact pinned source |
 | --- | --- | --- |
@@ -34,9 +34,9 @@ The native host uses in-process dynamic loading and core callbacks/data structur
 
 [Libretro's licence guidance](https://docs.libretro.com/development/licenses/) distinguishes the MIT-licensed API from individual core licences. A core implementing the API is not necessarily MIT-licensed or unrestricted. Its table lists Snes9x (including older variants), Genesis Plus GX and PicoDrive as non-commercial. Switching to an older Snes9x core or PicoDrive is therefore not a licensing solution. Keeping the combined launcher free of charge does not by itself establish compatibility with GPL terms.
 
-### Replacement candidates to evaluate (not implemented)
+### Replacement candidates (development integration)
 
-The following are source-inspected candidates, not verified Android builds or legally cleared distributions. Preserve the unified in-process Libretro experience; users should not need separate emulator apps.
+The following are development candidates. The core trial branch attempts integration of all three; successful builds, device tests and legal review are separate requirements. Preserve the unified in-process Libretro experience; users should not need separate emulator apps.
 
 | Platform | Proposed candidate | Evidence inspected |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ SNES fallback options include [Mesen-S](https://github.com/libretro/mesen-s/tree
 4. Test the Konkr Pocket Advance and AYANEO Pocket Micro, then the other planned devices. No full-speed or APK compatibility claim can be made until device tests pass.
 5. Review the final combination of exact source revisions, dependency licences, runtime assets and source-distribution obligations before choosing and publishing the launcher licence or a public combined APK.
 
-No cores, pinned revisions, signing credentials or save formats have changed in this documentation review. The existing signed internal test build is not superseded.
+The v0.25.0 signed master build and signing credentials are unchanged. The trial replaces both restricted cores in its proposed APK inventory. The replacement namespaces prevent legacy save-state or battery/RTC overwrite. See [Phase 2.16 core trial](PHASE-2.16-CORE-TRIAL.md) and [core admission policy](CORE-ADMISSION.md).
 
 ### Distribution checklist
 
@@ -68,7 +68,7 @@ No cores, pinned revisions, signing credentials or save formats have changed in 
 - [ ] Review runtime assets, font, Android dependencies and scraping terms.
 - [ ] Verify the public release package against the final licensing plan.
 
-## Before the first public APK
+## Before the next public APK distribution
 
 - Verify rights for the launcher source, select a compatible licence and add the actual top-level licence text with appropriate copyright notices.
 - Review GPL version compatibility, the host's in-process linking to each core, and the compatibility of non-commercial terms with the combined distribution. Do not assume that publishing source alone resolves these issues.

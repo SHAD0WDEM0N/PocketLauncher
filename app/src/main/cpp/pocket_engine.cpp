@@ -217,8 +217,9 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     const char* library=nullptr;
     if(id=="mgba")library="libmgba_libretro.so";
     else if(id=="fceumm")library="libfceumm_libretro.so";
-    else if(id=="snes9x")library="libsnes9x_libretro.so";
-    else if(id=="genesis")library="libgenesis_libretro.so";
+    else if(id=="bsnesmercury")library="libbsnesmercury_libretro.so";
+    else if(id=="blastem")library="libblastem_libretro.so";
+    else if(id=="gearsystem")library="libgearsystem_libretro.so";
     else if(id=="pcsx")library="libpcsx_libretro.so";
 #ifdef __ANDROID__
     else if(id=="gpu_test"&&hardware.available())library="libpocket_gpu_test_libretro.so";
@@ -285,6 +286,8 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     if(!openCore(str(env,dir),str(env,saves),id))return env->NewStringUTF(error.c_str());
     contentPath=str(env,path);
     retro_game_info info{};
+    // Gearsystem uses the suffix even with an in-memory ROM to distinguish SMS/GG.
+    if(!contentPath.empty())info.path=contentPath.c_str();
     if(needFullpath){
         if(contentPath.empty()){closeCore();return env->NewStringUTF("Core requires a ROM file");}
         info.path=contentPath.c_str();

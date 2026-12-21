@@ -45,8 +45,11 @@ class UpdateManager(private val activity:MainActivity){
     }
     fun show(){
         if(busy){message("PocketLauncher update","An update operation is already in progress.");return}
-        val rows=mutableListOf("Check GitHub for updates")
-        if(pending.isFile)rows.add("Install downloaded update")
+        val rows=mutableListOf<String>()
+        if(!BuildConfig.DEBUG){
+            rows.add("Check GitHub for updates")
+            if(pending.isFile)rows.add("Install downloaded update")
+        }
         rows.add("Export game saves / states")
         rows.add("Import game saves / states")
         dialog().setTitle("PocketLauncher • "+BuildConfig.VERSION_NAME).setItems(rows.toTypedArray()){_,i->

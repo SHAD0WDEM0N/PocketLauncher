@@ -18,7 +18,8 @@ static inline int __android_log_vprint(int,const char*,const char*,va_list){retu
 static inline int __android_log_print(int,const char*,const char*,...){return 0;}
 LOG
 g++ -std=c++17 -O2 -DNDEBUG -shared -fPIC -I"$HEADER" tests/native/fake_libretro.cpp -o "$TMP/libmgba_libretro.so"
-for core in fceumm snes9x genesis pcsx; do
+g++ -std=c++17 -O2 -DNDEBUG -DREQUIRE_GAME_PATH -shared -fPIC -I"$HEADER" tests/native/fake_libretro.cpp -o "$TMP/libgearsystem_libretro.so"
+for core in fceumm bsnesmercury blastem pcsx; do
     ln -s libmgba_libretro.so "$TMP/lib${core}_libretro.so"
 done
 # Also exercise the optimized host configuration used by permanently signed builds.

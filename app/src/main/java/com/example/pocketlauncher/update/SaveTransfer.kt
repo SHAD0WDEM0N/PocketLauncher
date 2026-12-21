@@ -16,7 +16,7 @@ object SaveTransfer{
     private const val MAX_ENTRY=16*1024*1024
     private const val MAX_TOTAL=256L*1024*1024
     private const val HISTORY_ENTRY="pocketlauncher/game-history.tsv"
-    private val allowed=Regex("(?:saves/[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|pcsx-e18c574)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd)")
+    private val allowed=Regex("(?:saves/(?:(?:bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473)/)?[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|pcsx-e18c574)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd)")
     // Memory Stick user-save files only; never flash0, system assets, or ROM data.
     private val pspSave=Regex("psp/memstick/(?:PSP/)?SAVEDATA/[A-Za-z0-9_-]{1,80}/[A-Za-z0-9_. -]{1,100}")
     private fun allowedFile(name:String)=allowed.matches(name)||(pspSave.matches(name)&&
