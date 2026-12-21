@@ -25,3 +25,7 @@ adb install "C:\path\to\PocketLauncher-ARM64.apk"
 Record the actual INSTALL_FAILED_* or INSTALL_PARSE_FAILED_* reason. Compare the SHA-256 of the APK on the PC with the corresponding published hash. Do not disable Play Protect. Keep the package name and permanent signer unchanged. Test fresh install and in-place upgrade separately on the actual handheld.
 
 The validation workflow builds an unsigned APK only for CI inspection and uploads text reports, not APKs. This avoids distributing unapproved cores; no change to the public release or existing saves.
+
+## Regression checks
+
+Five automated fixture tests cover valid 16 KiB ELF/ZIP alignment, rejection of 4 KiB binaries, unaligned ZIP offsets, malformed ELF, and invalid segment virtual addresses. The checker also rejected all four affected binaries in both original v0.27.1 and v0.27.2 artifacts. A green CI result will establish binary alignment, not physical device installation.
