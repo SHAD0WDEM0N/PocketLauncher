@@ -36,6 +36,12 @@ cp "$SRC/libretro/jni/Android.mk" "$REPORT/upstream-Android.mk"
 cp "$SRC/libretro/jni/Application.mk" "$REPORT/upstream-Application.mk"
 cp "$SRC/Makefile.common" "$REPORT/upstream-Makefile.common"
 
+# Keep the core GLES3 + dynarec; remove xBRZ and pre-26 private API code.
+python3 "$ROOT/scripts/patch_n64_gpl_conflicts.py" "$SRC"
+git -C "$SRC" diff --binary > "$REPORT/pocketlauncher-n64-remediation.patch"
+test -s "$REPORT/pocketlauncher-n64-remediation.patch"
+cp "$SRC/Makefile.common" "$REPORT/patched-Makefile.common"
+
 # Official upstream NDK target (same entrypoint used by the core's Android CI).
 # Command-line variables override the Android.mk ARM64 optional renderer defaults.
 # Build dependencies from bundled C/C++ sources; no prebuilt libraries, Vulkan,
@@ -48,7 +54,7 @@ ARGS=(
   "APP_ABI=arm64-v8a" "APP_PLATFORM=android-26" "APP_STL=c++_static"
   "APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true"
   "APP_SHORT_COMMANDS=false" "LOCAL_SHORT_COMMANDS=false"
-  "APP_LDFLAGS=-Wl,-z,max-page-size=16384 -Wl,-Map,$WORK/n64.map"
+  "APP_LDFLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,-Map,$WORK/n64.map"
   "GLES3=1" "GLES=0" "LLE=0" "HAVE_PARALLEL_RSP=0"
   "HAVE_PARALLEL_RDP=0" "HAVE_THR_AL=0"
   "SYSTEM_MINIZIP=0" "SYSTEM_LIBPNG=0" "SYSTEM_XXHASH=0" "SYSTEM_ZLIB=0"
@@ -66,7 +72,9 @@ if [[ "$MODE" == "--local-private-build" ]]; then
   mkdir -p "$OUT" "$ROOT/app/src/main/assets/licenses" "$ROOT/build/core-sources"
   cp "$CORE" "$OUT/libmupen64_libretro.so"
   git -C "$SRC" archive --format=tar.gz -o "$ROOT/build/core-sources/mupen64plus-next-${PIN}.tar.gz" "$PIN"
-  printf 'Mupen64Plus-Next %s\nPersonal testing only; GPL compatibility review outstanding.\nSource: https://github.com/libretro/mupen64plus-libretro-nx\nBuild recipe: scripts/probe_n64_android.sh\n' "$PIN" > "$ROOT/app/src/main/assets/licenses/mupen64-source.txt"
+  cp "$REPORT/pocketlauncher-n64-remediation.patch" "$ROOT/build/core-sources/mupen64plus-next-${PIN}-remediation.patch"
+  cp "$SRC/LICENSE" "$ROOT/app/src/main/assets/licenses/mupen64-GPL-2.0.txt"
+  printf 'Mupen64Plus-Next %s\nPersonal testing only; xBRZ and pre-26 private graphics API excluded; complete GPL compatibility review outstanding.\nSource: https://github.com/libretro/mupen64plus-libretro-nx\nBuild recipe: scripts/probe_n64_android.sh\n' "$PIN" > "$ROOT/app/src/main/assets/licenses/mupen64-source.txt"
   echo "Local N64 core staged. Do not redistribute this experimental build."
 else
   echo "N64 source probe PASS — no core or APK retained; manual licence gate still pending."

@@ -2,6 +2,7 @@
 """Structural evidence only: ABI, linked features, actual dependency lists and licence candidates."""
 from pathlib import Path
 import json
+import hashlib
 import re
 import subprocess
 import sys
@@ -56,7 +57,29 @@ def validate_elf(text):
         raise ValueError("Text relocations present")
     return {"needed": sorted(needed), "exports": sorted(exports), "load_alignments": alignments}
 
+# Includes headers as well as object or source names. Exclusions are checked
+# against actual compiler dependencies and the link map, not a source badge.
+EXCLUDED_LICENCE_INPUTS = re.compile(
+    r"TextureFilters_xbrz\.(?:cpp|h|o)(?:\b|$)|"
+    r"GraphicBuffer/PrivateApi/", re.IGNORECASE)
+
+def validate_licence_exclusions(text):
+    if EXCLUDED_LICENCE_INPUTS.search(text):
+        raise ValueError("Excluded GPLv3-family source or header is a compiled input")
+
+def compiled_inputs(src, dependency_text):
+    src = src.resolve()
+    found = set()
+    for name in re.findall(r"/[^\s\\:]+", dependency_text):
+        path = Path(name).resolve()
+        if path.is_file() and path.is_relative_to(src):
+            found.add(path)
+    if not found:
+        raise ValueError("No upstream source input paths found in NDK dependencies")
+    return sorted(found)
+
 def validate_link_map(text):
+    validate_licence_exclusions(text)
     if EXCLUDED_INPUTS.search(text):
         raise ValueError("Excluded renderer, RSP, or prebuilt archive is linked")
     for wanted in ("GLideN64", "mupen64plus-rsp-hle", "new_dynarec", "linkage_arm64", "glsym_es3"):
@@ -78,8 +101,33 @@ def main(src, obj, link_map, report):
         deps = sorted(obj.rglob("*.d"))
         if not deps:
             raise ValueError("Missing NDK compiler dependency evidence")
-        (report / "compiled-dependencies.txt").write_text("\n".join(
-            str(f.relative_to(obj)) + "\n" + f.read_text(errors="replace") for f in deps))
+        dependency_text = "\n".join(
+            str(f.relative_to(obj)) + "\n" + f.read_text(errors="replace") for f in deps)
+        validate_licence_exclusions(dependency_text)
+        (report / "compiled-dependencies.txt").write_text(dependency_text)
+        # Record hashes and the beginning of every ACTUAL source/header input,
+        # to make a file-by-file review possible even if upstream later changes.
+        compiled = compiled_inputs(src, dependency_text)
+        input_inventory = []
+        for f in compiled:
+            data = f.read_bytes()
+            text = data.decode("utf-8", errors="replace")
+            input_inventory.append({
+                "path": f.relative_to(src.resolve()).as_posix(),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "header": "\n".join(text.splitlines()[:100]) if f.suffix.lower() in TEXT_SUFFIXES else "",
+                "licence_mentions": [
+                    {"line": i, "text": line.strip()[:250]}
+                    for i, line in enumerate(text.splitlines(), 1)
+                    if re.search(r"SPDX-License-Identifier|GPLv[23]|GPL-?[23]\.0|"
+                                 r"version [23] of the License|non[- ]commercial|"
+                                 r"commercial (?:use|distribution)|copyright Nintendo",
+                                 line, re.I)
+                ],
+            })
+        (report / "compiled-input-licences.json").write_text(json.dumps(input_inventory, indent=2))
+        result.update(unique_source_inputs=len(compiled),
+                      gpl_conflict_exclusions="PASS")
         # Keep exact compiler input paths alongside the linked-object map. Gather
         # all tracked licence texts and textual flags (review must narrow to actual
         # compiled/include inputs; a flagged comment is NOT a licence finding).

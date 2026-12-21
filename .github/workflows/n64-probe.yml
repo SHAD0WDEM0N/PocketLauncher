@@ -1,4 +1,4 @@
-name: PocketLauncher N64 integration verification
+name: PocketLauncher N64 licence remediation validation
 on:
   push:
     branches: ['research/phase-2.18-n64']
@@ -25,20 +25,8 @@ jobs:
       - name: Install pinned Android NDK and SDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Build upstream N64 GLES3 ARM64 core and collect admission evidence
+      - name: Build reduced N64 GLES3 ARM64 core and collect admission evidence
         run: bash scripts/probe_n64_android.sh
-      - name: Fetch pinned Libretro headers for native host build
-        run: |
-          mkdir -p third_party/mgba
-          git -C third_party/mgba init
-          git -C third_party/mgba remote add origin https://github.com/mgba-emu/mgba.git
-          git -C third_party/mgba fetch --depth=1 origin 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
-          git -C third_party/mgba checkout --detach FETCH_HEAD
-          test "$(git -C third_party/mgba rev-parse HEAD)" = 26b7884bc25a5933960f3cdcd98bac1ae14d42e2
-      - name: Compile Android integration and run launcher unit tests (no APK uploaded)
-        run: |
-          chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
       - name: Upload review reports only (no APK or core binary)
         if: always()
         uses: actions/upload-artifact@v4

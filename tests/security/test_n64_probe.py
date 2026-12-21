@@ -39,6 +39,20 @@ class N64ProbeTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     probe.validate_elf(invalid)
 
+    def test_excluded_gpl3_sources_and_headers(self):
+        for path in [
+            "GLideN64/src/GLideNHQ/TextureFilters_xbrz.o",
+            "GLideN64/src/GLideNHQ/TextureFilters_xbrz.h",
+            "GLideN64/src/Graphics/OpenGLContext/GraphicBuffer/PrivateApi/GraphicBuffer.cpp",
+            "GLideN64/src/Graphics/OpenGLContext/GraphicBuffer/PrivateApi/GraphicBuffer.h",
+        ]:
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    probe.validate_licence_exclusions(path)
+                with self.assertRaises(ValueError):
+                    probe.validate_link_map(link_map() + "\n" + path)
+        probe.validate_licence_exclusions("GLideN64/src/Graphics/OpenGLContext/GraphicBuffer/GraphicBufferWrapper.cpp")
+
     def test_rejects_excluded_plugins_or_opaque_libraries(self):
         for invalid in ["mupen64plus-rsp-paraLLEl/rsp.o", "mupen64plus-video-angrylion/interface.o",
                         "mupen64plus-rsp-cxd4/rsp.o", "GLideN64/src/GLideNHQ/lib/libdxtn.a(s3tc.o)"]:
