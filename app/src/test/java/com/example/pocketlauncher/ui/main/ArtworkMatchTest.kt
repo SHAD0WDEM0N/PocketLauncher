@@ -27,6 +27,13 @@ class ArtworkMatchTest{
         assertEquals(listOf("Exact (Japan).png","Alternate (USA).png","Exact.png"),
             ArtworkMatch.exactCandidates("Alternate (USA).sfc","Exact (Japan)","Exact"))
     }
+    @Test fun regionalGuessesNeedNoIndex(){
+        val conker=ArtworkMatch.regionalCandidates("Conker's Bad Fur Day (U) [!].z64","Conker's Bad Fur Day","")
+        assertEquals("Conker's Bad Fur Day (USA).png",conker.first())
+        assertTrue("Legend of Zelda, The - Ocarina of Time (USA).png" in
+            ArtworkMatch.regionalCandidates("The Legend of Zelda - Ocarina of Time.z64","",""))
+        assertEquals("Game (Japan).png",ArtworkMatch.regionalCandidates("Game.z64","","Japan").first())
+    }
     @Test fun adaptiveShape(){
         assertEquals(1f,MuseumMeshes.collectorCase(1f).width,.001f)
         assertEquals(1.4f,MuseumMeshes.collectorCase(1.4f).width,.001f)

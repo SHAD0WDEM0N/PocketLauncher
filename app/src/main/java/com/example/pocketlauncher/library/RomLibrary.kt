@@ -194,7 +194,8 @@ class RomLibrary(private val context:Context) {
         else if(system=="PSP"&&game.canonicalName.isNotBlank())
             ArtworkMatch.exactCandidates("",game.canonicalName,"")
         else ArtworkMatch.exactCandidates(game.fileName,title,game.title)+
-            (if(system=="PSP"&&game.region.isNotBlank()) ArtworkMatch.exactCandidates("", "", game.title+" ("+game.region+")") else emptyList())
+            (if(system=="PSP") (if(game.region.isNotBlank()) ArtworkMatch.exactCandidates("", "", game.title+" ("+game.region+")") else emptyList())
+            else ArtworkMatch.regionalCandidates(game.fileName,game.title,game.region))
         for(name in guesses.distinct()){
             val remaining=deadline-android.os.SystemClock.elapsedRealtime()
             if(remaining<=0)return ""

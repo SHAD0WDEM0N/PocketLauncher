@@ -9,6 +9,17 @@ object ArtworkMatch {
     /** Exact, region-preserving filenames are safe to try without a remote index. */
     fun exactCandidates(filename:String,canonical:String,title:String):List<String> =
         listOf(canonical,filename,title).filter{it.isNotBlank()}.map{sanitized(it)+".png"}.distinct()
+    /** Release names to try directly when the plain name misses, so a cover does not depend on
+     * the rate-limited index. Handles dump tags like "(U) [!]" and a leading "The". */
+    fun regionalCandidates(filename:String,title:String,region:String):List<String> {
+        val bases=listOf(name(filename),title).map{it.replace(Regex("""\s*(\([^()]*\)|\[[^\[\]]*])"""),"").trim()}
+            .filter{it.isNotBlank()}.flatMap{base->
+                val article=Regex("""^(The|A|An) (.+?)( - .+)?$""").find(base)
+                if(article==null)listOf(base) else listOf(base,article.groupValues[2]+", "+article.groupValues[1]+article.groupValues[3])
+            }.distinct()
+        val regions=(listOf(region,"USA","World","USA, Europe","Europe","Japan")).filter{it.isNotBlank()}.distinct()
+        return regions.flatMap{r->bases.map{sanitized(it+" ("+r+")")+".png"}}.distinct()
+    }
     /** A confirmed PSP serial supplies the canonical name; allow same-title regional revisions,
      * but not prefix/fuzzy matches or unrelated games. */
     fun choosePsp(names:List<String>,filename:String,canonical:String,title:String,region:String):String? {
