@@ -91,7 +91,7 @@ jobs:
             scripts/patch_flycast_dreamcast.py
             scripts/inspect_flycast_probe.py
             scripts/patch_ppsspp_state.py
-            scripts/patch_bsnes_arm64.py
+            scripts/patch_bsnes_arm64.py scripts/patch_bsnes_hle.py
             docs/core-inventory.json
           if-no-files-found: error
           retention-days: 30
@@ -105,5 +105,5 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$(cat dist/version.txt)"
-          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json dist/signing-certificate.txt build/core-sources/*.tar.gz scripts/build_mgba_android.sh scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/build_flycast_android.sh scripts/patch_flycast_dreamcast.py scripts/inspect_flycast_probe.py scripts/patch_ppsspp_state.py scripts/patch_bsnes_arm64.py docs/core-inventory.json --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
+          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json dist/signing-certificate.txt build/core-sources/*.tar.gz scripts/build_mgba_android.sh scripts/build_console_cores_android.sh scripts/build_ppsspp_android.sh scripts/build_flycast_android.sh scripts/patch_flycast_dreamcast.py scripts/inspect_flycast_probe.py scripts/patch_ppsspp_state.py scripts/patch_bsnes_arm64.py scripts/patch_bsnes_hle.py docs/core-inventory.json --target "$GITHUB_SHA" --title "PocketLauncher $TAG" --generate-notes --draft
           gh release edit "$TAG" --draft=false --latest

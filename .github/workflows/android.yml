@@ -140,6 +140,7 @@ jobs:
             scripts/inspect_flycast_probe.py
             scripts/patch_ppsspp_state.py
             scripts/patch_bsnes_arm64.py
+            scripts/patch_bsnes_hle.py
             scripts/probe_n64_android.sh
             scripts/patch_n64_gpl_conflicts.py
             docs/core-inventory.json
