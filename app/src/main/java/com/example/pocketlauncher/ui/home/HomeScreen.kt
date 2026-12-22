@@ -502,8 +502,9 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
         val localDensity = LocalDensity.current
         val profile=CollectorProfiles.forSystem(system.shortName)
         val ratio=profile.boxAspect.coerceIn(.90f,1.73f)
-        // Wide boxes (SNES, N64) get extra width; limiting them to one width made them look small.
-        val widthLimited = maxWidth * .29f / if (ratio > 1f) kotlin.math.sqrt(ratio) else ratio
+        // Keep wide boxes (PS1, SNES, N64) close to Game Boy Advance height; one shared
+        // width limit made them look small.
+        val widthLimited = maxWidth * .29f / if (ratio > 1f) Math.pow(ratio.toDouble(), .2).toFloat() else ratio
         val cardHeight = minOf(maxHeight * .85f, widthLimited)
         val cardWidth = cardHeight * ratio
         val spread = kotlin.math.sqrt((ratio / 1.12f).coerceAtLeast(1f))
