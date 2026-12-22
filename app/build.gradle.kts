@@ -13,8 +13,8 @@ android {
         applicationId = "com.upkitestudios.pocketlauncher"
         minSdk        = 26          // Android 8.0 minimum; device compatibility is tested separately.
         targetSdk     = 36
-        versionCode   = 65
-        versionName   = "0.27.3"
+        versionCode   = 66
+        versionName   = "0.28.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

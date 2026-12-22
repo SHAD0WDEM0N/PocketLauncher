@@ -44,7 +44,7 @@ object ResumeIndex {
         require(validSlot(slot))
         return if(slot==AUTO_SLOT)"resume.state" else "slot-$slot.state"
     }
-    fun maxFileBytes(core:CoreSpec)=if(core==CoreSpec.PPSSPP)PspStateEnvelope.MAX_FILE_BYTES else if(core==CoreSpec.FLYCAST)64L*1024*1024 else MAX_STATE_BYTES
+    fun maxFileBytes(core:CoreSpec)=if(core==CoreSpec.PPSSPP)PspStateEnvelope.MAX_FILE_BYTES else if(core==CoreSpec.FLYCAST)64L*1024*1024 else if(core==CoreSpec.MUPEN64)32L*1024*1024 else MAX_STATE_BYTES
     fun key(core:CoreSpec,hash:String):String?{
         val normalized=hash.lowercase(Locale.ROOT)
         return if(normalized.matches(sha))"${core.stateNamespace}/$normalized" else null
@@ -52,6 +52,8 @@ object ResumeIndex {
     fun scan(root:File):Map<String,ResumeSlot>{
         val result=mutableMapOf<String,ResumeSlot>()
         for(core in CoreSpec.entries){
+            // N64 manual in-game states only until device-tested cold resume.
+            if(core==CoreSpec.MUPEN64)continue
             val namespace=File(root,core.stateNamespace)
             for(dir in namespace.listFiles().orEmpty()){
                 if(!dir.isDirectory||!dir.name.matches(sha))continue

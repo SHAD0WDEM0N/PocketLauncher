@@ -9,6 +9,8 @@ permissions:
   contents: read
 jobs:
   build:
+    # Research branch cannot publish normal development artifacts or use the permanent signing key.
+    if: github.ref != 'refs/heads/research/phase-2.18-n64'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:

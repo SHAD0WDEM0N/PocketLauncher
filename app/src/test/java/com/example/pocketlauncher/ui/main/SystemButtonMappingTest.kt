@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SystemButtonMappingTest {
+    @Test fun n64DefaultsMatchPrintedLabelsAndExposeAllCButtons(){
+        val map=SystemButtonMapping.load("N64",null,null)
+        assertEquals("A",SystemButtonMapping.targetLabel("N64",map.target(8)))
+        assertEquals("B",SystemButtonMapping.targetLabel("N64",map.target(0)))
+        assertEquals("Z",SystemButtonMapping.targetLabel("N64",map.target(12)))
+        val labels=(0..15).map{SystemButtonMapping.targetLabel("N64",map.target(it))}
+        assertTrue(labels.containsAll(listOf("C-Up","C-Down","C-Left","C-Right","L","R")))
+        assertEquals(map.encode(),SystemButtonMapping.load("N64",map.encode(),null).encode())
+        assertEquals(1 shl 0,map.apply(1 shl 8))
+        assertEquals(1 shl 1,map.apply(1 shl 0))
+    }
+
     @Test fun dreamcastDefaultsMatchPrintedLabels(){
         val dc=SystemButtonMapping.load("DC",null,null)
         for(id in listOf(8,0,9,1))

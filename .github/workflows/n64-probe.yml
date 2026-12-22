@@ -1,0 +1,37 @@
+name: PocketLauncher N64 licence remediation validation
+on:
+  push:
+    branches: ['research/phase-2.18-n64']
+permissions:
+  contents: read
+concurrency:
+  group: pocketlauncher-n64-probe
+  cancel-in-progress: false
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Run source-probe fixture tests
+        run: python3 -m unittest discover -s tests/security -p test_n64_probe.py -v
+      - name: Install pinned Android NDK and SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Build reduced N64 GLES3 ARM64 core and collect admission evidence
+        run: bash scripts/probe_n64_android.sh
+      - name: Upload review reports only (no APK or core binary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketLauncher-N64-Source-Probe-REPORT
+          path: build/n64-probe-report/
+          if-no-files-found: warn
+          retention-days: 14

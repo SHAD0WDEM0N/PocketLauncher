@@ -150,8 +150,8 @@ class CoreDiagnosticActivity:Activity(){
         refreshOverlay()
     }
     private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
-    private val hardwarePlatform get()=platform=="PSP"||platform=="DC"
-    private fun hardwareRenderer()=if(platform=="DC")DiagnosticRenderer.DREAMCAST_GLES else DiagnosticRenderer.PSP_GLES
+    private val hardwarePlatform get()=platform=="PSP"||platform=="DC"||platform=="N64"
+    private fun hardwareRenderer()=when(platform){"DC"->DiagnosticRenderer.DREAMCAST_GLES;"N64"->DiagnosticRenderer.N64_GLES;else->DiagnosticRenderer.PSP_GLES}
     private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
     private val controllerMapping by lazy{AtomicReference(SystemButtonMapping.load(platform,
         prefs.getString("controller_map_v1",null),prefs.getInt("controller_preset",-1).takeIf{it in 0..3}))}
@@ -211,7 +211,7 @@ class CoreDiagnosticActivity:Activity(){
             setTextColor(Color.WHITE);textSize=16f;gravity=Gravity.CENTER
             setPadding(dp(16),dp(10),dp(16),dp(10))
             setBackgroundColor(0xDD111114.toInt())
-            text=when(platform){"PSP"->"Preparing PSP image…\nB Cancel";"DC"->"Preparing Dreamcast disc…\nB Cancel";else->"Preparing PlayStation disc…\nB Cancel"}
+            text=when(platform){"PSP"->"Preparing PSP image…\nB Cancel";"DC"->"Preparing Dreamcast disc…\nB Cancel";"N64"->"Preparing Nintendo 64 cartridge…\nB Cancel";else->"Preparing PlayStation disc…\nB Cancel"}
             visibility=if(platform=="PS1"||hardwarePlatform)View.VISIBLE else View.GONE
         }
         val layout=FrameLayout(this).apply{
@@ -320,6 +320,9 @@ class CoreDiagnosticActivity:Activity(){
                 if(platform=="PSP")add(("Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
                 })
+                if(platform=="N64")add(("Internal resolution: "+prefs.getInt("n64_resolution",1).coerceIn(1,4)+"× (next launch)") to {
+                    prefs.edit().putInt("n64_resolution",prefs.getInt("n64_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
+                })
                 add(("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")})
                 add("Back" to {go("main")})
             }
@@ -348,7 +351,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Back" to {go("display")})
             "controls"->buildList {
                 add("Remap controls" to {go("remap")})
-                add("Button presets" to {go("presets")})
+                if(platform!="N64")add("Button presets" to {go("presets")})
                 add("Reset controls" to {go("reset_controls")})
                 if(platform=="PS1")add(("Controller: "+if(psxDualshock.get())"DualShock" else "Digital pad") to {
                     enqueue("controller",if(psxDualshock.get())0 else 1)
@@ -387,7 +390,7 @@ class CoreDiagnosticActivity:Activity(){
             "reset_controls"->listOf(
                 "Cancel" to {go("controls")},
                 "Reset $platform controls" to {
-                    saveMapping(SystemButtonMapping.fromPreset(SystemButtonMapping.defaultPreset(platform)))
+                    saveMapping(SystemButtonMapping.default(platform))
                     go("controls")
                 })
             "discs"->buildList {
@@ -489,12 +492,14 @@ class CoreDiagnosticActivity:Activity(){
             val psx=spec==CoreSpec.PCSX
             val psp=spec==CoreSpec.PPSSPP
             val dc=spec==CoreSpec.FLYCAST
-            val hw=psp||dc
+            val n64=spec==CoreSpec.MUPEN64
+            val hw=psp||dc||n64
             if(dc)DreamcastBios.requireInstalled(this)
             fun presentedCount()=if(hw)PocketEngine.nativeHardwareFrames() else video.framesPresented()
-            val rom=if(psx||hw)ByteArray(0) else loadRom(uri)
+            val rom=if(psx||psp||dc)ByteArray(0) else loadRom(uri)
+            if(n64&&!com.example.pocketlauncher.library.N64Cartridge.normalizeInPlace(rom))throw IOException("Invalid Nintendo 64 cartridge")
             if(stopped.get())return
-            val directory=if(dc)DreamcastBios.system(this) else if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else File(filesDir,"libretro/system").apply{mkdirs()}
+            val directory=if(dc)DreamcastBios.system(this) else if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else if(n64)File(filesDir,"libretro/n64/system").apply{mkdirs()} else File(filesDir,"libretro/system").apply{mkdirs()}
             val saveDirectory=if(dc)DreamcastBios.saves(this) else if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
             val discHash=if(psx||dc){
@@ -546,6 +551,12 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 runOnUiThread{if(!isDestroyed)loadingView.text="Starting PPSSPP…\nB Cancel"}
                 hash
+            }else if(n64){
+                val hash=java.security.MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(Locale.ROOT,it.toInt() and 255)}
+                if(!hash.equals(intent.getStringExtra("gameSha").orEmpty(),true))throw IOException("Nintendo 64 cartridge changed; rescan the library")
+                if(intent.getIntExtra("resumeSlot",0)!=0)throw IOException("N64: load manual states from the in-game quick menu")
+                runOnUiThread{if(!isDestroyed)loadingView.text="Starting Nintendo 64…\nB Cancel"}
+                hash
             }else{
                 if(rom.size.toLong()>com.example.pocketlauncher.library.RomIdentity.maxBytes(platform))
                     throw IOException("ROM exceeds platform size limit")
@@ -567,6 +578,7 @@ class CoreDiagnosticActivity:Activity(){
                 if(stopped.get())return
                 val surface=pspSurface.get()?.takeIf{it.isValid}?:throw IOException("GPU surface unavailable")
                 val result=if(dc)PocketEngine.nativeOpenFlycast(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)
+                    else if(n64)PocketEngine.nativeOpenN64(directory.absolutePath,rom,saveDirectory.absolutePath,surface,prefs.getInt("n64_resolution",1))
                     else PocketEngine.nativeOpenPsp(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,pspResolution ?: 1)
                 nativeStarted=result.isBlank()
                 result
@@ -579,7 +591,7 @@ class CoreDiagnosticActivity:Activity(){
             TesterDiagnostics.recorder.opened(storageMode,pspResolution)
             if(hw){
                 // The existing native API reports the attached hardware context, also for PSP.
-                TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),if(dc)"Dreamcast native OpenGL ES" else "PSP native OpenGL ES")
+                TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),when{dc->"Dreamcast native OpenGL ES";n64->"Nintendo 64 native OpenGL ES";else->"PSP native OpenGL ES"})
                 PocketEngine.nativeHardwareOptions(video.scaleMode,video.smooth)
             }
             if(psx){
@@ -589,8 +601,8 @@ class CoreDiagnosticActivity:Activity(){
             val legacyBatteryRoot=File(filesDir,"libretro/saves")
             val batteryRoot=CoreRegistry.batteryNamespace(spec)?.let{File(legacyBatteryRoot,it)} ?: legacyBatteryRoot
             val stateRoot=File(filesDir,"libretro/states")
-            if(!hw){
-                save=(if(psx)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
+            if(!hw||n64){
+                save=(if(psx||n64)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
             }
             stateStore=if(psx||hw)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
             // Resume is explicit. Never silently start a fresh game if the requested state is invalid.
@@ -795,7 +807,7 @@ class CoreDiagnosticActivity:Activity(){
             // Save only after real gameplay and a graceful stop. Never replace a good
             // resume file on cancellation, a rejected resume, or a runtime failure.
             if(frames>0&&gracefulStop&&failure==null&&
-                (platform!="DC")&& // Automatic Dreamcast resume stays disabled until manual state testing passes.
+                (platform!="DC"&&platform!="N64")&& // Hardware-core automatic resume awaits manual state testing.
                 (platform!="PSP"||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&PocketEngine.nativePspStateReady()))){
                 try{stateStore?.save(com.example.pocketlauncher.quick.ResumeIndex.AUTO_SLOT)}
                 catch(e:Exception){
