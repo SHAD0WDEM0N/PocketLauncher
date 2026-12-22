@@ -185,6 +185,11 @@ class RomLibrary(private val context:Context) {
         else game.copy(title=RomIdentity.displayName(record.name+".rom"),canonicalName=record.name,
             matched=true,region=record.region.ifBlank{game.region},language=record.language.ifBlank{game.language})
     }
+    private suspend fun image(url:String,timeoutMs:Int=30000):ByteArray? {
+        val bytes=download(url,6*1024*1024,timeoutMs)?:return null
+        val target=ArtworkMatch.linkTarget(bytes)?:return bytes
+        return download(url.substringBeforeLast('/')+"/"+segment(target),6*1024*1024,timeoutMs)
+    }
     /** Fetch exact cover names before needing GitHub's rate-limited tree API. */
     private suspend fun exactCover(system:String,game:SampleGame,file:File,timeoutMs:Int=12000):String {
         val deadline=android.os.SystemClock.elapsedRealtime()+timeoutMs
@@ -206,7 +211,7 @@ class RomLibrary(private val context:Context) {
             for(url in sources){
                 val budget=deadline-android.os.SystemClock.elapsedRealtime()
                 if(budget<=0)return ""
-                val bytes=download(url,6*1024*1024,minOf(4000L,budget).toInt())?:continue
+                val bytes=image(url,minOf(4000L,budget).toInt())?:continue
                 if(storeCover(file,bytes,portrait=system=="PSP"))return file.absolutePath
             }
         }
@@ -284,8 +289,8 @@ class RomLibrary(private val context:Context) {
             else if(system=="DC")ArtworkMatch.chooseDreamcast(names,game.fileName,game.canonicalName,game.title,game.region)
             else ArtworkMatch.choose(names,game.fileName,game.canonicalName.ifBlank{game.headerTitle},game.title,game.region)
         if(chosen==null){report("No unambiguous Libretro cover");return game}
-        val bytes=download("https://raw.githubusercontent.com/libretro-thumbnails/"+repo+"/master/Named_Boxarts/"+segment(chosen),6*1024*1024)
-            ?:download("https://thumbnails.libretro.com/"+segment(catalogName(system))+"/Named_Boxarts/"+segment(chosen),6*1024*1024)
+        val bytes=image("https://raw.githubusercontent.com/libretro-thumbnails/"+repo+"/master/Named_Boxarts/"+segment(chosen))
+            ?:image("https://thumbnails.libretro.com/"+segment(catalogName(system))+"/Named_Boxarts/"+segment(chosen))
         if(bytes==null){report("Libretro image download failed");return game}
         if(!storeCover(file,bytes,portrait=system=="PSP")){report("Invalid Libretro box cover");return game}
         report("Libretro: "+chosen)

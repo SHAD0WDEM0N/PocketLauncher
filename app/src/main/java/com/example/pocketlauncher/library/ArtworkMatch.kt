@@ -9,6 +9,12 @@ object ArtworkMatch {
     /** Exact, region-preserving filenames are safe to try without a remote index. */
     fun exactCandidates(filename:String,canonical:String,title:String):List<String> =
         listOf(canonical,filename,title).filter{it.isNotBlank()}.map{sanitized(it)+".png"}.distinct()
+    /** Some Libretro covers are Git links: the raw server returns the target file name as text. */
+    fun linkTarget(bytes:ByteArray):String? {
+        if(bytes.size !in 5..512)return null
+        val text=bytes.toString(Charsets.UTF_8)
+        return text.takeIf{it.endsWith(".png")&&!it.contains('/')&&!it.contains('\\')&&it.none(Char::isISOControl)}
+    }
     /** Release names to try directly when the plain name misses, so a cover does not depend on
      * the rate-limited index. Handles dump tags like "(U) [!]" and a leading "The". */
     fun regionalCandidates(filename:String,title:String,region:String):List<String> {
@@ -71,7 +77,8 @@ object ArtworkMatch {
         val tags=Regex("""\(([^()]*)\)""").findAll(canonical+" "+filename).map{it.groupValues[1]}.toList()
         val regions=(listOf(region)+tags).flatMap{it.split(',', '/')}.map{it.trim().lowercase(Locale.ROOT)}.filter{it in setOf("usa","europe","japan","world","australia","korea","china","brazil","germany","france","spain","italy")}
         val regional=matches.filter{candidate->regions.any{r->candidate.lowercase(Locale.ROOT).contains("("+r+")")||candidate.lowercase(Locale.ROOT).contains("("+r+",")||candidate.lowercase(Locale.ROOT).contains(", "+r+")")}}
-        if(regions.isNotEmpty())return regional.singleOrNull()
+        // Betas and demos share the region tag; prefer the finished release over giving up.
+        if(regions.isNotEmpty())return regional.singleOrNull()?:preferredRelease(regional)
         return preferredRelease(matches)
     }
     /** A file name with no region matches every regional release of the same title. Pick a

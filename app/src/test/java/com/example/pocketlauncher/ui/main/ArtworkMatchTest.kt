@@ -34,6 +34,12 @@ class ArtworkMatchTest{
             ArtworkMatch.regionalCandidates("The Legend of Zelda - Ocarina of Time.z64","",""))
         assertEquals("Game (Japan).png",ArtworkMatch.regionalCandidates("Game.z64","","Japan").first())
     }
+    @Test fun betasDoNotBlockAKnownRegionAndLinksAreFollowed(){
+        val names=listOf("Game (USA) (Beta).png","Game (USA).png","Game (Europe).png")
+        assertEquals("Game (USA).png",ArtworkMatch.choose(names,"Game (Uncensored).z64","","Game","USA"))
+        assertEquals("Game (USA).png",ArtworkMatch.linkTarget("Game (USA).png".toByteArray()))
+        assertNull(ArtworkMatch.linkTarget("<html>not found</html>".toByteArray()))
+    }
     @Test fun adaptiveShape(){
         assertEquals(1f,MuseumMeshes.collectorCase(1f).width,.001f)
         assertEquals(1.4f,MuseumMeshes.collectorCase(1.4f).width,.001f)
