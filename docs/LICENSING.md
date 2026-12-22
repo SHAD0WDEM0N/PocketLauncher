@@ -9,6 +9,7 @@ PocketLauncher's own source is licensed under the GNU GPL, version 3 or (at your
 A text search of the pinned core sources found that the earlier non-commercial cores (Snes9x, Genesis Plus GX) are no longer built. It was not a file-by-file audit of every linked dependency. Open points before a public release:
 
 - PPSSPP: several compiled headers say "version 2.0" without "or later" (for example `Common/ArmEmitter.cpp`, `Common/CPUDetect.cpp`, `Core/ELF/PrxDecrypter.h`), while the README says "GPL 2.0 (and later)". PPSSPP also compiles GPLv3 xBRZ. Confirm the intended grant with upstream.
+- PPSSPP reply received 2026-12-22 (relayed by the project owner), on the version 2.0 header question: "I believe so yes. PPSSPP is a bit of a mix of GPL2+ and GPL3+ but so far I haven't heard any objections. You must of course release the source to your combined emulator, if that's what you're doing and not just a frontend." PocketLauncher loads cores in-process, so treat it as a combined program: give everyone who receives an APK the complete corresponding source (launcher, cores, patches, build scripts). This is encouraging, not a formal grant from every contributor. Keep the original message.
 - bsnes-mercury: GPLv3. Confirm provenance of the DSP3/DSP4/ST0010 code shared with Snes9x authors.
 - Flycast: compiles GPLv3 xBRZ; review the remaining bundled dependencies.
 - Confirm that complete corresponding source, including patches, stays available for every distributed APK. CI artifacts expire after 30 days.
