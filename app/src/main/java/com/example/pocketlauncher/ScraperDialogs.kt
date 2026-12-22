@@ -91,11 +91,22 @@ class ScraperDialogs(private val activity:MainActivity,private val vm:MainViewMo
                     var done=0
                     val twilightClient=TwilightClient()
                     library.beginArtworkScan()
-                    original.map{sys->if(onlySystem!=null&&sys.shortName!=onlySystem)sys else sys.copy(games=sys.games.map{game->
-                        done++;vm.scrapeProgress(provider,done,count,game.title)
-                        try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(sys.shortName+" / "+game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(sys.shortName+" / "+game.title+": "+it)}}
-                        catch(e:IOException){logs.add(game.title+": "+safeError(e));game}
-                    })}.also{library.save(LibrarySnapshot(rootPath,it))}
+                    val working=original.toMutableList()
+                    for(index in working.indices){
+                        val sys=working[index]
+                        if(onlySystem!=null&&sys.shortName!=onlySystem)continue
+                        val games=sys.games.toMutableList()
+                        for(i in games.indices){
+                            val game=games[i]
+                            done++;vm.scrapeProgress(provider,done,count,game.title)
+                            games[i]=try{if(twilight)library.twilightArtwork(sys.shortName,game,twilightClient){logs.add(sys.shortName+" / "+game.title+": "+it)} else library.libretroArtwork(sys.shortName,game,replace){logs.add(sys.shortName+" / "+game.title+": "+it)}}
+                            catch(e:IOException){logs.add(game.title+": "+safeError(e));game}
+                            // Save as we go, so closing the app keeps the covers already found.
+                            if(done%10==0){working[index]=sys.copy(games=games.toList());library.save(LibrarySnapshot(rootPath,working.toList()))}
+                        }
+                        working[index]=sys.copy(games=games.toList())
+                    }
+                    working.toList().also{library.save(LibrarySnapshot(rootPath,it))}
                 }
                 val covers=systems.filter{onlySystem==null||it.shortName==onlySystem}.sumOf{it.games.count{g->g.hasCoverArt}}
                 val summary="$covers/$count box covers • $provider"

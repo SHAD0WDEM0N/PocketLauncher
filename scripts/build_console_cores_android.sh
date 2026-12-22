@@ -32,7 +32,7 @@ record_source(){
   printf '%s\n' "Corresponding source: https://github.com/$repo/tree/$pin" > "$LICENSES/$id-source.txt"
   if [[ "$id" == bsnesmercury ]]; then
     printf '%s\n' "Local ARM64 coroutine correction: scripts/patch_bsnes_arm64.py; included in corresponding source archive" >> "$LICENSES/$id-source.txt"
-    printf '%s\n' "DSP-3, DSP-4 and ST-0010 high-level emulation removed: scripts/patch_bsnes_hle.py" >> "$LICENSES/$id-source.txt"
+    printf '%s\n' "DSP-3, DSP-4, ST-0010 and Cx4 high-level emulation removed: scripts/patch_bsnes_hle.py" >> "$LICENSES/$id-source.txt"
     git -C "$src" ls-files -z | tar -C "$src" --null -T - --transform="s,^,$id/," -czf "$ROOT/build/core-sources/$id-$pin.tar.gz"
   else
     git -C "$src" archive --prefix="$id/" --format=tar.gz "$pin" > "$ROOT/build/core-sources/$id-$pin.tar.gz"
