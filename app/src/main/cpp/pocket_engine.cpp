@@ -31,7 +31,7 @@ bool isPsx=false, isMgba=false, isPsp=false, isFlycast=false, isN64=false;
 int16_t flycastTriggers[2]={0,0};
 int pspResolution=1, n64Resolution=1;
 // Owner-selectable N64 graphics switches; 0 keeps the core defaults.
-constexpr int N64_ACCURATE_BLENDING=1, N64_NATIVE_2D=2;
+constexpr int N64_ACCURATE_BLENDING=1, N64_NATIVE_2D=2, N64_SMOOTH_JOINS=4, N64_SYNC_COLOR=8;
 int n64Graphics=0;
 int* n64StateResult=nullptr;
 constexpr size_t N64_MAX_STATE_BYTES=32u*1024u*1024u;
@@ -137,6 +137,8 @@ bool environment(unsigned cmd,void* data){
             if(!strcmp(v->key,"mupen64plus-ThreadedRenderer")||!strcmp(v->key,"mupen64plus-alt-map")){v->value="False";return true;}
             if(!strcmp(v->key,"mupen64plus-EnableLegacyBlending")){v->value=(n64Graphics&N64_ACCURATE_BLENDING)?"False":"True";return true;}
             if(!strcmp(v->key,"mupen64plus-EnableNativeResTexrects")){v->value=(n64Graphics&N64_NATIVE_2D)?"Optimized":"Disabled";return true;}
+            if((n64Graphics&N64_SMOOTH_JOINS)&&!strcmp(v->key,"mupen64plus-CorrectTexrectCoords")){v->value="Force";return true;}
+            if((n64Graphics&N64_SYNC_COLOR)&&!strcmp(v->key,"mupen64plus-EnableCopyColorToRDRAM")){v->value="Sync";return true;}
             if(!strcmp(v->key,"mupen64plus-aspect")){v->value="4:3";return true;}
             if(!strcmp(v->key,"mupen64plus-43screensize")){static const char* values[]={"320x240","640x480","960x720","1280x960"};v->value=values[n64Resolution-1];return true;}
             if(!strcmp(v->key,"mupen64plus-pak1")){v->value="memory";return true;}
@@ -425,7 +427,7 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenN64)(JNIEnv* env,jobject,jstring 
     const bool attached=hardware.attach(window);ANativeWindow_release(window);
     if(!attached)return env->NewStringUTF("Unable to attach N64 surface");
     n64Resolution=std::clamp(static_cast<int>(resolution),1,4);
-    n64Graphics=static_cast<int>(graphics)&(N64_ACCURATE_BLENDING|N64_NATIVE_2D);
+    n64Graphics=static_cast<int>(graphics)&(N64_ACCURATE_BLENDING|N64_NATIVE_2D|N64_SMOOTH_JOINS|N64_SYNC_COLOR);
     if(!openCore(str(env,dir),str(env,saves),"mupen64")){
         const std::string why=error;closeCore();return env->NewStringUTF(why.c_str());
     }

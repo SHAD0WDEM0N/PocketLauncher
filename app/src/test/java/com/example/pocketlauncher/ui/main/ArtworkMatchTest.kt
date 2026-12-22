@@ -8,7 +8,11 @@ class ArtworkMatchTest{
         val names=listOf("Example (USA).png","Example (Japan).png","Example 2 (USA).png")
         assertEquals(names[0],ArtworkMatch.choose(names,"Example (USA).gba","","Example","USA"))
         assertEquals(names[1],ArtworkMatch.choose(names,"Example.gba","","Example","Japan"))
-        assertNull(ArtworkMatch.choose(names,"Example.gba","","Example",""))
+        // No region in the file name: prefer the USA release rather than showing nothing.
+        assertEquals(names[0],ArtworkMatch.choose(names,"Example.gba","","Example",""))
+        assertNull(ArtworkMatch.choose(names,"Example (Europe).gba","","Example",""))
+        val releases=listOf("Game (USA) (Beta).png","Game (Europe).png","Game (USA) (Rev 1).png","Game (USA).png")
+        assertEquals("Game (USA).png",ArtworkMatch.choose(releases,"Game.z64","","Game",""))
         assertNull(ArtworkMatch.choose(names,"Unrelated.gba","","Unrelated",""))
     }
     @Test fun exactPathsAcrossConsoleFormats(){

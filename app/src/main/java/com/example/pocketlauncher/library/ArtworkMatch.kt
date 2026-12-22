@@ -60,6 +60,17 @@ object ArtworkMatch {
         val tags=Regex("""\(([^()]*)\)""").findAll(canonical+" "+filename).map{it.groupValues[1]}.toList()
         val regions=(listOf(region)+tags).flatMap{it.split(',', '/')}.map{it.trim().lowercase(Locale.ROOT)}.filter{it in setOf("usa","europe","japan","world","australia","korea","china","brazil","germany","france","spain","italy")}
         val regional=matches.filter{candidate->regions.any{r->candidate.lowercase(Locale.ROOT).contains("("+r+")")||candidate.lowercase(Locale.ROOT).contains("("+r+",")||candidate.lowercase(Locale.ROOT).contains(", "+r+")")}}
-        return regional.singleOrNull()
+        if(regions.isNotEmpty())return regional.singleOrNull()
+        return preferredRelease(matches)
+    }
+    /** A file name with no region matches every regional release of the same title. Pick a
+     * finished release (USA, then World, Europe, Japan) instead of showing no cover. */
+    private fun preferredRelease(matches:List<String>):String? {
+        val released=matches.filterNot{Regex("""(?i)\((beta|proto|demo|sample)[^)]*\)""").containsMatchIn(it)}
+        for(region in listOf("usa","world","europe","japan")){
+            val tag=Regex("""(?i)\((?:[^)]*, )?"""+region+"""(?:, [^)]*)?\)""")
+            released.filter{tag.containsMatchIn(it)}.minWithOrNull(compareBy<String>{it.length}.thenBy{it})?.let{return it}
+        }
+        return null
     }
 }
