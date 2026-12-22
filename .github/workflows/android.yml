@@ -55,7 +55,7 @@ jobs:
       - name: Verify development ARM64 APK
         if: github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && github.ref != 'refs/heads/dev/phase-2.16-core-trial' && github.ref != 'refs/heads/dev/phase-2.17-dreamcast')
         run: |
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.example.pocketlauncher.coretrial'"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.upkitestudios.pocketlauncher.coretrial'"
           python3 - <<'PY'
           import zipfile
           with zipfile.ZipFile("app/build/outputs/apk/debug/app-debug.apk") as apk:

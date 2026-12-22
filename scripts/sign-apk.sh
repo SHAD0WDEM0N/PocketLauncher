@@ -31,7 +31,7 @@ python3 - <<'PY'
 import pathlib, re, zipfile
 apk = pathlib.Path("dist/PocketLauncher-ARM64.apk")
 badging = pathlib.Path("dist/package.txt").read_text()
-assert "name='com.example.pocketlauncher'" in badging, badging
+assert "name='com.upkitestudios.pocketlauncher'" in badging, badging
 version = re.search(r"versionName='([0-9]+\.[0-9]+\.[0-9]+)'", badging)
 assert version, badging
 pathlib.Path("dist/version.txt").write_text("v"+version.group(1)+"\n")

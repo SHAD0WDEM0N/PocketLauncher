@@ -13,7 +13,7 @@ import re
 import xml.etree.ElementTree as ET
 import zipfile
 
-PACKAGE = "com.example.pocketlauncher"
+PACKAGE = "com.upkitestudios.pocketlauncher"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 INTERNAL_PERMISSION = PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 EXPECTED_PERMISSIONS = {

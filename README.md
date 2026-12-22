@@ -234,3 +234,7 @@ PocketLauncher is an independent project and is not affiliated with the manufact
 **Made for handheld gaming enthusiasts, by a handheld gaming enthusiast.**
 
 Thank you for being part of the journey.
+
+## License
+
+PocketLauncher's own source is GPL-3.0-or-later; see [LICENSE](LICENSE). Bundled emulator cores keep their own licences; see [docs/LICENSING.md](docs/LICENSING.md).
