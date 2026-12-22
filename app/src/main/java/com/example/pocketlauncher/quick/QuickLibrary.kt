@@ -52,8 +52,6 @@ object ResumeIndex {
     fun scan(root:File):Map<String,ResumeSlot>{
         val result=mutableMapOf<String,ResumeSlot>()
         for(core in CoreSpec.entries){
-            // N64 manual in-game states only until device-tested cold resume.
-            if(core==CoreSpec.MUPEN64)continue
             val namespace=File(root,core.stateNamespace)
             for(dir in namespace.listFiles().orEmpty()){
                 if(!dir.isDirectory||!dir.name.matches(sha))continue

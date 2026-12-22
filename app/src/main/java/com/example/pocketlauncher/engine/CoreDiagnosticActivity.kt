@@ -312,7 +312,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Load from slot" to {enqueue("load")},
                 "Delete slot" to {go("delete")},
                 "Back" to {go("main")})
-            "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {explicitExit.set(true);if(platform=="PSP"){stateBusy=true;menuNote.text="Saving automatic resume…"};stopped.set(true);if(!running)finish()})
+            "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {explicitExit.set(true);if(platform=="PSP"||platform=="N64"){stateBusy=true;menuNote.text="Saving automatic resume…"};stopped.set(true);if(!running)finish()})
             "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
             "display"->if(hardwarePlatform)buildList<Pair<String,()->Unit>>{
                 add(("Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "")) to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()})
@@ -560,7 +560,6 @@ class CoreDiagnosticActivity:Activity(){
             }else if(n64){
                 val hash=java.security.MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(Locale.ROOT,it.toInt() and 255)}
                 if(!hash.equals(intent.getStringExtra("gameSha").orEmpty(),true))throw IOException("Nintendo 64 cartridge changed; rescan the library")
-                if(intent.getIntExtra("resumeSlot",0)!=0)throw IOException("N64: load manual states from the in-game quick menu")
                 runOnUiThread{if(!isDestroyed)loadingView.text="Starting Nintendo 64…\nB Cancel"}
                 hash
             }else{
@@ -816,13 +815,17 @@ class CoreDiagnosticActivity:Activity(){
             // Save only after real gameplay and a graceful stop. Never replace a good
             // resume file on cancellation, a rejected resume, or a runtime failure.
             if(frames>0&&gracefulStop&&failure==null&&
-                (platform!="DC"&&platform!="N64")&& // Hardware-core automatic resume awaits manual state testing.
-                (platform!="PSP"||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&PocketEngine.nativePspStateReady()))){
+                platform!="DC"&& // Dreamcast automatic resume awaits manual state testing.
+                // Hardware cores serialize through their GPU context, so only save on a confirmed exit.
+                ((platform!="PSP"&&platform!="N64")||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&
+                    (platform!="PSP"||PocketEngine.nativePspStateReady())))){
+                // Keep the cartridge save safe before asking the N64 core to serialize.
+                if(platform=="N64")try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Save before resume state failed",e)}
                 try{stateStore?.save(com.example.pocketlauncher.quick.ResumeIndex.AUTO_SLOT)}
                 catch(e:Exception){
                     TesterDiagnostics.recorder.event(DiagnosticEvent.AUTO_STATE_FAILED)
                     Log.w("PocketLibretro","Automatic resume save failed",e)
-                    if(platform=="PSP")runOnUiThread{if(!isDestroyed)Toast.makeText(this,"Automatic resume not saved: "+(e.message?:"State unavailable"),Toast.LENGTH_LONG).show()}
+                    if(platform=="PSP"||platform=="N64")runOnUiThread{if(!isDestroyed)Toast.makeText(this,"Automatic resume not saved: "+(e.message?:"State unavailable"),Toast.LENGTH_LONG).show()}
                 }
             }
             if(frames>0)try{save?.flush()}catch(e:Exception){TesterDiagnostics.recorder.event(DiagnosticEvent.BATTERY_SAVE_FAILED);Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}

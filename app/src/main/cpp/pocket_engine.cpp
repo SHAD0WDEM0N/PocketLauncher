@@ -580,7 +580,6 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyte
     if(!loaded||stopRequested||!state)return JNI_FALSE;
     // PSP must already have completed boot on its owner/GL thread.
     if(isPsp&&(!runs||!pspStateReady||!pspStateReady()))return JNI_FALSE;
-    if(isN64&&!runs)return JNI_FALSE;
     jsize size=env->GetArrayLength(state);
     if(size<=0||static_cast<size_t>(size)>(isPsp?PSP_MAX_STATE_BYTES:isFlycast?FLYCAST_MAX_STATE_BYTES:isN64?N64_MAX_STATE_BYTES:RETRO_MAX_STATE_BYTES))return JNI_FALSE;
     if(isN64&&static_cast<size_t>(size)!=fn_retro_serialize_size())return JNI_FALSE;

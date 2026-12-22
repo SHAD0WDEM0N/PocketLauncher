@@ -9,7 +9,7 @@ Mupen64Plus-Next pinned at `8623e490a8773fcb6c10f424cebbdb0ac44e88ea`. ARM64, ND
 - Cartridge formats: z64, v64, n64. Header magic, bounded 4 KiB to 64 MiB read, word-order normalization and canonical SHA-1/CRC. No rewriting the user's SD card ROM.
 - GLES GPU renderer, 4:3 default, 1x–4x internal resolution (relaunch); whole-screen/stretch settings remain per platform.
 - Per-system controls, A/B labels, Z trigger, L/R and C buttons, left/right analogue axes. Default Start+Select shortcut inherits the global setting; no changes to other platforms.
-- SRAM/EEPROM/FlashRAM/Controller Pak backing memory stored in the N64-specific namespace; manual save slots supported by the host. Cold/automatic resume is disabled until physical-device tests pass.
+- SRAM/EEPROM/FlashRAM/Controller Pak backing memory stored in the N64-specific namespace; manual save slots supported by the host. Saved slots and the automatic state written on a confirmed exit can be resumed from Quick Access (awaiting physical-device testing).
 - Cartridge only; no 64DD, Transfer Pak, archived ROMs or multiplayer in this phase. No commercial ROMs or BIOS included.
 
 ## Local personal testing only
