@@ -4,6 +4,7 @@
 #include <EGL/eglext.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <dlfcn.h>
 
 HardwareVideo* HardwareVideo::owner=nullptr;
@@ -107,6 +108,9 @@ bool HardwareVideo::present(unsigned w,unsigned h) {
     GLboolean mask[4];GLfloat clear[4];
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&draw);
     glGetBooleanv(GL_COLOR_WRITEMASK,mask);glGetFloatv(GL_COLOR_CLEAR_VALUE,clear);
+    // Cores (GLideN64 in particular) can leave GL errors queued. Clear them so that
+    // only an error raised by this presentation is treated as a failure.
+    for(int i=0;i<16&&glGetError()!=GL_NO_ERROR;++i){}
     glDisable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
     const double sx=static_cast<double>(sw)/w,sy=static_cast<double>(sh)/h;
@@ -123,7 +127,10 @@ bool HardwareVideo::present(unsigned w,unsigned h) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(read));glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(draw));
     glColorMask(mask[0],mask[1],mask[2],mask[3]);glClearColor(clear[0],clear[1],clear[2],clear[3]);
     if(scissor)glEnable(GL_SCISSOR_TEST);
-    if(status!=GL_NO_ERROR)return fail("frame blit failed");
+    if(status!=GL_NO_ERROR){
+        char stage[48];std::snprintf(stage,sizeof(stage),"frame blit failed (GL 0x%04X)",static_cast<unsigned>(status));
+        return fail(stage);
+    }
     if(!eglSwapBuffers(display,surface))return fail("surface swap failed");
     ++count;return true;
 }

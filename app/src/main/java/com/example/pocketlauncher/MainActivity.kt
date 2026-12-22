@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
         val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
             .setTitle(app.label).setItems(labels.toTypedArray()){_,i->
                 // Android shows its own confirmation; the package receiver refreshes the library.
-                if(i==uninstall)launchNative(Intent(Intent.ACTION_DELETE,android.net.Uri.fromParts("package",app.packageName,null)))
+                if(i==uninstall)keepPlaceOnResume=launchNative(Intent(Intent.ACTION_DELETE,android.net.Uri.fromParts("package",app.packageName,null)))
                 else if(i<options.size)viewModel.updateAppOption(app.id,options[i].second)
                 else if(!viewModel.toggleHomePin(app.id))Toast.makeText(this,"Unable to pin app (limit ${HomeLayout.MAX_PINS})",Toast.LENGTH_SHORT).show()
             }
@@ -376,6 +376,8 @@ class MainActivity : ComponentActivity() {
     private var manualTarget:String?=null
     private var pickingFolder=false
     private var resetOnResume=false
+    // Android's uninstall prompt pauses us; returning from it should not jump to Home.
+    private var keepPlaceOnResume=false
     private var gameRunning=false
     private var scanJob:kotlinx.coroutines.Job?=null
     private val updater by lazy{com.example.pocketlauncher.update.UpdateManager(this)}
@@ -672,7 +674,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         clearDirection()
         viewModel.clearHeld()
-        if(!gameRunning&&!pickingFolder&&!homeRolePending)resetOnResume=true
+        if(!gameRunning&&!pickingFolder&&!homeRolePending&&!keepPlaceOnResume)resetOnResume=true
         super.onPause()
     }
     override fun onNewIntent(intent:Intent){
@@ -693,6 +695,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume(){
         super.onResume()
         nativeLaunching=false
+        keepPlaceOnResume=false
         if(resetOnResume&&!gameRunning&&!pickingFolder){viewModel.goHome();resetOnResume=false}
         refreshAndroidApps()
         refreshQuickStates()
