@@ -58,3 +58,7 @@ signing.properties
 /app/src/main/assets/licenses/genesis-*.txt
 /app/src/main/assets/licenses/pcsx-*.txt
 /app/src/main/assets/licenses/ppsspp-*.txt
+
+# Python caches
+__pycache__/
+*.pyc
