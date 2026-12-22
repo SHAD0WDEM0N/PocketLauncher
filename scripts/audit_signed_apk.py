@@ -14,6 +14,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 PACKAGE = "com.upkitestudios.pocketlauncher"
+# Kotlin/Java namespace: component class names keep it even though the app ID differs.
+NAMESPACE = "com.example.pocketlauncher"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 INTERNAL_PERMISSION = PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 EXPECTED_PERMISSIONS = {
@@ -29,7 +31,7 @@ LIBS = {
 }
 CORE_IDS = ("mgba", "fceumm", "bsnesmercury", "blastem", "gearsystem", "pcsx", "ppsspp", "flycast")
 EXPORTED = {
-    ("activity", PACKAGE + ".MainActivity"): None,
+    ("activity", NAMESPACE + ".MainActivity"): None,
     ("receiver", "androidx.profileinstaller.ProfileInstallReceiver"): "android.permission.DUMP",
 }
 
@@ -42,7 +44,7 @@ def attr(node, name, default=None):
 
 def qualify(name):
     require(bool(name), "Component has no name")
-    return PACKAGE + name if name.startswith(".") else PACKAGE + "." + name if "." not in name else name
+    return NAMESPACE + name if name.startswith(".") else NAMESPACE + "." + name if "." not in name else name
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()

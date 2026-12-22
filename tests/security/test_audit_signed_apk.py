@@ -47,6 +47,13 @@ class SecurityGateTest(unittest.TestCase):
         self.assertEqual(len(report["native_libraries"]),11)
         self.assertEqual(set(report["core_source_notices"]),{"mgba","fceumm","bsnesmercury","blastem","gearsystem","pcsx","ppsspp","flycast"})
 
+    def test_namespace_matches_gradle(self):
+        """The app ID may differ from the namespace that component class names use."""
+        gradle=(Path(__file__).resolve().parents[2]/"app/build.gradle.kts").read_text()
+        self.assertIn('namespace  = "'+gate.NAMESPACE+'"',gradle)
+        self.assertIn('applicationId = "'+gate.PACKAGE+'"',gradle)
+        self.assertIn(("activity",gate.NAMESPACE+".MainActivity"),gate.EXPORTED)
+
     def test_unexpected_permission(self):
         ET.SubElement(self.root,"uses-permission",{A+"name":"android.permission.READ_SMS"})
         with self.assertRaisesRegex(ValueError,"Permission allowlist changed"):self.run_audit()
