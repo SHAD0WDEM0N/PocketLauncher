@@ -12,6 +12,8 @@ jobs:
     # Research branch cannot publish normal development artifacts or use the permanent signing key.
     if: github.ref != 'refs/heads/research/phase-2.18-n64'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 75
     steps:
       # Only master and the explicit owner core-trial branch use the permanent signer.
@@ -46,6 +48,8 @@ jobs:
         run: bash scripts/build_ppsspp_android.sh
       - name: Build pinned Flycast Dreamcast core (retail BIOS required)
         run: bash scripts/build_flycast_android.sh
+      - name: Build pinned Nintendo 64 core (owner testing only)
+        run: bash scripts/probe_n64_android.sh --owner-draft-build
       - name: Verify pinned core inventory and source archives
         run: python3 scripts/check_core_inventory.py
       - name: Native host resume and border regression
@@ -75,6 +79,7 @@ jobs:
               assert "lib/arm64-v8a/libpcsx_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libppsspp_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libflycast_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libmupen64_libretro.so" in libs, libs
               assert "assets/ppsspp-system.zip" in apk.namelist()
               assert "assets/licenses/ppsspp-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/mgba-MPL-2.0.txt" in apk.namelist()
@@ -84,7 +89,7 @@ jobs:
               assert "assets/licenses/gearsystem-GPL-3.0.txt" in apk.namelist()
               assert "assets/licenses/pcsx-GPL-2.0.txt" in apk.namelist()
               assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
-              print("ARM64 host and all eight cores verification PASS")
+              print("ARM64 host and all nine cores verification PASS")
           PY
       - name: Assemble signed upgrade candidate
         if: (github.ref == 'refs/heads/master' || (github.ref == 'refs/heads/dev/phase-2.16-core-trial' || github.ref == 'refs/heads/dev/phase-2.17-dreamcast')) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -101,19 +106,13 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print dist/PocketLauncher-ARM64.apk > dist/merged-manifest.xml
           python3 scripts/audit_signed_apk.py dist/PocketLauncher-ARM64.apk dist/merged-manifest.xml dist/security-audit.json
-      - uses: actions/upload-artifact@v4
+      - name: Save signed APK to a draft release (visible to repository writers only)
         if: (github.ref == 'refs/heads/master' || (github.ref == 'refs/heads/dev/phase-2.16-core-trial' || github.ref == 'refs/heads/dev/phase-2.17-dreamcast')) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-        with:
-          name: ${{ (github.ref == 'refs/heads/dev/phase-2.16-core-trial' || github.ref == 'refs/heads/dev/phase-2.17-dreamcast') && 'PocketLauncher-SIGNED-UPDATE-ARM64' || 'PocketLauncher-SIGNED-ARM64' }}
-          path: |
-            dist/PocketLauncher-ARM64.apk
-            dist/PocketLauncher-ARM64.apk.sha256
-            dist/signing-certificate.txt
-            dist/version.txt
-            dist/security-audit.json
-            dist/merged-manifest.xml
-          if-no-files-found: error
-          retention-days: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="owner-test-$(cat dist/version.txt)-run${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" dist/PocketLauncher-ARM64.apk dist/PocketLauncher-ARM64.apk.sha256 dist/security-audit.json --draft --target "$GITHUB_SHA" --title "Owner test $(cat dist/version.txt) (do not publish)" --notes "Private test build. N64 graphics licence unconfirmed: do not publish or share. Source commit $GITHUB_SHA."
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && github.ref != 'refs/heads/dev/phase-2.16-core-trial' && github.ref != 'refs/heads/dev/phase-2.17-dreamcast')
         with:
@@ -132,6 +131,7 @@ jobs:
           name: PocketLauncher-core-sources
           path: |
             build/core-sources/*.tar.gz
+            build/core-sources/*.patch
             scripts/build_mgba_android.sh
             scripts/build_console_cores_android.sh
             scripts/build_ppsspp_android.sh
@@ -140,6 +140,8 @@ jobs:
             scripts/inspect_flycast_probe.py
             scripts/patch_ppsspp_state.py
             scripts/patch_bsnes_arm64.py
+            scripts/probe_n64_android.sh
+            scripts/patch_n64_gpl_conflicts.py
             docs/core-inventory.json
           if-no-files-found: error
           retention-days: 30

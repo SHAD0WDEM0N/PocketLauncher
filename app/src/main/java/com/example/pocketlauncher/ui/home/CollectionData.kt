@@ -28,4 +28,4 @@ val emptySystems = listOf(
     SampleSystem("Dreamcast", "DC", emptyList()),
     SampleSystem("Nintendo 64", "N64", emptyList())
 )
-val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "BIOS", "Manage systems", "Appearance", "Default home app", "Personalisation", "GPU diagnostics", "Tester diagnostics", "Return")
+val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "BIOS", "Manage systems", "Appearance", "Default home app", "Personalisation", "GPU diagnostics", "Tester diagnostics", "Licences", "Return")

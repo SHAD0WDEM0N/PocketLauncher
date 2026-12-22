@@ -237,7 +237,7 @@ fun CollectionScreen(state: PocketUiState,
                         }
                         }
                         Spacer(Modifier.height((5 * unit).dp))
-                        Text(if (state.engineReady) "LIBRETRO HOST READY • 6 CORES" else "JNI ENGINE UNAVAILABLE", color = palette.muted, fontSize = (10 * unit).sp)
+                        Text(if (state.engineReady) "LIBRETRO HOST READY • ${com.example.pocketlauncher.engine.CoreSpec.entries.size} CORES" else "JNI ENGINE UNAVAILABLE", color = palette.muted, fontSize = (10 * unit).sp)
                     }
                 }
                 Screen.DETAILS -> if(game != null) {

@@ -772,7 +772,7 @@ class MainActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
             launch {
                 viewModel.actions.collect { action ->
-                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT,LibraryAction.PERSONALISATION,LibraryAction.GPU_DIAGNOSTIC,LibraryAction.TESTER_DIAGNOSTICS))) {
+                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT,LibraryAction.PERSONALISATION,LibraryAction.GPU_DIAGNOSTIC,LibraryAction.TESTER_DIAGNOSTICS,LibraryAction.LICENCES))) {
                         if(action==LibraryAction.STOP_ENRICHMENT){
                             if(viewModel.uiState.value.onlineEnrichment){
                                 viewModel.scrapeProgress("Stopping online matching",0,1,"Keeping imported games…",online=true)
@@ -791,6 +791,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         else if(action==LibraryAction.TESTER_DIAGNOSTICS){com.example.pocketlauncher.engine.TesterReportDialog.show(this@MainActivity)}
+                        else if(action==LibraryAction.LICENCES){com.example.pocketlauncher.ui.LicencesDialog.show(this@MainActivity)}
                         else if(action==LibraryAction.UPDATE){updater.show()}
                         else if(action==LibraryAction.BIOS){biosMenu()}
                         else if(action==LibraryAction.PERSONALISATION){personalisationMenu()}

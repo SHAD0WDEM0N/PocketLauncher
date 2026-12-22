@@ -47,6 +47,8 @@ jobs:
         run: bash scripts/build_ppsspp_android.sh
       - name: Build pinned Flycast Dreamcast core (retail BIOS required)
         run: bash scripts/build_flycast_android.sh
+      - name: Build pinned Nintendo 64 core (owner testing only)
+        run: bash scripts/probe_n64_android.sh --owner-draft-build
       - name: Verify pinned core inventory and source archives
         run: python3 scripts/check_core_inventory.py
       - name: Native host resume and border regression

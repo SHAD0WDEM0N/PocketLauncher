@@ -100,6 +100,18 @@
       ],
       "status": "candidate",
       "review": "ARM64 source-only probe passed. Local retail-only patch excludes BIOS-derived font, arcade flash and printer resources and requires user BIOS. Review all compiled-code and dependency grants, including xBRZ and reios provenance, before any public release; no claim of legal approval."
+    },
+    {
+      "id": "mupen64",
+      "repo": "libretro/mupen64plus-libretro-nx",
+      "revision": "8623e490a8773fcb6c10f424cebbdb0ac44e88ea",
+      "license": "GPL-2.0-or-later (maintainer statement; GLideN64 unconfirmed)",
+      "notice": "mupen64-GPL-2.0.txt",
+      "systems": [
+        "N64"
+      ],
+      "status": "candidate",
+      "review": "Maintainer m4xw stated GPL 2+ on 2026-12-22. GLideN64 grant still unconfirmed: owner testing only, do not distribute."
     }
   ]
 }

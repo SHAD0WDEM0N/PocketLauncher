@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 MODE="${1:-}"
-if [[ -n "$MODE" && "$MODE" != "--local-private-build" ]]; then
+if [[ -n "$MODE" && "$MODE" != "--local-private-build" && "$MODE" != "--owner-draft-build" ]]; then
   echo "Usage: $0 [--local-private-build]" >&2; exit 2
 fi
 if [[ "$MODE" == "--local-private-build" && "${GITHUB_ACTIONS:-}" == "true" ]]; then
@@ -67,14 +67,14 @@ test -s "$CORE" && test -s "$WORK/n64.map"
 "$READELF" -h -l -d --dyn-syms --wide "$CORE" > "$REPORT/elf.txt"
 gzip -c "$WORK/n64.map" > "$REPORT/link-map.txt.gz"
 python3 "$ROOT/scripts/inspect_n64_probe.py" "$SRC" "$OBJ" "$WORK/n64.map" "$REPORT"
-if [[ "$MODE" == "--local-private-build" ]]; then
+if [[ -n "$MODE" ]]; then
   OUT="$ROOT/app/src/main/jniLibs/arm64-v8a"
   mkdir -p "$OUT" "$ROOT/app/src/main/assets/licenses" "$ROOT/build/core-sources"
   cp "$CORE" "$OUT/libmupen64_libretro.so"
-  git -C "$SRC" archive --format=tar.gz -o "$ROOT/build/core-sources/mupen64plus-next-${PIN}.tar.gz" "$PIN"
-  cp "$REPORT/pocketlauncher-n64-remediation.patch" "$ROOT/build/core-sources/mupen64plus-next-${PIN}-remediation.patch"
+  git -C "$SRC" archive --format=tar.gz -o "$ROOT/build/core-sources/mupen64-${PIN}.tar.gz" "$PIN"
+  cp "$REPORT/pocketlauncher-n64-remediation.patch" "$ROOT/build/core-sources/mupen64-${PIN}-remediation.patch"
   cp "$SRC/LICENSE" "$ROOT/app/src/main/assets/licenses/mupen64-GPL-2.0.txt"
-  printf 'Mupen64Plus-Next %s\nPersonal testing only; xBRZ and pre-26 private graphics API excluded; complete GPL compatibility review outstanding.\nSource: https://github.com/libretro/mupen64plus-libretro-nx\nBuild recipe: scripts/probe_n64_android.sh\n' "$PIN" > "$ROOT/app/src/main/assets/licenses/mupen64-source.txt"
+  printf 'Mupen64Plus-Next %s\nOwner testing only; xBRZ and pre-26 private graphics API excluded; complete GPL compatibility review outstanding.\nSource: https://github.com/libretro/mupen64plus-libretro-nx/tree/%s\nBuild recipe: scripts/probe_n64_android.sh\n' "$PIN" "$PIN" > "$ROOT/app/src/main/assets/licenses/mupen64-source.txt"
   echo "Local N64 core staged. Do not redistribute this experimental build."
 else
   echo "N64 source probe PASS — no core or APK retained; manual licence gate still pending."
