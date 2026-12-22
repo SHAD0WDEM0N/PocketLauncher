@@ -14,8 +14,8 @@ android {
         minSdk        = 26          // Android 8.0 minimum; device compatibility is tested separately.
         targetSdk     = 36
         buildConfigField("String", "SOURCE_COMMIT", "\"${System.getenv("GITHUB_SHA") ?: "master"}\"")
-        versionCode   = 68
-        versionName   = "0.29.1"
+        versionCode   = 69
+        versionName   = "0.29.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

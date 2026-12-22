@@ -323,6 +323,11 @@ class CoreDiagnosticActivity:Activity(){
                 if(platform=="N64")add(("Internal resolution: "+prefs.getInt("n64_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("n64_resolution",prefs.getInt("n64_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
                 })
+                if(platform=="N64")for((key,label) in listOf("n64_accurate_blending" to "Accurate blending","n64_native_2d" to "Native 2D graphics")){
+                    add((label+": "+(if(prefs.getBoolean(key,false))"On" else "Off")+" (next launch)") to {
+                        prefs.edit().putBoolean(key,!prefs.getBoolean(key,false)).apply();rebuildMenu()
+                    })
+                }
                 add(("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")})
                 add("Back" to {go("main")})
             }
@@ -578,7 +583,8 @@ class CoreDiagnosticActivity:Activity(){
                 if(stopped.get())return
                 val surface=pspSurface.get()?.takeIf{it.isValid}?:throw IOException("GPU surface unavailable")
                 val result=if(dc)PocketEngine.nativeOpenFlycast(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)
-                    else if(n64)PocketEngine.nativeOpenN64(directory.absolutePath,rom,saveDirectory.absolutePath,surface,prefs.getInt("n64_resolution",1))
+                    else if(n64)PocketEngine.nativeOpenN64(directory.absolutePath,rom,saveDirectory.absolutePath,surface,prefs.getInt("n64_resolution",1),
+                        (if(prefs.getBoolean("n64_accurate_blending",false))1 else 0) or (if(prefs.getBoolean("n64_native_2d",false))2 else 0))
                     else PocketEngine.nativeOpenPsp(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,pspResolution ?: 1)
                 nativeStarted=result.isBlank()
                 result
