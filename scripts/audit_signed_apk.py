@@ -21,6 +21,7 @@ INTERNAL_PERMISSION = PACKAGE + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
 EXPECTED_PERMISSIONS = {
     "android.permission.INTERNET",
     "android.permission.REQUEST_INSTALL_PACKAGES",  # user-initiated GitHub updater
+    "android.permission.REQUEST_DELETE_PACKAGES",  # user-initiated uninstall, confirmed by Android
     INTERNAL_PERMISSION,
 }
 LIBS = {

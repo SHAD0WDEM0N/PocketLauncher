@@ -122,7 +122,9 @@ class RomLibrary(private val context:Context) {
         connection.connectTimeout=minOf(5000,timeoutMs);connection.readTimeout=minOf(10000,timeoutMs)
         connection.setRequestProperty("User-Agent","PocketLauncher/0.7.0")
         try {
-            if(connection.responseCode!=200 || android.os.SystemClock.elapsedRealtime()>=deadline)return null
+            val status=connection.responseCode
+            serverAnswered=true
+            if(status!=200 || android.os.SystemClock.elapsedRealtime()>=deadline)return null
             if(connection.contentLengthLong>limit)return null
             return connection.inputStream.use { stream ->
                 val out=java.io.ByteArrayOutputStream();val buf=ByteArray(16384)
@@ -134,7 +136,7 @@ class RomLibrary(private val context:Context) {
                 }
                 out.toByteArray()
             }
-        }catch(e:IOException){return null}finally{connection.disconnect()}
+        }catch(e:IOException){requestFailed=true;return null}finally{connection.disconnect()}
     }
     private fun catalogName(system:String)=when(system){
         "NES"->"Nintendo - Nintendo Entertainment System"
@@ -232,7 +234,11 @@ class RomLibrary(private val context:Context) {
     }
     /** Query only Named_Boxarts, not the entire repo (which also contains snaps and titles). */
     private val coverIndexes=mutableMapOf<String,List<String>>()
-    fun beginArtworkScan(){coverIndexes.clear();pspSerialIndex=null}
+    fun beginArtworkScan(){coverIndexes.clear();pspSerialIndex=null;serverAnswered=false;requestFailed=false}
+    @Volatile private var serverAnswered=false
+    @Volatile private var requestFailed=false
+    /** True when this pass tried the network and no server answered at all. */
+    val artworkOffline:Boolean get()=requestFailed&&!serverAnswered
     private suspend fun coverIndex(system:String):List<String>{
         coverIndexes[system]?.let{return it}
         val repo=catalogName(system).replace(' ','_')

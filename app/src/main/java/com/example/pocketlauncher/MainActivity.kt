@@ -234,13 +234,25 @@ class MainActivity : ComponentActivity() {
         val pinned=app.id in state.personalisation.home.pins
         val labels=options.map{it.first}.toMutableList()
         if(pinned||app.id !in prefs.hidden)labels.add(if(pinned)"Unpin from home" else "Pin to home")
+        val uninstall=if(canUninstall(app.packageName))labels.size else -1
+        if(uninstall>=0)labels.add("Uninstall")
         val dialog=android.app.AlertDialog.Builder(this,AppearancePreferences.dialogStyle(this))
             .setTitle(app.label).setItems(labels.toTypedArray()){_,i->
-                if(i<options.size)viewModel.updateAppOption(app.id,options[i].second)
+                // Android shows its own confirmation; the package receiver refreshes the library.
+                if(i==uninstall)launchNative(Intent(Intent.ACTION_DELETE,android.net.Uri.fromParts("package",app.packageName,null)))
+                else if(i<options.size)viewModel.updateAppOption(app.id,options[i].second)
                 else if(!viewModel.toggleHomePin(app.id))Toast.makeText(this,"Unable to pin app (limit ${HomeLayout.MAX_PINS})",Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Back",null).create()
         showControllerDialog(dialog)
+    }
+
+    /** User-installed apps only: system apps cannot be removed, and never offer to remove ourselves. */
+    private fun canUninstall(target:String):Boolean {
+        if(target==packageName)return false
+        val info=try{packageManager.getApplicationInfo(target,0)}
+            catch(_:android.content.pm.PackageManager.NameNotFoundException){return false}
+        return info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM==0
     }
 
     private fun changePersonalisation(change:(Personalisation)->Personalisation){
@@ -595,7 +607,7 @@ class MainActivity : ComponentActivity() {
                         onSnapshot={snapshot->viewModel.replaceLibrary(snapshot.systems,viewModel.uiState.value.libraryStatus,online=true,preserveSelection=true)})
                 }
                 val remaining=(count-result.covers).coerceAtLeast(0)
-                val summary="$count games • ${result.identified} matched • ${result.covers} covers"+if(result.deferredCovers>0)" • ${result.deferredCovers} deferred" else if(remaining>0)" • Scraper settings for missing art" else ""
+                val summary=if(library.artworkOffline)"$count games • Couldn't reach the artwork servers. Check Wi-Fi, then use Scraper settings" else "$count games • ${result.identified} matched • ${result.covers} covers"+if(result.deferredCovers>0)" • ${result.deferredCovers} deferred" else if(remaining>0)" • Scraper settings for missing art" else ""
                 viewModel.replaceLibrary(result.snapshot.systems,summary,preserveSelection=true)
             }catch(e:CancellationException){
                 if(imported&&!isDestroyed)viewModel.libraryProgress("Online matching stopped • imported games kept",false)
