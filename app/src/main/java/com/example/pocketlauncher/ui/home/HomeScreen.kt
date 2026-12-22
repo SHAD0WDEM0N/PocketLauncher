@@ -502,9 +502,12 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
         val localDensity = LocalDensity.current
         val profile=CollectorProfiles.forSystem(system.shortName)
         val ratio=profile.boxAspect.coerceIn(.90f,1.73f)
-        val cardHeight = minOf(maxHeight * .85f, maxWidth * .29f / ratio)
+        // Wide boxes (SNES, N64) get extra width; limiting them to one width made them look small.
+        val widthLimited = maxWidth * .29f / if (ratio > 1f) kotlin.math.sqrt(ratio) else ratio
+        val cardHeight = minOf(maxHeight * .85f, widthLimited)
         val cardWidth = cardHeight * ratio
-        val stepPx = with(localDensity) { (maxWidth * .185f).toPx() }
+        val spread = kotlin.math.sqrt((ratio / 1.12f).coerceAtLeast(1f))
+        val stepPx = with(localDensity) { (maxWidth * .185f * spread).toPx() }
         val shelfBottom = maxHeight * .10f
         Canvas(Modifier.fillMaxSize()) {
             val top = size.height * .89f
