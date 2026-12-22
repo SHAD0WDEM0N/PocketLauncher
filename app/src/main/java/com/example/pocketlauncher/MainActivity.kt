@@ -426,7 +426,12 @@ class MainActivity : ComponentActivity() {
         DC("Dreamcast", "Import your own verified retail dc_boot.bin (2 MiB). No firmware is bundled.",
             "No BIOS installed. Dreamcast requires a real BIOS.",
             com.example.pocketlauncher.engine.DreamcastBios::installed,
-            com.example.pocketlauncher.engine.DreamcastBios::import)
+            com.example.pocketlauncher.engine.DreamcastBios::import),
+        SNES("SNES",
+            "Some cartridges need their chip firmware. Import your own dumps one file at a time: dsp1b.rom (Super Mario Kart, Pilotwings), dsp2.rom, dsp3.rom, dsp4.rom, cx4.rom (Mega Man X2 and X3), st010.rom, st011.rom or st018.rom. Separate .program.rom and .data.rom files also work. Files are checked by name and size. No firmware is bundled.",
+            "No chip firmware installed. Most games do not need it.",
+            com.example.pocketlauncher.engine.SnesFirmware::installed,
+            com.example.pocketlauncher.engine.SnesFirmware::import)
     }
     private var pendingBiosPlatform:BiosPlatform?=null
     private val biosPicker=registerForActivityResult(ActivityResultContracts.OpenDocument()){uri->

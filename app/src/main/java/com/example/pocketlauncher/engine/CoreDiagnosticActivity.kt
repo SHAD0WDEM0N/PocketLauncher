@@ -586,7 +586,8 @@ class CoreDiagnosticActivity:Activity(){
                 nativeStarted=true
                 PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,stagedRom?.absolutePath.orEmpty(),saveDirectory.absolutePath)
             }
-            if(err.isNotBlank())throw IOException(err)
+            if(err.isNotBlank())throw IOException(if(spec==CoreSpec.BSNES&&err=="Core rejected ROM")
+                "SNES game could not load. If its cartridge has a special chip, import the firmware in Settings > BIOS > SNES" else err)
             coreOpened=true
             TesterDiagnostics.recorder.opened(storageMode,pspResolution)
             if(hw){
