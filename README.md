@@ -132,7 +132,7 @@ PocketLauncher is intended for Android gaming handhelds, especially those with b
 | --- | --- | --- |
 | KONKR Pocket Advance | ✅ Tested — confirmed working | Primary test device; 3:2 display, no analogue sticks. In-place updates keep libraries, artwork and saves. |
 | AYANEO Pocket Micro | ✅ Tested — confirmed working | Earlier hands-on compatibility testing; latest release candidate still to be revalidated. |
-| AYANEO Pocket S 1K | 🟡 Pending testing | Planned 16:9 interface, scaling, performance and controller validation. |
+| AYANEO Pocket S 1K | ✅ Tested — confirmed working | Owner testing; 16:9 display. |
 | Retroid Pocket G2 | 🟡 Pending testing | Planned compatibility, rendering and controller validation. |
 
 Current APKs are ARM64 and require Android 8.0 or later. Meeting the minimum requirements is not a guarantee of compatibility or emulation performance.
@@ -178,7 +178,7 @@ PocketLauncher does not include game ROMs, disc images or proprietary BIOS files
 
 - [ ] Test GameCube save states, resume and shaders on real hardware.
 - [ ] Improve GameCube and N64 compatibility and performance.
-- [ ] Test Pocket Micro, Pocket S 1K and Retroid Pocket G2, and 16:9 layouts.
+- [ ] Retest the Pocket Micro, test the Retroid Pocket G2 and keep checking 16:9 layouts.
 
 ### Before the first public release
 
