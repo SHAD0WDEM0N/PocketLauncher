@@ -160,6 +160,18 @@
       ],
       "status": "candidate",
       "review": "Sampled headers allow GPLv2 or later; check the CPU core and sound sources file by file."
+    },
+    {
+      "id": "melondsds",
+      "repo": "JesseTG/melonds-ds",
+      "revision": "f394adbacb5722ee97c1b37c8064da9a25818310",
+      "license": "GPL-3.0-or-later",
+      "notice": "melondsds-GPL-3.0.txt",
+      "systems": [
+        "NDS"
+      ],
+      "status": "candidate",
+      "review": "Uses the built-in replacement BIOS and firmware. Bundled dependencies (melonDS, libslirp, fmt, zlib, glm and others) still to be checked file by file."
     }
   ]
 }

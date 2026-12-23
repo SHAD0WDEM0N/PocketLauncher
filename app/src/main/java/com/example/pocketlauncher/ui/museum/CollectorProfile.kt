@@ -20,7 +20,8 @@ object CollectorProfiles {
         "GC"   to CollectorProfile(.71f,.09f),
         "PCE"  to CollectorProfile(1.14f,.09f),
         "NGPC" to CollectorProfile(.80f,.14f),
-        "WS"   to CollectorProfile(.76f,.14f)
+        "WS"   to CollectorProfile(.76f,.14f),
+        "NDS"  to CollectorProfile(1.10f,.10f)
     )
     val supported: Set<String> get() = profiles.keys
     fun forSystem(system: String): CollectorProfile = profiles[system] ?: profiles.getValue("GB")

@@ -25,9 +25,10 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
         if(psp&&!PspStateEnvelope.validHeader(f,hash))return "Invalid state"
         return DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(f.lastModified()))
     }
-    private val dolphin get()=core==CoreSpec.DOLPHIN
+    /** States too large to pass through Java are compressed and written by the native host. */
+    private val nativeFile get()=core==CoreSpec.DOLPHIN||core==CoreSpec.MELONDS
     fun save(slot:Int){
-        if(dolphin){saveDolphin(slot);return}
+        if(nativeFile){saveNativeFile(slot);return}
         val bytes=try{PocketEngine.nativeSaveState()}catch(_:OutOfMemoryError){throw IOException("Not enough memory for state")}
             ?:throw IOException("Core could not serialize this game")
         val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES.toLong() else ResumeIndex.maxFileBytes(core)
@@ -39,7 +40,7 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
         }catch(e:Exception){f.failWrite(stream);throw e}catch(e:OutOfMemoryError){f.failWrite(stream);throw IOException("Not enough memory for state",e)}
     }
     /** Written natively beside the slot, then renamed so a failed save keeps the old one. */
-    private fun saveDolphin(slot:Int){
+    private fun saveNativeFile(slot:Int){
         val target=File(dir,ResumeIndex.fileName(slot));val temp=File(target.path+".tmp")
         temp.delete()
         try{
@@ -54,7 +55,7 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
         if(!effective.isFile)throw IOException("Slot is empty")
         val length=effective.length()
         if(length !in 1..ResumeIndex.maxFileBytes(core))throw IOException("State is empty or too large")
-        if(dolphin){
+        if(nativeFile){
             when(PocketEngine.nativeLoadStateFile(effective.absolutePath)){
                 0->return
                 1->throw IOException("State file is damaged or unreadable")

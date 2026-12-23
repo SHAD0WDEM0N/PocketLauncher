@@ -15,10 +15,10 @@ class CoreRegistryTest {
         assertNull(CoreRegistry.forSystem("../../unsafe"))
         assertTrue(CoreSpec.FCEUMM.fileBacked)
         assertFalse(CoreSpec.BSNES.fileBacked)
-        assertEquals(16,emptySystems.size)
+        assertEquals(17,emptySystems.size)
         assertEquals(CoreRegistry.systems,emptySystems.map{it.shortName})
-        assertEquals(16,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
-        assertEquals(13,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
+        assertEquals(17,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
+        assertEquals(14,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
         assertEquals(CoreSpec.BLASTEM,CoreRegistry.forSystem("MD"))
         for(system in listOf("SMS","GG"))assertEquals(CoreSpec.GEARSYSTEM,CoreRegistry.forSystem(system))
         assertTrue(CoreSpec.BLASTEM.fileBacked)
@@ -94,6 +94,9 @@ class CoreRegistryTest {
         val pocket=ByteArray(0x40).also{" LICENSED BY SNK".toByteArray().copyInto(it)}
         assertEquals("NGPC",RomIdentity.read("game.ngc",pocket)?.system)
         assertNull(RomIdentity.read("game.ngp",ByteArray(0x40)))
+        val ds=ByteArray(0x200).also{it[0x15C]=0x56;it[0x15D]=0xCF.toByte()}
+        assertEquals("NDS",RomIdentity.read("game.nds",ds)?.system)
+        assertNull(RomIdentity.read("game.nds",ByteArray(0x200)))
         assertEquals(CoreSpec.BEETLE_NGP,CoreRegistry.forSystem("NGPC"))
         assertEquals("ngp",CoreRegistry.stagedExtension("NGPC","Test.NGP"))
     }

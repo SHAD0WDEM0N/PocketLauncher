@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83,0xFF665C96,0xFFB5653F,0xFF536C9E,0xFF6E7C86)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83,0xFF665C96,0xFFB5653F,0xFF536C9E,0xFF6E7C86,0xFF8A93A6)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -150,6 +150,7 @@ class RomLibrary(private val context:Context) {
         "N64"->"Nintendo - Nintendo 64"
         "GC"->"Nintendo - GameCube"
         "PCE"->"NEC - PC Engine - TurboGrafx 16"
+        "NDS"->"Nintendo - Nintendo DS"
         "NGPC"->"SNK - Neo Geo Pocket Color"
         "NGP"->"SNK - Neo Geo Pocket"
         "WS"->"Bandai - WonderSwan"

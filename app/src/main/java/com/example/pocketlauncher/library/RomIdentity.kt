@@ -9,16 +9,17 @@ object RomIdentity {
         (start until end).map { u(bytes,it) }.takeWhile { it in 32..126 }.map { it.toChar() }.joinToString("").trim()
 
     private val segaExtensions=setOf("md","gen","bin","smd","sms","gg")
-    private val handheldExtensions=setOf("pce","ngp","ngc","ws","wsc")
+    private val handheldExtensions=setOf("pce","ngp","ngc","ws","wsc","nds")
     val extensions=setOf("gb","gbc","gba","nes","sfc","smc")+segaExtensions+handheldExtensions
     fun headerBytes(name:String):Int=when(name.substringAfterLast('.',"").lowercase(Locale.ROOT)){
         "sfc","smc"->0x10240
         in segaExtensions->0x8240
         "pce"->0x2000
+        "nds"->0x200
         "ws","wsc"->0x10000
         else->0x150
     }
-    fun maxBytes(system:String):Long=when(system){"MD","SMS","GG","WS"->16L*1024*1024;"PCE","NGPC"->8L*1024*1024;else->64L*1024*1024}
+    fun maxBytes(system:String):Long=when(system){"MD","SMS","GG","WS"->16L*1024*1024;"PCE","NGPC"->8L*1024*1024;"NDS"->512L*1024*1024;else->64L*1024*1024}
     private fun has(bytes:ByteArray,offset:Int,magic:String)=offset>=0 &&
         offset+magic.length<=bytes.size && magic.indices.all{u(bytes,offset+it)==magic[it].code}
 
@@ -59,6 +60,7 @@ object RomIdentity {
             "SMS"->if(ext in setOf("sms","gg","bin"))"sms" else null
             "GG"->if(ext in setOf("sms","gg","bin"))"gg" else null
             "PCE"->if(ext in setOf("pce","bin"))"pce" else null
+            "NDS"->if(ext=="nds")ext else null
             "NGPC"->when(ext){"ngp","ngc"->ext;"bin"->"ngc";else->null}
             "WS"->when(ext){"ws","wsc"->ext;"bin"->"wsc";else->null}
             else->null
@@ -76,6 +78,14 @@ object RomIdentity {
         if(extension !in extensions) return null
         if(extension in segaExtensions)return sega(extension,bytes)
         // HuCard and WonderSwan images carry no leading magic; the extension and size decide.
+        if(extension=="nds"){
+            if(bytes.size<0x200)return null
+            // Retail cartridges carry the logo checksum; homebrew is accepted on a sane program offset.
+            val logo=(bytes[0x15C].toInt() and 255)==0x56&&(bytes[0x15D].toInt() and 255)==0xCF
+            val arm9=(0..3).sumOf{(bytes[0x20+it].toInt() and 255).toLong() shl (8*it)}
+            if(!logo&&arm9 !in 0x200L..0x8000L)return null
+            return RomHeader("NDS",title(bytes,0,12))
+        }
         if(extension=="pce")return if(bytes.size>=0x2000)RomHeader("PCE","") else null
         if(extension=="ws"||extension=="wsc")return if(bytes.size>=0x10000)RomHeader("WS","") else null
         if(extension=="ngp"||extension=="ngc"){

@@ -55,9 +55,10 @@ Sixteen systems are built in. "Working" means the owner has run games on real ha
 | Dreamcast | Flycast | ✅ Working. Needs your own BIOS. No automatic resume yet |
 | Nintendo 64 | Mupen64Plus-Next | 🟡 Working, with save states and resume. Some games show graphical glitches |
 | GameCube | Dolphin | 🟡 New. Gameplay and memory card saves work in early testing. Save states, resume and shaders arrive in v0.32.0 and are still to be tested |
-| PC Engine / TurboGrafx-16 | Beetle PCE Fast | 🟡 New, awaiting device testing. Cartridge (`.pce`) games only; no CD games |
-| Neo Geo Pocket / Color | Beetle NeoPop | 🟡 New, awaiting device testing |
-| WonderSwan / Color | Beetle Cygne | 🟡 New, awaiting device testing. Select turns the screen for vertical games |
+| PC Engine / TurboGrafx-16 | Beetle PCE Fast | ✅ Working. Cartridge (`.pce`) games only; no CD games |
+| Neo Geo Pocket / Color | Beetle NeoPop | ✅ Working |
+| WonderSwan / Color | Beetle Cygne | ✅ Working. Select turns the screen for vertical games |
+| Nintendo DS | melonDS DS | 🧪 Ready to test. Touch screen works as the stylus; screen layouts in the quick menu |
 
 **GameCube notes**
 
@@ -65,7 +66,7 @@ Sixteen systems are built in. "Working" means the owner has run games on real ha
 - Disc formats: `.iso`, `.gcm`, `.rvz`, `.wia` and `.ciso`.
 - On handhelds without analogue sticks, the D-pad can act as the Control Stick. There is no substitute for the C-stick.
 
-**Not yet supported:** Nintendo DS and Sega Saturn are being considered for the future.
+**Not yet supported:** Sega Saturn is being considered for the future.
 
 ## Features
 
@@ -180,7 +181,7 @@ PocketLauncher does not include game ROMs, disc images or proprietary BIOS files
 
 ### Next
 
-- [ ] Test PC Engine, Neo Geo Pocket and WonderSwan on real hardware.
+- [x] PC Engine, Neo Geo Pocket and WonderSwan working on real hardware.
 - [ ] Test GameCube save states, resume and shaders on real hardware.
 - [ ] Improve GameCube and N64 compatibility and performance.
 - [ ] Test the Retroid Pocket G2 and Mangmi Air Y, and keep checking 16:9 layouts.
@@ -194,7 +195,8 @@ PocketLauncher does not include game ROMs, disc images or proprietary BIOS files
 
 ### Later
 
-- [ ] Explore Nintendo DS and Sega Saturn.
+- [ ] Nintendo DS: built in, waiting for testing on real hardware.
+- [ ] Explore Sega Saturn.
 - [ ] Keep refining the collection interface, accessibility and save management.
 
 This is a direction, not a fixed schedule. Stability for existing users comes before adding systems.

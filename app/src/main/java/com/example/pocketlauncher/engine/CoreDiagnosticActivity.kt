@@ -194,6 +194,16 @@ class CoreDiagnosticActivity:Activity(){
             isFocusable=true;isFocusableInTouchMode=true
             setOnLongClickListener{openMenu();true}
         }
+        if(platform=="NDS"){
+            // A finger is the DS stylus, so holding the screen must not open the menu.
+            video.setOnLongClickListener(null);video.isLongClickable=false
+            video.setOnTouchListener{view,event->
+                val down=event.actionMasked!=android.view.MotionEvent.ACTION_UP&&event.actionMasked!=android.view.MotionEvent.ACTION_CANCEL
+                video.pointerAt(event.x,event.y)?.let{PocketEngine.nativePointer(it.first,it.second,down)}
+                if(event.actionMasked==android.view.MotionEvent.ACTION_UP)view.performClick()
+                true
+            }
+        }
         overlayOptions=loadOverlay()
         statsView=TextView(this).apply{
             setTextColor(Color.WHITE);textSize=12f
@@ -318,6 +328,14 @@ class CoreDiagnosticActivity:Activity(){
                 add(("Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "")) to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()})
                 add(("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()})
                 add(("Shader: "+effects[video.effect]) to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()})
+                if(platform=="NDS"){
+                    val layouts=listOf("Stacked","Side by side","One large, two small","Top screen only","Touch screen only")
+                    val current=prefs.getInt("nds_layout",1).coerceIn(0,4)
+                    add(("DS screens: "+layouts[current]) to {
+                        val next=(current+1)%layouts.size
+                        prefs.edit().putInt("nds_layout",next).apply();PocketEngine.nativeSetNdsLayout(next);rebuildMenu()
+                    })
+                }
                 add(("Shader intensity: "+video.intensity+"%") to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()})
                 if(platform=="PSP")add(("Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
@@ -513,10 +531,11 @@ class CoreDiagnosticActivity:Activity(){
             val dc=spec==CoreSpec.FLYCAST
             val n64=spec==CoreSpec.MUPEN64
             val gc=spec==CoreSpec.DOLPHIN
+            val nds=spec==CoreSpec.MELONDS
             val hw=psp||dc||n64||gc
             if(dc)DreamcastBios.requireInstalled(this)
             fun presentedCount()=if(hw)PocketEngine.nativeHardwareFrames() else video.framesPresented()
-            val rom=if(psx||psp||dc||gc)ByteArray(0) else loadRom(uri)
+            val rom=if(psx||psp||dc||gc||nds)ByteArray(0) else loadRom(uri)
             if(n64&&!com.example.pocketlauncher.library.N64Cartridge.normalizeInPlace(rom))throw IOException("Invalid Nintendo 64 cartridge")
             if(stopped.get())return
             val directory=if(gc)GameCubeAssets.system(this){stopped.get()} else if(dc)DreamcastBios.system(this) else if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else if(n64)File(filesDir,"libretro/n64/system").apply{mkdirs()} else File(filesDir,"libretro/system").apply{mkdirs()}
@@ -549,6 +568,14 @@ class CoreDiagnosticActivity:Activity(){
                     }
                 }else Log.i("PocketLibretro","$platform direct seekable storage: no ROM copy")
                 runOnUiThread{if(!isDestroyed)loadingView.text=if(dc)"Starting Dreamcast…\nB Cancel" else "Starting PlayStation…"}
+                hash
+            }else if(nds){
+                val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
+                if(!hash.matches(Regex("[0-9a-f]{40}")))throw IOException("Nintendo DS game not indexed; rescan the library")
+                RomLibrary(this).load().systems.first{it.shortName==platform}.games
+                    .firstOrNull{it.sha1.equals(hash,true)&&it.uri==uri.toString()}
+                    ?:throw IOException("Game not found; rescan the library")
+                runOnUiThread{if(!isDestroyed)loadingView.text="Starting Nintendo DS…\nB Cancel"}
                 hash
             }else if(psp){
                 val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
@@ -636,7 +663,15 @@ class CoreDiagnosticActivity:Activity(){
                 result
             }else{
                 nativeStarted=true
-                PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,stagedRom?.absolutePath.orEmpty(),saveDirectory.absolutePath)
+                if(nds){
+                    PocketEngine.nativeSetNdsLayout(prefs.getInt("nds_layout",1).coerceIn(0,4))
+                    // The cartridge is mapped straight from storage; the descriptor only needs to outlive the open.
+                    (contentResolver.openFileDescriptor(uri,"r")?:throw IOException("Cannot read the game file")).use{file->
+                        PocketEngine.nativeSetRomDescriptor(file.fd)
+                        try{PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,"",saveDirectory.absolutePath)}
+                        finally{PocketEngine.nativeSetRomDescriptor(-1)}
+                    }
+                }else PocketEngine.nativeOpen(directory.absolutePath,rom,spec.id,stagedRom?.absolutePath.orEmpty(),saveDirectory.absolutePath)
             }
             if(err.isNotBlank())throw IOException(if(spec==CoreSpec.BSNES&&err=="Core rejected ROM")
                 "SNES game could not load. If its cartridge has a special chip, import the firmware in Settings > BIOS > SNES" else err)
@@ -655,9 +690,9 @@ class CoreDiagnosticActivity:Activity(){
             val batteryRoot=CoreRegistry.batteryNamespace(spec)?.let{File(legacyBatteryRoot,it)} ?: legacyBatteryRoot
             val stateRoot=File(filesDir,"libretro/states")
             if(!hw||n64){
-                save=(if(psx||n64)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
+                save=(if(psx||n64||nds)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
             }
-            stateStore=if(psx||hw)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
+            stateStore=if(psx||hw||nds)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
             // Resume is explicit. Never silently start a fresh game if the requested state is invalid.
             val resumeSlot=intent.getIntExtra("resumeSlot",0)
             if(resumeSlot!=0){
@@ -689,6 +724,11 @@ class CoreDiagnosticActivity:Activity(){
                             if(PocketEngine.nativeStep(0,0,0,0,0)==null)throw IOException(PocketEngine.nativeHardwareFailure())
                             PocketEngine.nativeAudio()
                         }
+                        if(stopped.get())return
+                    }
+                    if(nds){
+                        // A DS state only applies to a console that has started running.
+                        repeat(30){PocketEngine.nativeStep(0,0,0,0,0);PocketEngine.nativeAudio()}
                         if(stopped.get())return
                     }
                     store.load(resumeSlot)
@@ -845,8 +885,8 @@ class CoreDiagnosticActivity:Activity(){
                     if(!audioPlaying&&primed>=minOf(rate/25,t.bufferSizeInFrames/2)&&primed>0){t.play();audioPlaying=true}
                 }
                 val now=System.nanoTime()
-                // WonderSwan games can turn the picture while running.
-                if(spec==CoreSpec.BEETLE_WSWAN&&now-lastAspectCheck>=250_000_000L){
+                // WonderSwan games can turn the picture, and DS layouts change its shape.
+                if((spec==CoreSpec.BEETLE_WSWAN||nds)&&now-lastAspectCheck>=250_000_000L){
                     lastAspectCheck=now
                     val turned=PocketEngine.nativeAspect()
                     if(turned!=shownAspect){shownAspect=turned;runOnUiThread{if(!isDestroyed)video.setCoreAspect(turned)}}

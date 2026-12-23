@@ -112,3 +112,9 @@ Keep the permanent release signing key private. Official APKs should come from t
 
 No BIOS or game is bundled. All three are marked `candidate` in `core-inventory.json`, which blocks a public release until reviewed.
 
+
+## Nintendo DS (melonDS DS)
+
+[JesseTG/melonds-ds](https://github.com/JesseTG/melonds-ds/tree/f394adbacb5722ee97c1b37c8064da9a25818310) is GPL-3.0 and is built with melonDS pinned to commit `16f127dbb587a73371827ce79689c5d237c4b59b`. It uses melonDS's replacement BIOS and firmware, so no Nintendo files are bundled or needed. The sources of its compiled-in dependencies are archived with each signed build.
+
+This is a first-pass check of the licence file, not a full review. The dependencies (melonDS, libslirp, fmt, zlib, glm, libretro-common and others) still need checking one by one before a public release.

@@ -16,12 +16,13 @@ object SaveTransfer{
     private const val MAX_ENTRY=16*1024*1024
     private const val MAX_TOTAL=256L*1024*1024
     private const val HISTORY_ENTRY="pocketlauncher/game-history.tsv"
-    private val allowed=Regex("(?:saves/(?:(?:bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|beetlepce-2e08e70|beetlengp-a50d5ac|beetlewswan-4b01295)/)?[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|pcsx-e18c574|beetlepce-2e08e70|beetlengp-a50d5ac|beetlewswan-4b01295)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd|saves/beetlengp-a50d5ac/[0-9a-f]{40}/game\\.flash)")
+    private val allowed=Regex("(?:saves/(?:(?:bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|beetlepce-2e08e70|beetlengp-a50d5ac|beetlewswan-4b01295|melondsds-f394adb)/)?[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|pcsx-e18c574|beetlepce-2e08e70|beetlengp-a50d5ac|beetlewswan-4b01295|melondsds-f394adb)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd|saves/beetlengp-a50d5ac/[0-9a-f]{40}/game\\.flash)")
     // Memory Stick user-save files only; never flash0, system assets, or ROM data.
     private val pspSave=Regex("psp/memstick/(?:PSP/)?SAVEDATA/[A-Za-z0-9_-]{1,80}/[A-Za-z0-9_. -]{1,100}")
     private val dcSave=Regex("""system/flycast/dc/(?:dc_nvmem\.bin|vmu_save_[A-D][12]\.bin)""")
     private val dcState=Regex("""states/flycast-ec8e714-dc1/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\.state""")
-    private fun entryLimit(name:String)=if(dcState.matches(name))64*1024*1024 else MAX_ENTRY
+    private val ndsState=Regex("""states/melondsds-f394adb/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\.state""")
+    private fun entryLimit(name:String)=if(dcState.matches(name)||ndsState.matches(name))64*1024*1024 else MAX_ENTRY
     private fun allowedFile(name:String)=allowed.matches(name)||dcSave.matches(name)||dcState.matches(name)||(pspSave.matches(name)&&
         name.split('/').none{it=="."||it==".."}) 
     private fun relative(name:String)=name.removePrefix("files/").removePrefix("libretro/")

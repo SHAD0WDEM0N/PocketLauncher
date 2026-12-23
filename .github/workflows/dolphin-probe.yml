@@ -49,6 +49,7 @@ jobs:
       - name: Build console cores
         run: |
           set -o pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
           bash scripts/build_console_cores_android.sh > cores.log 2>&1 || {
             grep -E 'error:|Error [0-9]|No rule|Unexpected' cores.log | head -10 | while IFS= read -r line; do echo "::error::$line"; done
             tail -5 cores.log | while IFS= read -r line; do echo "::error::$line"; done

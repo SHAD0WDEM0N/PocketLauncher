@@ -39,11 +39,11 @@ with zipfile.ZipFile(apk) as z:
     files = set(z.namelist())
     libs = [p for p in files if p.startswith("lib/") and p.endswith(".so")]
     assert libs and all(p.startswith("lib/arm64-v8a/") for p in libs), libs
-    for core in ("pocket-engine", "mgba_libretro", "fceumm_libretro", "bsnesmercury_libretro", "blastem_libretro", "gearsystem_libretro", "pcsx_libretro", "ppsspp_libretro", "mupen64_libretro", "flycast_libretro", "dolphin_libretro", "beetlepce_libretro", "beetlengp_libretro", "beetlewswan_libretro", "pocket_gpu_test_libretro"):
+    for core in ("pocket-engine", "mgba_libretro", "fceumm_libretro", "bsnesmercury_libretro", "blastem_libretro", "gearsystem_libretro", "pcsx_libretro", "ppsspp_libretro", "mupen64_libretro", "flycast_libretro", "dolphin_libretro", "melondsds_libretro", "beetlepce_libretro", "beetlengp_libretro", "beetlewswan_libretro", "pocket_gpu_test_libretro"):
         assert "lib/arm64-v8a/lib"+core+".so" in files, libs
     for retired in ("snes9x_libretro", "genesis_libretro"):
         assert "lib/arm64-v8a/lib"+retired+".so" not in files, libs
-    for license in ("mgba-MPL-2.0.txt", "fceumm-Copying.txt", "bsnesmercury-GPL-3.0.txt", "blastem-GPL-3.0.txt", "gearsystem-GPL-3.0.txt", "pcsx-GPL-2.0.txt", "silkscreen-OFL.txt", "beetlepce-GPL-2.0.txt", "beetlengp-GPL-2.0.txt", "beetlewswan-GPL-2.0.txt", "ppsspp-LICENSE.txt", "mupen64-GPL-2.0.txt", "mupen64-source.txt", "ppsspp-source.txt", "flycast-LICENSE.txt", "flycast-source.txt", "dolphin-COPYING.txt", "dolphin-source.txt"):
+    for license in ("mgba-MPL-2.0.txt", "fceumm-Copying.txt", "bsnesmercury-GPL-3.0.txt", "blastem-GPL-3.0.txt", "gearsystem-GPL-3.0.txt", "pcsx-GPL-2.0.txt", "silkscreen-OFL.txt", "melondsds-GPL-3.0.txt", "beetlepce-GPL-2.0.txt", "beetlengp-GPL-2.0.txt", "beetlewswan-GPL-2.0.txt", "ppsspp-LICENSE.txt", "mupen64-GPL-2.0.txt", "mupen64-source.txt", "ppsspp-source.txt", "flycast-LICENSE.txt", "flycast-source.txt", "dolphin-COPYING.txt", "dolphin-source.txt"):
         assert "assets/licenses/"+license in files, license
     assert "assets/ppsspp-system.zip" in files, "Missing PPSSPP runtime assets"
     assert "assets/dolphin-sys.zip" in files, "Missing Dolphin support files"

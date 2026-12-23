@@ -14,7 +14,8 @@ enum class CoreSpec(val id:String,val stateNamespace:String,val fileBacked:Boole
     DOLPHIN("dolphin","dolphin-e322f66-gc",true),
     BEETLE_PCE("beetlepce","beetlepce-2e08e70",true),
     BEETLE_NGP("beetlengp","beetlengp-a50d5ac",true),
-    BEETLE_WSWAN("beetlewswan","beetlewswan-4b01295",false);
+    BEETLE_WSWAN("beetlewswan","beetlewswan-4b01295",false),
+    MELONDS("melondsds","melondsds-f394adb",false);
 }
 
 object CoreRegistry {
@@ -32,6 +33,7 @@ object CoreRegistry {
         "PCE"->CoreSpec.BEETLE_PCE
         "NGPC"->CoreSpec.BEETLE_NGP
         "WS"->CoreSpec.BEETLE_WSWAN
+        "NDS"->CoreSpec.MELONDS
         else->null
     }
     /** Canonical file suffixes keep the full-path core in the correct console mode. */
@@ -48,9 +50,9 @@ object CoreRegistry {
     /** Replacement cores must not interpret or overwrite legacy battery/RTC bytes. */
     fun batteryNamespace(spec:CoreSpec):String?=when(spec){
         CoreSpec.BSNES,CoreSpec.BLASTEM,CoreSpec.GEARSYSTEM,CoreSpec.MUPEN64,
-        CoreSpec.BEETLE_PCE,CoreSpec.BEETLE_NGP,CoreSpec.BEETLE_WSWAN->spec.stateNamespace
+        CoreSpec.BEETLE_PCE,CoreSpec.BEETLE_NGP,CoreSpec.BEETLE_WSWAN,CoreSpec.MELONDS->spec.stateNamespace
         else->null
     }
-    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1","PSP","DC","N64","GC","PCE","NGPC","WS")
-    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear","PlayStation","PlayStation Portable","Dreamcast","Nintendo 64","GameCube","PC Engine","Neo Geo Pocket","WonderSwan")
+    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1","PSP","DC","N64","GC","PCE","NGPC","WS","NDS")
+    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear","PlayStation","PlayStation Portable","Dreamcast","Nintendo 64","GameCube","PC Engine","Neo Geo Pocket","WonderSwan","Nintendo DS")
 }

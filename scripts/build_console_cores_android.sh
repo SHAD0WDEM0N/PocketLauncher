@@ -114,3 +114,24 @@ cp "$ROOT/build/beetlewswan-arm64/libs/arm64-v8a/libretro.so" "$OUT/libbeetlewsw
 verify_core beetlewswan
 record_source beetlewswan libretro/beetle-wswan-libretro "$WSWAN_PIN"
 cp "$WSWAN_SRC/COPYING" "$LICENSES/beetlewswan-GPL-2.0.txt"
+# Nintendo DS: melonDS DS, a CMake build. It uses melonDS's replacement BIOS, so none is bundled.
+NDS_PIN=f394adbacb5722ee97c1b37c8064da9a25818310
+NDS_SRC="$ROOT/third_party/melondsds"
+NDS_BUILD="$ROOT/build/melondsds-arm64"
+fetch_core JesseTG/melonds-ds "$NDS_PIN" "$NDS_SRC"
+# melonDS is named by branch upstream, so it is pinned to a commit here.
+cmake -S "$NDS_SRC" -B "$NDS_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+  -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
+  -DCMAKE_MODULE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
+  -DMELONDS_REPOSITORY_TAG=16f127dbb587a73371827ce79689c5d237c4b59b
+cmake --build "$NDS_BUILD" -j"$(nproc)" --target melondsds_libretro
+NDS_LIB="$(find "$NDS_BUILD/src/libretro" -maxdepth 1 -name '*melondsds_libretro*.so' | head -1)"
+"$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded -o "$OUT/libmelondsds_libretro.so" "$NDS_LIB"
+verify_core melondsds
+record_source melondsds JesseTG/melonds-ds "$NDS_PIN"
+# The dependencies are compiled into the library, so their exact sources ship with it.
+tar -czf "$ROOT/build/core-sources/melondsds-dependencies.tar.gz" --exclude=.git -C "$NDS_BUILD/_deps" \
+  $(cd "$NDS_BUILD/_deps" && ls -d *-src)
+cp "$NDS_SRC/LICENSE" "$LICENSES/melondsds-GPL-3.0.txt"

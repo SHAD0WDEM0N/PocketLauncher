@@ -59,6 +59,16 @@ internal class GameVideoView(context:Context):FrameLayout(context){
     fun viewportLabel():String{val (w,h)=viewportSize;return "${w}×${h}"}
     fun sourceLabel():String=latest.get()?.let{"${it[0]}×${it[1]}"}?:"Waiting"
     fun framesPresented()=presented.get()
+    /** Libretro pointer coordinates for a view position; positions outside the picture clamp to its edge. */
+    fun pointerAt(x:Float,y:Float):Pair<Int,Int>?{
+        val frame=latest.get()?:return null
+        if(width<=0||height<=0)return null
+        val settings=options.get()
+        val dest=VideoGeometry.size(width,height,frame[0],frame[1],settings.scale,settings.aspect)
+        if(dest.width<=0f||dest.height<=0f)return null
+        fun axis(value:Float,view:Int,size:Float)=(((value-(view-size)/2f)/size).coerceIn(0f,1f)*65534f-32767f).toInt()
+        return axis(x,width,dest.width) to axis(y,height,dest.height)
+    }
     fun offer(frame:IntArray){
         if(!VideoGeometry.validFrame(frame))return
         latest.set(frame)

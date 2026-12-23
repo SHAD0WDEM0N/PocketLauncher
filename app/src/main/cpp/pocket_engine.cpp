@@ -8,6 +8,7 @@
 #endif
 #include <android/log.h>
 #include <dlfcn.h>
+#include <sys/mman.h>
 #include <algorithm>
 #include <atomic>
 #include <cstdarg>
@@ -39,6 +40,13 @@ int pspResolution=1, n64Resolution=1;
 constexpr int N64_ACCURATE_BLENDING=1, N64_NATIVE_2D=2, N64_SMOOTH_JOINS=4, N64_SYNC_COLOR=8;
 int n64Graphics=0;
 void (*flushSave)()=nullptr;
+bool isNds=false, variablesChanged=false;
+int ndsLayout=0;
+int pointerX=0, pointerY=0; bool pointerDown=false;
+// Cartridge images reach 512 MB, so they are mapped from the game's descriptor rather than copied.
+constexpr size_t NDS_MAX_ROM_BYTES=512u*1024u*1024u;
+void* mappedRom=nullptr; size_t mappedRomBytes=0;
+int pendingRomDescriptor=-1;
 int* n64StateResult=nullptr;
 constexpr size_t N64_MAX_STATE_BYTES=32u*1024u*1024u;
 constexpr size_t PSP_MAX_STATE_BYTES=128u*1024u*1024u;
@@ -141,6 +149,18 @@ bool environment(unsigned cmd,void* data){
                 v->value="disabled";return true;
             }
         }
+        if(isNds&&v->key){
+            static const char* layouts[]={"top-bottom","left-right","hybrid-top","top","bottom"};
+            if(!strcmp(v->key,"melonds_screen_layout1")){v->value=layouts[ndsLayout];return true;}
+            if(!strcmp(v->key,"melonds_number_of_screen_layouts")){v->value="1";return true;}
+            if(!strcmp(v->key,"melonds_console_mode")){v->value="ds";return true;}
+            if(!strcmp(v->key,"melonds_sysfile_mode")){v->value="builtin";return true;}
+            if(!strcmp(v->key,"melonds_boot_mode")){v->value="direct";return true;}
+            if(!strcmp(v->key,"melonds_touch_mode")){v->value="touch";return true;}
+            if(!strcmp(v->key,"melonds_show_cursor")){v->value="disabled";return true;}
+            if(!strcmp(v->key,"melonds_network_mode")){v->value="disabled";return true;}
+            if(!strcmp(v->key,"melonds_threaded_renderer")){v->value="enabled";return true;}
+        }
         if(isN64&&v->key){
             if(!strcmp(v->key,"mupen64plus-rdp-plugin")){v->value="gliden64";return true;}
             if(!strcmp(v->key,"mupen64plus-rsp-plugin")){v->value="hle";return true;}
@@ -177,7 +197,7 @@ bool environment(unsigned cmd,void* data){
         auto it=variables.find(v->key?v->key:"");
         v->value=it==variables.end()?nullptr:it->second.c_str();return it!=variables.end();
     }
-    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data)*static_cast<bool*>(data)=false;return data!=nullptr;
+    case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:if(data){*static_cast<bool*>(data)=variablesChanged;variablesChanged=false;}return data!=nullptr;
     case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:return false; // Poll each joypad button independently.
     case RETRO_ENVIRONMENT_GET_LANGUAGE:if(data)*static_cast<unsigned*>(data)=RETRO_LANGUAGE_ENGLISH;return data!=nullptr;
     case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
@@ -237,6 +257,13 @@ void poll(){++inputPolls;}
 int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     ++inputReads;
     if(port)return 0;
+    if(isNds&&device==RETRO_DEVICE_POINTER){
+        if(index)return 0;
+        if(id==RETRO_DEVICE_ID_POINTER_PRESSED)return pointerDown?1:0;
+        if(id==RETRO_DEVICE_ID_POINTER_X)return static_cast<int16_t>(pointerX);
+        if(id==RETRO_DEVICE_ID_POINTER_Y)return static_cast<int16_t>(pointerY);
+        return 0;
+    }
     if(device==RETRO_DEVICE_ANALOG&&(isPsx||isPsp||isFlycast||isN64||isGc)&&index<=1&&id<=1)return analogAxes[index*2+id];
     if((isFlycast||isGc)&&device==RETRO_DEVICE_ANALOG&&index==RETRO_DEVICE_INDEX_ANALOG_BUTTON&&
        (id==RETRO_DEVICE_ID_JOYPAD_L2||id==RETRO_DEVICE_ID_JOYPAD_R2))
@@ -267,11 +294,13 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();{std::lock_guard<std::mutex> a(audioMutex);audio.clear();}variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;isGc=false;n64StateResult=nullptr;flushSave=nullptr;analogTriggers[0]=analogTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
+    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;isGc=false;n64StateResult=nullptr;flushSave=nullptr;isNds=false;pointerDown=false;
+    if(mappedRom){munmap(mappedRom,mappedRomBytes);mappedRom=nullptr;mappedRomBytes=0;}
+    analogTriggers[0]=analogTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
     DiscVfs::requested=false;
-    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");isN64=(id=="mupen64");isGc=(id=="dolphin");error.clear();stopRequested=false;
+    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");isN64=(id=="mupen64");isGc=(id=="dolphin");isNds=(id=="melondsds");pointerDown=false;variablesChanged=false;error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -284,6 +313,7 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     else if(id=="beetlepce")library="libbeetlepce_libretro.so";
     else if(id=="beetlengp")library="libbeetlengp_libretro.so";
     else if(id=="beetlewswan")library="libbeetlewswan_libretro.so";
+    else if(id=="melondsds")library="libmelondsds_libretro.so";
 #ifdef __ANDROID__
     else if(id=="gpu_test"&&hardware.available())library="libpocket_gpu_test_libretro.so";
     else if(id=="ppsspp"&&hardware.available())library="libppsspp_libretro.so";
@@ -344,6 +374,20 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSetDiscFiles)(JNIEnv* env,jobject,jo
     }
     DiscVfs::files=std::move(next);return JNI_TRUE;
 }
+// The caller owns the descriptor and keeps it open until nativeOpen returns.
+JNIEXPORT void JNICALL JNI_METHOD(nativeSetRomDescriptor)(JNIEnv*,jobject,jint descriptor){
+    std::lock_guard<std::mutex> l(mutex);pendingRomDescriptor=descriptor;
+}
+// Coordinates span -32767..32767 across the whole picture.
+JNIEXPORT void JNICALL JNI_METHOD(nativePointer)(JNIEnv*,jobject,jint x,jint y,jboolean down){
+    std::lock_guard<std::mutex> l(mutex);
+    pointerX=std::clamp(static_cast<int>(x),-32767,32767);pointerY=std::clamp(static_cast<int>(y),-32767,32767);
+    pointerDown=down==JNI_TRUE;
+}
+JNIEXPORT void JNICALL JNI_METHOD(nativeSetNdsLayout)(JNIEnv*,jobject,jint layout){
+    std::lock_guard<std::mutex> l(mutex);
+    ndsLayout=std::clamp(static_cast<int>(layout),0,4);variablesChanged=true;
+}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.16.0-libretro");}
 JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeGetStatus)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);return env->NewStringUTF(ready?"READY":"NOT_INIT");}
@@ -353,7 +397,8 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     if(!bytes)return env->NewStringUTF("Missing ROM");
     const std::string id=str(env,coreId);
     jsize n=env->GetArrayLength(bytes);
-    if(n>64*1024*1024||(n<=0&&id!="pcsx"))return env->NewStringUTF("ROM size invalid");
+    const bool mapped=id=="melondsds"&&n==0&&pendingRomDescriptor>=0;
+    if(n>64*1024*1024||(n<=0&&id!="pcsx"&&!mapped))return env->NewStringUTF("ROM size invalid");
     closeCore();
     if(!openCore(str(env,dir),str(env,saves),id))return env->NewStringUTF(error.c_str());
     contentPath=str(env,path);
@@ -363,6 +408,14 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpen)(JNIEnv* env,jobject,jstring dir
     if(needFullpath){
         if(contentPath.empty()){closeCore();return env->NewStringUTF("Core requires a ROM file");}
         info.path=contentPath.c_str();
+    }else if(mapped){
+        struct stat st{};
+        if(fstat(pendingRomDescriptor,&st)!=0||!S_ISREG(st.st_mode)||st.st_size<0x200||
+           static_cast<uint64_t>(st.st_size)>NDS_MAX_ROM_BYTES){closeCore();return env->NewStringUTF("Invalid Nintendo DS ROM file");}
+        void* view=mmap(nullptr,static_cast<size_t>(st.st_size),PROT_READ,MAP_PRIVATE,pendingRomDescriptor,0);
+        if(view==MAP_FAILED){closeCore();return env->NewStringUTF("Unable to read the ROM file");}
+        mappedRom=view;mappedRomBytes=static_cast<size_t>(st.st_size);
+        info.data=mappedRom;info.size=mappedRomBytes;
     }else{
         rom.resize(n);env->GetByteArrayRegion(bytes,0,n,reinterpret_cast<jbyte*>(rom.data()));
         if(env->ExceptionCheck()){closeCore();return nullptr;}
@@ -597,7 +650,7 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeReadMemory)(JNIEnv* env,jobject,ji
     if(!loaded || (id!=RETRO_MEMORY_SAVE_RAM && id!=RETRO_MEMORY_RTC))return nullptr;
     if(flushSave&&id==RETRO_MEMORY_SAVE_RAM){flushSave();return nullptr;}
     size_t size=fn_retro_get_memory_size(id);void* data=fn_retro_get_memory_data(id);
-    if(!data||size==0||size>1024*1024)return nullptr;
+    if(!data||size==0||size>(isNds?16u:1u)*1024*1024)return nullptr;
     auto result=env->NewByteArray(static_cast<jsize>(size));
     if(result)env->SetByteArrayRegion(result,0,static_cast<jsize>(size),static_cast<const jbyte*>(data));
     return result;
@@ -607,7 +660,7 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeRestoreMemory)(JNIEnv* env,jobject,j
     if(!loaded||runs!=0||!bytes||(id!=RETRO_MEMORY_SAVE_RAM&&id!=RETRO_MEMORY_RTC))return JNI_FALSE;
     size_t size=fn_retro_get_memory_size(id);void* data=fn_retro_get_memory_data(id);
     size_t count=static_cast<size_t>(env->GetArrayLength(bytes));
-    if(!data||count==0||count>size||size>1024*1024||((id==RETRO_MEMORY_RTC||isN64)&&count!=size))return JNI_FALSE;
+    if(!data||count==0||count>size||size>(isNds?16u:1u)*1024*1024||((id==RETRO_MEMORY_RTC||isN64)&&count!=size))return JNI_FALSE;
     env->GetByteArrayRegion(bytes,0,static_cast<jsize>(count),static_cast<jbyte*>(data));
     return env->ExceptionCheck()?JNI_FALSE:JNI_TRUE;
 }
@@ -640,7 +693,7 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSaveStateFile)(JNIEnv* env,jobject,jstring path){
     std::lock_guard<std::mutex> l(mutex);
-    if(!isGc||!loaded||stopRequested||runs==0||!path)return JNI_FALSE;
+    if(!(isGc||isNds)||!loaded||stopRequested||runs==0||!path)return JNI_FALSE;
     const std::string file=str(env,path);
     const size_t size=fn_retro_serialize_size();
     if(file.empty()||!size||size>StateFile::MAX_RAW_BYTES)return JNI_FALSE;
@@ -648,13 +701,13 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSaveStateFile)(JNIEnv* env,jobject,j
     try{bytes.resize(size);}catch(const std::bad_alloc&){return JNI_FALSE;}
     if(!fn_retro_serialize(bytes.data(),size)||stopRequested)return JNI_FALSE;
     const bool written=StateFile::write(file,bytes);
-    __android_log_print(written?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"PocketLibretro","GameCube state %s (%zu bytes)",written?"saved":"not written",size);
+    __android_log_print(written?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"PocketLibretro","State file %s (%zu bytes)",written?"saved":"not written",size);
     return written?JNI_TRUE:JNI_FALSE;
 }
 // 0 loaded, 1 unreadable file (game untouched), 2 rejected by the core (restart needed).
 JNIEXPORT jint JNICALL JNI_METHOD(nativeLoadStateFile)(JNIEnv* env,jobject,jstring path){
     std::lock_guard<std::mutex> l(mutex);
-    if(!isGc||!loaded||stopRequested||runs==0||!path)return 1;
+    if(!(isGc||isNds)||!loaded||stopRequested||runs==0||!path)return 1;
     std::vector<uint8_t> bytes;
     if(!StateFile::read(str(env,path),bytes))return 1;
     const bool restored=fn_retro_unserialize(bytes.data(),bytes.size())&&!stopRequested;

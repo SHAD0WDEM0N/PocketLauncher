@@ -40,7 +40,7 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
             val ids=when(system){
                 "GB","GBC"->setOf(0,2,3,4,5,6,7,8)
                 "GBA"->setOf(0,2,3,4,5,6,7,8,10,11)
-                "NES","SNES","MD","PSP","PCE"->(0..11).toSet()
+                "NES","SNES","MD","PSP","PCE","NDS"->(0..11).toSet()
                 "NGPC"->setOf(0,3,4,5,6,7,8)
                 // Select turns the screen; the shoulders and triggers are the second set of directions.
                 "WS"->setOf(0,2,3,4,5,6,7,8,10,11,12,13)

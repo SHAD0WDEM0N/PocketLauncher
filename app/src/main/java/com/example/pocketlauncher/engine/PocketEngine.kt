@@ -112,4 +112,7 @@ object PocketEngine {
     external fun nativeSaveState():ByteArray?
     external fun nativeLoadState(state:ByteArray):Boolean
     external fun nativeClose()
+    external fun nativeSetRomDescriptor(descriptor:Int)
+    external fun nativePointer(x:Int,y:Int,down:Boolean)
+    external fun nativeSetNdsLayout(layout:Int)
 }
