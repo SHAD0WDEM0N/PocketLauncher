@@ -1,0 +1,31 @@
+name: PocketLauncher GameCube source probe
+on:
+  push:
+    branches: ['research/phase-3.0-gamecube']
+permissions:
+  contents: read
+concurrency:
+  group: pocketlauncher-dolphin-probe
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Android NDK and build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
+      - name: Build the GameCube core and collect evidence
+        run: bash scripts/probe_dolphin_android.sh
+      - name: Upload reports only (no APK or core binary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketLauncher-GameCube-Probe-REPORT
+          path: build/dolphin-probe-report/
+          if-no-files-found: warn
+          retention-days: 14
