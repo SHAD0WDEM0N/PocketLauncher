@@ -47,4 +47,9 @@ found = sum(keys[i:i + 16] in core for i in range(0, len(keys), 16))
 print(f"removed Wii keys present in core: {found}")
 sys.exit(1 if found else 0)
 PY
+# Headline results as run annotations, readable from the run page without the report download.
+echo "::notice title=Sizes::$(tr '\n' ' ' < "$REPORT/sizes.txt")"
+echo "::notice title=Keys::$(cat "$REPORT/key-check.txt")"
+echo "::notice title=Libraries::$(grep -o 'Shared library: \[[^]]*\]' "$REPORT/elf.txt" | sed 's/.*\[//;s/\]//' | tr '\n' ' ')"
+echo "::notice title=LoadAlignment::$(awk '$1=="LOAD"{print $NF}' "$REPORT/elf.txt" | sort -u | tr '\n' ' ')"
 echo "GameCube source probe PASS: no core or APK retained."
