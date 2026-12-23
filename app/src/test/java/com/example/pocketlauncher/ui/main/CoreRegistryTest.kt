@@ -111,4 +111,13 @@ class CoreRegistryTest {
         assertEquals((0..5).toSet(),seen)
         assertEquals(com.example.pocketlauncher.engine.NdsScreens.DEFAULT,layout)
     }
+
+    @Test fun ndsSwitchButtonCanFlipJustTheTwoFullScreens(){
+        val screens=com.example.pocketlauncher.engine.NdsScreens
+        val mask=(1 shl 3) or (1 shl 4)
+        assertEquals(4,screens.next(3,mask))
+        assertEquals(3,screens.next(4,mask))
+        assertEquals(3,screens.next(screens.DEFAULT,mask))
+        assertEquals(mask,screens.toggle(mask,3))
+    }
 }

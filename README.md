@@ -58,7 +58,7 @@ Sixteen systems are built in. "Working" means the owner has run games on real ha
 | PC Engine / TurboGrafx-16 | Beetle PCE Fast | ✅ Working. Cartridge (`.pce`) games only; no CD games |
 | Neo Geo Pocket / Color | Beetle NeoPop | ✅ Working |
 | WonderSwan / Color | Beetle Cygne | ✅ Working. Select turns the screen for vertical games |
-| Nintendo DS | melonDS DS | 🧪 Ready to test. Touch screen works as the stylus; press RT (remappable) to switch screen layouts |
+| Nintendo DS | melonDS DS | 🧪 Ready to test. Touch screen works as the stylus; press RT (remappable) to switch between the screen layouts you choose |
 
 **GameCube notes**
 

@@ -158,6 +158,7 @@ class CoreDiagnosticActivity:Activity(){
     private var mappingSource=8
     private fun ndsLayout()=NdsScreens.valid(prefs.getInt("nds_layout",NdsScreens.DEFAULT))
     private var layoutToast:Toast?=null
+    private fun ndsCycle()=NdsScreens.validCycle(prefs.getInt("nds_cycle",NdsScreens.ALL))
     private fun setNdsLayout(layout:Int){
         prefs.edit().putInt("nds_layout",layout).apply();PocketEngine.nativeSetNdsLayout(layout)
     }
@@ -359,6 +360,7 @@ class CoreDiagnosticActivity:Activity(){
             }
             else listOfNotNull(
                 if(platform=="NDS")("DS screens: "+NdsScreens.label(ndsLayout())) to {setNdsLayout(NdsScreens.next(ndsLayout()));rebuildMenu()} else null,
+                if(platform=="NDS")("Screen switch button uses: "+Integer.bitCount(ndsCycle())+" layouts") to {go("nds_cycle")} else null,
                 "Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "") to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
                 "Shader: "+effects[video.effect] to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()},
                 "Shader intensity: "+video.intensity+"%" to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()},
@@ -368,13 +370,19 @@ class CoreDiagnosticActivity:Activity(){
                 "Reset "+platform+" display" to {
                     video.scaleMode=DisplayProfile.DEFAULT_SCALE;video.effect=0;video.smooth=false;video.intensity=100
                     prefs.edit().remove("scale").remove("effect").remove("smooth").remove("shader_intensity").remove("gpu_renderer")
-                        .remove("nds_layout").remove("overlay_fps").remove("overlay_speed").remove("overlay_presented").remove("overlay_diagnostics").apply()
+                        .remove("nds_layout").remove("nds_cycle").remove("overlay_fps").remove("overlay_speed").remove("overlay_presented").remove("overlay_diagnostics").apply()
                     overlayOptions=OverlayOptions();refreshOverlay()
                     video.selectGpu(true)
                     if(platform=="NDS")setNdsLayout(NdsScreens.DEFAULT)
                     video.invalidate();rebuildMenu()
                 },
                 "Back" to {go("main")})
+            "nds_cycle"->buildList {
+                for(layout in NdsScreens.order)add(((if(NdsScreens.inCycle(ndsCycle(),layout))"☑ " else "☐ ")+NdsScreens.label(layout)) to {
+                    prefs.edit().putInt("nds_cycle",NdsScreens.toggle(ndsCycle(),layout)).apply();rebuildMenu()
+                })
+                add("Back" to {go("display")})
+            }
             "overlay"->listOf(
                 ("FPS counter: "+if(overlayOptions.fps)"On" else "Off") to {changeOverlay(overlayOptions.copy(fps=!overlayOptions.fps))},
                 ("Speed counter: "+if(overlayOptions.speed)"On" else "Off") to {changeOverlay(overlayOptions.copy(speed=!overlayOptions.speed))},
@@ -451,7 +459,7 @@ class CoreDiagnosticActivity:Activity(){
                 add("Exit to collection" to {go("exit")})
             }
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"remap"->"REMAP • "+platform;"remap_target"->"MAP "+SystemButtonMapping.physicalLabel(mappingSource);"presets"->"PRESETS • "+platform;"reset_controls"->"RESET • "+platform;"delete"->"DELETE STATE";"discs"->"DISC SWITCH";"exit"->"EXIT GAME";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"nds_cycle"->"SCREEN SWITCH";"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"remap"->"REMAP • "+platform;"remap_target"->"MAP "+SystemButtonMapping.physicalLabel(mappingSource);"presets"->"PRESETS • "+platform;"reset_controls"->"RESET • "+platform;"delete"->"DELETE STATE";"discs"->"DISC SWITCH";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -469,11 +477,12 @@ class CoreDiagnosticActivity:Activity(){
             "remap"->"Physical → game  •  Saved for $platform"
             "remap_target"->"A Assign  •  B Cancel  •  Swaps if in use"
             "presets"->"A Replace $platform map  •  B Back"
+            "nds_cycle"->"A Tick or untick (keep at least two)  •  B Back"
             else->"A Select  •  B Back"
         }
     }
     private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
-    private fun menuBack(){if(stateBusy)return;when(page){"main"->closeMenu();"remap_target"->returnToRemap();else->go(when(page){"delete"->"states";"overlay"->"display";"remap","presets","reset_controls"->"controls";else->"main"})}}
+    private fun menuBack(){if(stateBusy)return;when(page){"main"->closeMenu();"remap_target"->returnToRemap();else->go(when(page){"delete"->"states";"overlay","nds_cycle"->"display";"remap","presets","reset_controls"->"controls";else->"main"})}}
     private fun menuSelect(){if(!stateBusy)rows.getOrNull(selected)?.second?.invoke()}
     private fun loadRom(uri:Uri):ByteArray{
         if(uri.scheme!="content")throw IOException("Expected a selected library content URI")
@@ -844,7 +853,7 @@ class CoreDiagnosticActivity:Activity(){
                 if(nds){
                     val switching=mask and (1 shl NdsScreens.SWITCH_TARGET)!=0
                     if(switching&&!switchHeld){
-                        val next=NdsScreens.next(ndsLayout());setNdsLayout(next);lastAspectCheck=0L
+                        val next=NdsScreens.next(ndsLayout(),ndsCycle());setNdsLayout(next);lastAspectCheck=0L
                         runOnUiThread{if(!isDestroyed){
                             layoutToast?.cancel()
                             layoutToast=Toast.makeText(this,NdsScreens.label(next),Toast.LENGTH_SHORT).also{it.show()}
