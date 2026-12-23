@@ -41,7 +41,7 @@ PocketLauncher is intended as a successor to the RetroArch plus Daijishō style 
 
 ## Current state of emulation
 
-Thirteen systems are built in. "Working" means the owner has run games on real hardware. It does not mean every game works, and performance depends on the device.
+Sixteen systems are built in. "Working" means the owner has run games on real hardware. It does not mean every game works, and performance depends on the device.
 
 | System | Core | State |
 | --- | --- | --- |
@@ -55,6 +55,9 @@ Thirteen systems are built in. "Working" means the owner has run games on real h
 | Dreamcast | Flycast | ✅ Working. Needs your own BIOS. No automatic resume yet |
 | Nintendo 64 | Mupen64Plus-Next | 🟡 Working, with save states and resume. Some games show graphical glitches |
 | GameCube | Dolphin | 🟡 New. Gameplay and memory card saves work in early testing. Save states, resume and shaders arrive in v0.32.0 and are still to be tested |
+| PC Engine / TurboGrafx-16 | Beetle PCE Fast | 🟡 New, awaiting device testing. Cartridge (`.pce`) games only; no CD games |
+| Neo Geo Pocket / Color | Beetle NeoPop | 🟡 New, awaiting device testing |
+| WonderSwan / Color | Beetle Cygne | 🟡 New, awaiting device testing. Select turns the screen for vertical games |
 
 **GameCube notes**
 
@@ -78,7 +81,7 @@ Thirteen systems are built in. "Working" means the owner has run games on real h
 
 ### Built-in retro emulation
 
-- **Thirteen integrated systems:** see [current state of emulation](#current-state-of-emulation).
+- **Sixteen integrated systems:** see [current state of emulation](#current-state-of-emulation).
 - **No third-party emulator apps to install:** select a supported ROM or game image and launch it directly in the unified gaming experience. Supply your own game files and compatible BIOS where required.
 - **Internal or SD-card storage:** scan chosen game folders and launch compatible seekable disc images directly from storage, with a compatibility-copy fallback when needed.
 - **Integrated gameplay controls:** use your handheld's physical controls for games and open a consistent in-game quick menu.
@@ -169,7 +172,7 @@ PocketLauncher does not include game ROMs, disc images or proprietary BIOS files
 
 ### Done
 
-- [x] Thirteen built-in systems, including Dreamcast, N64 and GameCube.
+- [x] Sixteen built-in systems, including Dreamcast, N64 and GameCube.
 - [x] Library scanning, cover art, favourites and recently played.
 - [x] Saves, save states, resume and one quick menu.
 - [x] Permanent APK signing and in-place updates.
@@ -177,6 +180,7 @@ PocketLauncher does not include game ROMs, disc images or proprietary BIOS files
 
 ### Next
 
+- [ ] Test PC Engine, Neo Geo Pocket and WonderSwan on real hardware.
 - [ ] Test GameCube save states, resume and shaders on real hardware.
 - [ ] Improve GameCube and N64 compatibility and performance.
 - [ ] Test the Retroid Pocket G2 and Mangmi Air Y, and keep checking 16:9 layouts.

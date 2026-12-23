@@ -9,13 +9,16 @@ object RomIdentity {
         (start until end).map { u(bytes,it) }.takeWhile { it in 32..126 }.map { it.toChar() }.joinToString("").trim()
 
     private val segaExtensions=setOf("md","gen","bin","smd","sms","gg")
-    val extensions=setOf("gb","gbc","gba","nes","sfc","smc")+segaExtensions
+    private val handheldExtensions=setOf("pce","ngp","ngc","ws","wsc")
+    val extensions=setOf("gb","gbc","gba","nes","sfc","smc")+segaExtensions+handheldExtensions
     fun headerBytes(name:String):Int=when(name.substringAfterLast('.',"").lowercase(Locale.ROOT)){
         "sfc","smc"->0x10240
         in segaExtensions->0x8240
+        "pce"->0x2000
+        "ws","wsc"->0x10000
         else->0x150
     }
-    fun maxBytes(system:String):Long=if(system in setOf("MD","SMS","GG"))16L*1024*1024 else 64L*1024*1024
+    fun maxBytes(system:String):Long=when(system){"MD","SMS","GG","WS"->16L*1024*1024;"PCE","NGPC"->8L*1024*1024;else->64L*1024*1024}
     private fun has(bytes:ByteArray,offset:Int,magic:String)=offset>=0 &&
         offset+magic.length<=bytes.size && magic.indices.all{u(bytes,offset+it)==magic[it].code}
 
@@ -55,6 +58,9 @@ object RomIdentity {
             "MD"->if(ext in setOf("md","gen","smd","bin"))(if(ext=="bin")"md" else ext) else null
             "SMS"->if(ext in setOf("sms","gg","bin"))"sms" else null
             "GG"->if(ext in setOf("sms","gg","bin"))"gg" else null
+            "PCE"->if(ext in setOf("pce","bin"))"pce" else null
+            "NGPC"->when(ext){"ngp","ngc"->ext;"bin"->"ngc";else->null}
+            "WS"->when(ext){"ws","wsc"->ext;"bin"->"wsc";else->null}
             else->null
         }?:return null
         return name.substringBeforeLast('.')+"."+target
@@ -69,6 +75,13 @@ object RomIdentity {
         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         if(extension !in extensions) return null
         if(extension in segaExtensions)return sega(extension,bytes)
+        // HuCard and WonderSwan images carry no leading magic; the extension and size decide.
+        if(extension=="pce")return if(bytes.size>=0x2000)RomHeader("PCE","") else null
+        if(extension=="ws"||extension=="wsc")return if(bytes.size>=0x10000)RomHeader("WS","") else null
+        if(extension=="ngp"||extension=="ngc"){
+            if(bytes.size<0x40||!(0..20).any{has(bytes,it,"SNK")})return null
+            return RomHeader("NGPC",title(bytes,0x24,0x30))
+        }
         if(extension=="nes"){
             if(bytes.size<16 || u(bytes,0)!=0x4e || u(bytes,1)!=0x45 || u(bytes,2)!=0x53 || u(bytes,3)!=0x1a)return null
             return RomHeader("NES","")

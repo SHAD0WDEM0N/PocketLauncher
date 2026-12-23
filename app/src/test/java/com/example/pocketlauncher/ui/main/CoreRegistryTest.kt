@@ -15,10 +15,10 @@ class CoreRegistryTest {
         assertNull(CoreRegistry.forSystem("../../unsafe"))
         assertTrue(CoreSpec.FCEUMM.fileBacked)
         assertFalse(CoreSpec.BSNES.fileBacked)
-        assertEquals(13,emptySystems.size)
+        assertEquals(16,emptySystems.size)
         assertEquals(CoreRegistry.systems,emptySystems.map{it.shortName})
-        assertEquals(13,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
-        assertEquals(10,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
+        assertEquals(16,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
+        assertEquals(13,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
         assertEquals(CoreSpec.BLASTEM,CoreRegistry.forSystem("MD"))
         for(system in listOf("SMS","GG"))assertEquals(CoreSpec.GEARSYSTEM,CoreRegistry.forSystem(system))
         assertTrue(CoreSpec.BLASTEM.fileBacked)
@@ -87,5 +87,14 @@ class CoreRegistryTest {
         assertEquals(y or l,ControllerProfile.remap(x or l,2))
         assertEquals(b or y or left,ControllerProfile.remap(a or x or left,3))
         assertEquals(a or b,ControllerProfile.remap(a or b,1))
+    }
+    @Test fun newerHandheldsAreRecognised(){
+        assertEquals("PCE",RomIdentity.read("game.pce",ByteArray(0x2000))?.system)
+        assertEquals("WS",RomIdentity.read("game.wsc",ByteArray(0x10000))?.system)
+        val pocket=ByteArray(0x40).also{" LICENSED BY SNK".toByteArray().copyInto(it)}
+        assertEquals("NGPC",RomIdentity.read("game.ngc",pocket)?.system)
+        assertNull(RomIdentity.read("game.ngp",ByteArray(0x40)))
+        assertEquals(CoreSpec.BEETLE_NGP,CoreRegistry.forSystem("NGPC"))
+        assertEquals("ngp",CoreRegistry.stagedExtension("NGPC","Test.NGP"))
     }
 }

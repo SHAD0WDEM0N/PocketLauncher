@@ -101,3 +101,14 @@ Keep public beta binary publication on hold until these checks and the Play Prot
 ## Official identity
 
 Keep the permanent release signing key private. Official APKs should come from the project's own GitHub releases and be verified against their published checksum and certificate. A fork is not automatically an official release; source licences do not transfer the project's signing identity or automatically grant trademark rights.
+
+## PC Engine, Neo Geo Pocket and WonderSwan (Mednafen-derived cores)
+
+| System | Pinned source | Declared licence | Still to check |
+| --- | --- | --- | --- |
+| PC Engine | [libretro/beetle-pce-fast-libretro](https://github.com/libretro/beetle-pce-fast-libretro/tree/2e08e70fdb558ad865b738d48ffab5b03c4716e7) | GPL-2.0 text; sampled headers say version 2 or later | CD support code (libchdr, lzma, tremor, zlib) file by file |
+| Neo Geo Pocket / Color | [libretro/beetle-ngp-libretro](https://github.com/libretro/beetle-ngp-libretro/tree/a50d5ac288a81f2104ddf43195a4efdd15c72227) | GPL-2.0 text; sampled headers say version 2 or later | Z80 and TLCS-900h sources. Local change: `scripts/patch_ngp_save.py` |
+| WonderSwan / Color | [libretro/beetle-wswan-libretro](https://github.com/libretro/beetle-wswan-libretro/tree/4b01295838ea89e3f1355bbe4cb5cf98aa6108cd) | GPL-2.0 text; sampled headers say version 2 or later | CPU core and sound sources |
+
+No BIOS or game is bundled. All three are marked `candidate` in `core-inventory.json`, which blocks a public release until reviewed.
+

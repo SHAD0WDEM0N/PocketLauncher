@@ -17,7 +17,10 @@ object CollectorProfiles {
         "PSP"  to CollectorProfile(.58f,.10f),
         "DC"   to CollectorProfile(1.0f,.09f),
         "N64"  to CollectorProfile(1.43f,.15f),
-        "GC"   to CollectorProfile(.71f,.09f)
+        "GC"   to CollectorProfile(.71f,.09f),
+        "PCE"  to CollectorProfile(1.14f,.09f),
+        "NGPC" to CollectorProfile(.80f,.14f),
+        "WS"   to CollectorProfile(.76f,.14f)
     )
     val supported: Set<String> get() = profiles.keys
     fun forSystem(system: String): CollectorProfile = profiles[system] ?: profiles.getValue("GB")

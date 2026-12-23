@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83,0xFF665C96)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83,0xFF665C96,0xFFB5653F,0xFF536C9E,0xFF6E7C86)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -149,7 +149,17 @@ class RomLibrary(private val context:Context) {
         "DC"->"Sega - Dreamcast"
         "N64"->"Nintendo - Nintendo 64"
         "GC"->"Nintendo - GameCube"
+        "PCE"->"NEC - PC Engine - TurboGrafx 16"
+        "NGPC"->"SNK - Neo Geo Pocket Color"
+        "NGP"->"SNK - Neo Geo Pocket"
+        "WS"->"Bandai - WonderSwan"
+        "WSC"->"Bandai - WonderSwan Color"
         else->"Nintendo - "+emptySystems.first{it.shortName==system}.name
+    }
+    /** Monochrome and colour cartridges are listed in separate Libretro collections. */
+    private fun artSystem(system:String,fileName:String):String{
+        val ext=fileName.substringAfterLast('.',"").lowercase(Locale.ROOT)
+        return if(system=="NGPC"&&ext=="ngp")"NGP" else if(system=="WS"&&ext=="wsc")"WSC" else system
     }
     private suspend fun dat(system:String,category:String,allowNetwork:Boolean=true):List<DatRecord>{
         val file=File(catalogs,system+"_"+category+".dat")
@@ -194,7 +204,7 @@ class RomLibrary(private val context:Context) {
     /** Fetch exact cover names before needing GitHub's rate-limited tree API. */
     private suspend fun exactCover(system:String,game:SampleGame,file:File,timeoutMs:Int=12000):String {
         val deadline=android.os.SystemClock.elapsedRealtime()+timeoutMs
-        val playlist=catalogName(system)
+        val playlist=catalogName(artSystem(system,game.fileName))
         val title=game.canonicalName.ifBlank{game.headerTitle}
         val guesses=if(system=="DC")ArtworkMatch.dreamcastCandidates(game.fileName,game.canonicalName,game.title,game.region)
         else if(system=="PSP"&&game.canonicalName.isNotBlank())
@@ -278,12 +288,13 @@ class RomLibrary(private val context:Context) {
         val game=if(system=="PSP"&&resolved.hasCoverArt&&!validPspCover(File(resolved.artPath)))
             resolved.copy(artPath=File(artwork,resolved.sha1+"_psp_icon.png").takeIf{it.isFile}?.absolutePath.orEmpty()) else resolved
         if(!replace&&game.hasCoverArt&&File(game.artPath).isFile)return game
-        val repo=catalogName(system).replace(' ','_')
+        val art=artSystem(system,game.fileName)
+        val repo=catalogName(art).replace(' ','_')
         val file=File(artwork,game.sha1+"_libretro.png")
         if(file.isFile&&!replace&&(system!="PSP"||validPspCover(file))){report("Libretro cached");return game.copy(artPath=file.absolutePath)}
         val direct=exactCover(system,game,file)
         if(direct.isNotBlank()){report("Libretro exact filename");return game.copy(artPath=direct)}
-        val names=coverIndex(system)
+        val names=coverIndex(art)
         if(names.isEmpty()){report("Libretro: exact cover not found; index unavailable (network or quota)");return game}
         val chosen=if(system=="PSP")ArtworkMatch.choosePsp(names,game.fileName,game.canonicalName,
             game.headerTitle.ifBlank{game.title},game.region)
@@ -291,7 +302,7 @@ class RomLibrary(private val context:Context) {
             else ArtworkMatch.choose(names,game.fileName,game.canonicalName.ifBlank{game.headerTitle},game.title,game.region)
         if(chosen==null){report("No unambiguous Libretro cover");return game}
         val bytes=image("https://raw.githubusercontent.com/libretro-thumbnails/"+repo+"/master/Named_Boxarts/"+segment(chosen))
-            ?:image("https://thumbnails.libretro.com/"+segment(catalogName(system))+"/Named_Boxarts/"+segment(chosen))
+            ?:image("https://thumbnails.libretro.com/"+segment(catalogName(art))+"/Named_Boxarts/"+segment(chosen))
         if(bytes==null){report("Libretro image download failed");return game}
         if(!storeCover(file,bytes,portrait=system=="PSP")){report("Invalid Libretro box cover");return game}
         report("Libretro: "+chosen)
@@ -504,7 +515,9 @@ class RomLibrary(private val context:Context) {
             coroutineContext.ensureActive()
             // Only the essential No-Intro catalog is fetched automatically.
             // Optional fields use any already-cached catalogs, avoiding four extra slow network requests.
-            val catalog=try{dat(system.shortName,if(system.shortName=="PS1")"redump" else "no-intro").filter{if(system.shortName=="PS1")it.name.isNotBlank() else it.sha1.isNotEmpty()}}catch(e:IOException){emptyList()}
+            val companion=when(system.shortName){"NGPC"->"NGP";"WS"->"WSC";else->null}
+            val catalog=try{(dat(system.shortName,if(system.shortName=="PS1")"redump" else "no-intro")+
+                companion?.let{dat(it,"no-intro")}.orEmpty()).filter{if(system.shortName=="PS1")it.name.isNotBlank() else it.sha1.isNotEmpty()}}catch(e:IOException){emptyList()}
             coroutineContext.ensureActive()
             if(catalog.isEmpty())continue
             val records=catalog.associateBy{it.sha1}

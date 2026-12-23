@@ -38,6 +38,7 @@ int pspResolution=1, n64Resolution=1;
 // Owner-selectable N64 graphics switches; 0 keeps the core defaults.
 constexpr int N64_ACCURATE_BLENDING=1, N64_NATIVE_2D=2, N64_SMOOTH_JOINS=4, N64_SYNC_COLOR=8;
 int n64Graphics=0;
+void (*flushSave)()=nullptr;
 int* n64StateResult=nullptr;
 constexpr size_t N64_MAX_STATE_BYTES=32u*1024u*1024u;
 constexpr size_t PSP_MAX_STATE_BYTES=128u*1024u*1024u;
@@ -266,7 +267,7 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();{std::lock_guard<std::mutex> a(audioMutex);audio.clear();}variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;isGc=false;n64StateResult=nullptr;analogTriggers[0]=analogTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
+    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;isGc=false;n64StateResult=nullptr;flushSave=nullptr;analogTriggers[0]=analogTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
     DiscVfs::requested=false;
@@ -280,6 +281,9 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     else if(id=="blastem")library="libblastem_libretro.so";
     else if(id=="gearsystem")library="libgearsystem_libretro.so";
     else if(id=="pcsx")library="libpcsx_libretro.so";
+    else if(id=="beetlepce")library="libbeetlepce_libretro.so";
+    else if(id=="beetlengp")library="libbeetlengp_libretro.so";
+    else if(id=="beetlewswan")library="libbeetlewswan_libretro.so";
 #ifdef __ANDROID__
     else if(id=="gpu_test"&&hardware.available())library="libpocket_gpu_test_libretro.so";
     else if(id=="ppsspp"&&hardware.available())library="libppsspp_libretro.so";
@@ -297,6 +301,8 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
         n64StateResult=reinterpret_cast<int*>(dlsym(handle,"retro_savestate_result"));
         if(!n64StateResult){error="Missing N64 state status";closeCore();return false;}
     }
+    // Optional: cores that keep their own save file expose a way to write it out early.
+    flushSave=reinterpret_cast<void(*)()>(dlsym(handle,"retro_pocket_flush_save"));
     if(isPsp){
         pspStateReady=reinterpret_cast<PspStateReady>(dlsym(handle,"retro_pocket_state_ready"));
         pspSaveState=reinterpret_cast<PspSaveState>(dlsym(handle,"retro_pocket_save_state"));
@@ -589,6 +595,7 @@ JNIEXPORT jlongArray JNICALL JNI_METHOD(nativeStats)(JNIEnv* env,jobject){
 JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeReadMemory)(JNIEnv* env,jobject,jint id){
     std::lock_guard<std::mutex> l(mutex);
     if(!loaded || (id!=RETRO_MEMORY_SAVE_RAM && id!=RETRO_MEMORY_RTC))return nullptr;
+    if(flushSave&&id==RETRO_MEMORY_SAVE_RAM){flushSave();return nullptr;}
     size_t size=fn_retro_get_memory_size(id);void* data=fn_retro_get_memory_data(id);
     if(!data||size==0||size>1024*1024)return nullptr;
     auto result=env->NewByteArray(static_cast<jsize>(size));

@@ -112,8 +112,8 @@
       ],
       "status": "candidate",
       "review": "Maintainer m4xw stated GPL 2+ on 2026-12-22. GLideN64 grant still unconfirmed: owner testing only, do not distribute."
-    }
-    ,{
+    },
+    {
       "id": "dolphin",
       "repo": "libretro/dolphin",
       "revision": "e322f66d9cca0396cdfa540878f6bac3beb0d1c5",
@@ -124,6 +124,42 @@
       ],
       "status": "candidate",
       "review": "GameCube only; Wii AES keys are removed at build time. Bundled Externals not audited file by file."
+    },
+    {
+      "id": "beetlepce",
+      "repo": "libretro/beetle-pce-fast-libretro",
+      "revision": "2e08e70fdb558ad865b738d48ffab5b03c4716e7",
+      "license": "GPL-2.0-or-later (selected files)",
+      "notice": "beetlepce-GPL-2.0.txt",
+      "systems": [
+        "PCE"
+      ],
+      "status": "candidate",
+      "review": "Sampled headers allow GPLv2 or later; CD support code (libchdr, lzma, tremor, zlib) is compiled in and still to be checked file by file."
+    },
+    {
+      "id": "beetlengp",
+      "repo": "libretro/beetle-ngp-libretro",
+      "revision": "a50d5ac288a81f2104ddf43195a4efdd15c72227",
+      "license": "GPL-2.0-or-later (selected files)",
+      "notice": "beetlengp-GPL-2.0.txt",
+      "systems": [
+        "NGPC"
+      ],
+      "status": "candidate",
+      "review": "Sampled headers allow GPLv2 or later; check the Z80 and TLCS-900h sources file by file. Local save patch included."
+    },
+    {
+      "id": "beetlewswan",
+      "repo": "libretro/beetle-wswan-libretro",
+      "revision": "4b01295838ea89e3f1355bbe4cb5cf98aa6108cd",
+      "license": "GPL-2.0-or-later (selected files)",
+      "notice": "beetlewswan-GPL-2.0.txt",
+      "systems": [
+        "WS"
+      ],
+      "status": "candidate",
+      "review": "Sampled headers allow GPLv2 or later; check the CPU core and sound sources file by file."
     }
   ]
 }

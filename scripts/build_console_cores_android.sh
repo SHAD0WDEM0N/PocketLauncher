@@ -91,3 +91,26 @@ build_core pcsx libretro/pcsx_rearmed e18c57469424764a191275868fa292da5899cb42 j
 cp third_party/pcsx/COPYING "$LICENSES/pcsx-GPL-2.0.txt"
 cp third_party/pcsx/deps/libchdr/LICENSE.txt "$LICENSES/pcsx-libchdr-LICENSE.txt"
 cp third_party/pcsx/deps/libchdr/deps/lzma-26.02/LICENSE "$LICENSES/pcsx-lzma-LICENSE.txt"
+# Mednafen-derived cores: PC Engine (HuCard), Neo Geo Pocket/Color and WonderSwan/Color.
+build_core beetlepce libretro/beetle-pce-fast-libretro 2e08e70fdb558ad865b738d48ffab5b03c4716e7 jni
+cp third_party/beetlepce/COPYING "$LICENSES/beetlepce-GPL-2.0.txt"
+NGP_PIN=a50d5ac288a81f2104ddf43195a4efdd15c72227
+fetch_core libretro/beetle-ngp-libretro "$NGP_PIN" "$ROOT/third_party/beetlengp"
+python3 "$ROOT/scripts/patch_ngp_save.py" "$ROOT/third_party/beetlengp"
+build_core beetlengp libretro/beetle-ngp-libretro "$NGP_PIN" jni
+grep -q retro_pocket_flush_save <<<"$("$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" --dyn-syms --wide "$OUT/libbeetlengp_libretro.so")"
+printf '%s\n' "Local change (cartridge save written safely and on request): scripts/patch_ngp_save.py" >> "$LICENSES/beetlengp-source.txt"
+cp third_party/beetlengp/COPYING "$LICENSES/beetlengp-GPL-2.0.txt"
+# Its Android.mk uses paths relative to the jni folder, so build from there.
+WSWAN_PIN=4b01295838ea89e3f1355bbe4cb5cf98aa6108cd
+WSWAN_SRC="$ROOT/third_party/beetlewswan"
+fetch_core libretro/beetle-wswan-libretro "$WSWAN_PIN" "$WSWAN_SRC"
+"$NDK/ndk-build" -C "$WSWAN_SRC/jni" -j2 \
+  NDK_PROJECT_PATH="$WSWAN_SRC" APP_ABI=arm64-v8a APP_PLATFORM=android-26 \
+  APP_SUPPORT_FLEXIBLE_PAGE_SIZES=true \
+  APP_BUILD_SCRIPT="$WSWAN_SRC/jni/Android.mk" NDK_APPLICATION_MK="$WSWAN_SRC/jni/Application.mk" \
+  NDK_OUT="$ROOT/build/beetlewswan-arm64/obj" NDK_LIBS_OUT="$ROOT/build/beetlewswan-arm64/libs"
+cp "$ROOT/build/beetlewswan-arm64/libs/arm64-v8a/libretro.so" "$OUT/libbeetlewswan_libretro.so"
+verify_core beetlewswan
+record_source beetlewswan libretro/beetle-wswan-libretro "$WSWAN_PIN"
+cp "$WSWAN_SRC/COPYING" "$LICENSES/beetlewswan-GPL-2.0.txt"

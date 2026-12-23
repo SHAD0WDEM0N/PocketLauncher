@@ -44,8 +44,8 @@ class SecurityGateTest(unittest.TestCase):
     def test_expected_surface(self):
         report=self.run_audit()
         self.assertEqual(report["security_surface_gate"],"PASS")
-        self.assertEqual(len(report["native_libraries"]),13)
-        self.assertEqual(set(report["core_source_notices"]),{"mgba","fceumm","bsnesmercury","blastem","gearsystem","pcsx","ppsspp","flycast","mupen64","dolphin"})
+        self.assertEqual(len(report["native_libraries"]),16)
+        self.assertEqual(set(report["core_source_notices"]),{"mgba","fceumm","bsnesmercury","blastem","gearsystem","pcsx","ppsspp","flycast","mupen64","dolphin","beetlepce","beetlengp","beetlewswan"})
 
     def test_namespace_matches_gradle(self):
         """The app ID may differ from the namespace that component class names use."""

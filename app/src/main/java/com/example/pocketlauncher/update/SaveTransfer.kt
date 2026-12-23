@@ -16,7 +16,7 @@ object SaveTransfer{
     private const val MAX_ENTRY=16*1024*1024
     private const val MAX_TOTAL=256L*1024*1024
     private const val HISTORY_ENTRY="pocketlauncher/game-history.tsv"
-    private val allowed=Regex("(?:saves/(?:(?:bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473)/)?[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|pcsx-e18c574)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd)")
+    private val allowed=Regex("(?:saves/(?:(?:bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|beetlepce-2e08e70|beetlengp-a50d5ac|beetlewswan-4b01295)/)?[0-9a-f]{40}/(?:battery\\.sav|clock\\.rtc)|states/(?:mgba-26b7884|fceumm-fb919fb|snes9x-af870e0|genesis-51348f6|bsnesmercury-79d7f9d-p1|blastem-b910633|gearsystem-6827473|pcsx-e18c574|beetlepce-2e08e70|beetlengp-a50d5ac|beetlewswan-4b01295)/[0-9a-f]{40}/(?:slot-(?:[1-9]|10)|resume)\\.state|psx/cards/pcsx-card2\\.mcd|saves/beetlengp-a50d5ac/[0-9a-f]{40}/game\\.flash)")
     // Memory Stick user-save files only; never flash0, system assets, or ROM data.
     private val pspSave=Regex("psp/memstick/(?:PSP/)?SAVEDATA/[A-Za-z0-9_-]{1,80}/[A-Za-z0-9_. -]{1,100}")
     private val dcSave=Regex("""system/flycast/dc/(?:dc_nvmem\.bin|vmu_save_[A-D][12]\.bin)""")

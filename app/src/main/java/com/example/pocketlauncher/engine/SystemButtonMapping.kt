@@ -40,7 +40,10 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
             val ids=when(system){
                 "GB","GBC"->setOf(0,2,3,4,5,6,7,8)
                 "GBA"->setOf(0,2,3,4,5,6,7,8,10,11)
-                "NES","SNES","MD","PSP"->(0..11).toSet()
+                "NES","SNES","MD","PSP","PCE"->(0..11).toSet()
+                "NGPC"->setOf(0,3,4,5,6,7,8)
+                // Select turns the screen; the shoulders and triggers are the second set of directions.
+                "WS"->setOf(0,2,3,4,5,6,7,8,10,11,12,13)
                 "SMS","GG"->setOf(0,2,3,4,5,6,7,8)
                 "DC","N64"->(0..13).toSet()
                 // GameCube has no left shoulder or Select; L2/R2 are its analogue triggers.
@@ -60,6 +63,9 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
                 "PS1","PSP"->when(id){0->"Cross";1->"Square";8->"Circle";9->"Triangle";else->names[id]}
                 "SMS","GG"->when(id){0->"Button 1";8->"Button 2";2->"Reset";else->names[id]}
                 "NES"->when(id){9->"Turbo A";1->"Turbo B";else->names[id]}
+                "PCE"->when(id){8->"I";0->"II";1->"III";9->"IV";10->"V";11->"VI";3->"Run";else->names[id]}
+                "NGPC"->when(id){0->"A";8->"B";3->"Option";else->names[id]}
+                "WS"->when(id){8->"A";0->"B";2->"Rotate screen";10->"Y left";11->"Y right";12->"Y down";13->"Y up";else->names[id]}
                 "MD"->when(id){0->"A";8->"B";1->"X";9->"Y";10->"Z";11->"C";2->"Mode";else->names[id]}
                 else->names[id]
             }

@@ -40,7 +40,7 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKMANAGER"
           "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-      - name: Build pinned mGBA, FCEUmm, bsnes-mercury, BlastEm, Gearsystem and PCSX-ReARMed
+      - name: Build pinned mGBA, FCEUmm, bsnes-mercury, BlastEm, Gearsystem, PCSX-ReARMed and Beetle PCE/NGP/WonderSwan
         run: |
           bash scripts/build_mgba_android.sh
           bash scripts/build_console_cores_android.sh
@@ -81,6 +81,9 @@ jobs:
               assert "lib/arm64-v8a/libsnes9x_libretro.so" not in libs, libs
               assert "lib/arm64-v8a/libgenesis_libretro.so" not in libs, libs
               assert "lib/arm64-v8a/libpcsx_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libbeetlepce_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libbeetlengp_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libbeetlewswan_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libppsspp_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libflycast_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libmupen64_libretro.so" in libs, libs
@@ -95,7 +98,7 @@ jobs:
               assert "assets/licenses/gearsystem-GPL-3.0.txt" in apk.namelist()
               assert "assets/licenses/pcsx-GPL-2.0.txt" in apk.namelist()
               assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
-              print("ARM64 host and all ten cores verification PASS")
+              print("ARM64 host and all thirteen cores verification PASS")
           PY
       - name: Assemble signed upgrade candidate
         if: (github.ref == 'refs/heads/master' || (github.ref == 'refs/heads/dev/phase-2.16-core-trial' || github.ref == 'refs/heads/dev/phase-2.17-dreamcast')) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -147,6 +150,7 @@ jobs:
             scripts/patch_ppsspp_state.py
             scripts/patch_bsnes_arm64.py
             scripts/patch_bsnes_hle.py
+            scripts/patch_ngp_save.py
             scripts/probe_n64_android.sh
             scripts/patch_n64_gpl_conflicts.py
             scripts/build_dolphin_android.sh

@@ -27,6 +27,9 @@ val emptySystems = listOf(
     SampleSystem("PlayStation Portable", "PSP", emptyList()),
     SampleSystem("Dreamcast", "DC", emptyList()),
     SampleSystem("Nintendo 64", "N64", emptyList()),
-    SampleSystem("GameCube", "GC", emptyList())
+    SampleSystem("GameCube", "GC", emptyList()),
+    SampleSystem("PC Engine", "PCE", emptyList()),
+    SampleSystem("Neo Geo Pocket", "NGPC", emptyList()),
+    SampleSystem("WonderSwan", "WS", emptyList())
 )
 val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "BIOS", "Manage systems", "Appearance", "Default home app", "Personalisation", "GPU diagnostics", "Tester diagnostics", "Licences", "Menu sounds", "Background music", "Return")

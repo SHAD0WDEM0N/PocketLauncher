@@ -11,7 +11,10 @@ enum class CoreSpec(val id:String,val stateNamespace:String,val fileBacked:Boole
     PPSSPP("ppsspp","ppsspp-e49c0bd",true),
     FLYCAST("flycast","flycast-ec8e714-dc1",true),
     MUPEN64("mupen64","mupen64-8623e49-gles3",false),
-    DOLPHIN("dolphin","dolphin-e322f66-gc",true);
+    DOLPHIN("dolphin","dolphin-e322f66-gc",true),
+    BEETLE_PCE("beetlepce","beetlepce-2e08e70",true),
+    BEETLE_NGP("beetlengp","beetlengp-a50d5ac",true),
+    BEETLE_WSWAN("beetlewswan","beetlewswan-4b01295",false);
 }
 
 object CoreRegistry {
@@ -26,6 +29,9 @@ object CoreRegistry {
         "DC"->CoreSpec.FLYCAST
         "N64"->CoreSpec.MUPEN64
         "GC"->CoreSpec.DOLPHIN
+        "PCE"->CoreSpec.BEETLE_PCE
+        "NGPC"->CoreSpec.BEETLE_NGP
+        "WS"->CoreSpec.BEETLE_WSWAN
         else->null
     }
     /** Canonical file suffixes keep the full-path core in the correct console mode. */
@@ -35,13 +41,16 @@ object CoreRegistry {
             .takeIf{it in setOf("md","gen","bin","smd")} ?: "md"
         "SMS"->"sms"
         "GG"->"gg"
+        "PCE"->"pce"
+        "NGPC"->if(fileName.orEmpty().endsWith(".ngp",true))"ngp" else "ngc"
         else->throw IllegalArgumentException("Not a file-backed platform")
     }
     /** Replacement cores must not interpret or overwrite legacy battery/RTC bytes. */
     fun batteryNamespace(spec:CoreSpec):String?=when(spec){
-        CoreSpec.BSNES,CoreSpec.BLASTEM,CoreSpec.GEARSYSTEM,CoreSpec.MUPEN64->spec.stateNamespace
+        CoreSpec.BSNES,CoreSpec.BLASTEM,CoreSpec.GEARSYSTEM,CoreSpec.MUPEN64,
+        CoreSpec.BEETLE_PCE,CoreSpec.BEETLE_NGP,CoreSpec.BEETLE_WSWAN->spec.stateNamespace
         else->null
     }
-    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1","PSP","DC","N64","GC")
-    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear","PlayStation","PlayStation Portable","Dreamcast","Nintendo 64","GameCube")
+    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1","PSP","DC","N64","GC","PCE","NGPC","WS")
+    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear","PlayStation","PlayStation Portable","Dreamcast","Nintendo 64","GameCube","PC Engine","Neo Geo Pocket","WonderSwan")
 }

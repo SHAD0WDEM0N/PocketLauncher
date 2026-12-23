@@ -520,7 +520,7 @@ class CoreDiagnosticActivity:Activity(){
             if(n64&&!com.example.pocketlauncher.library.N64Cartridge.normalizeInPlace(rom))throw IOException("Invalid Nintendo 64 cartridge")
             if(stopped.get())return
             val directory=if(gc)GameCubeAssets.system(this){stopped.get()} else if(dc)DreamcastBios.system(this) else if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else if(n64)File(filesDir,"libretro/n64/system").apply{mkdirs()} else File(filesDir,"libretro/system").apply{mkdirs()}
-            val saveDirectory=if(gc)GameCubeAssets.saves(this) else if(dc)DreamcastBios.saves(this) else if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
+            var saveDirectory=if(gc)GameCubeAssets.saves(this) else if(dc)DreamcastBios.saves(this) else if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
             val discHash=if(psx||dc){
                 val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
@@ -602,7 +602,15 @@ class CoreDiagnosticActivity:Activity(){
                     throw IOException("ROM exceeds platform size limit")
                 if(spec.fileBacked){
                     val extension=CoreRegistry.stagedExtension(platform,intent.getStringExtra("fileName"))
-                    val temp=File.createTempFile("pocket-${spec.id}-", ".$extension", cacheDir)
+                    val temp=if(spec==CoreSpec.BEETLE_NGP){
+                        // This core writes its cartridge save itself and names it after the ROM file,
+                        // so the name must be stable and the folder private to this cartridge.
+                        val cartridge=java.security.MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(Locale.ROOT,it.toInt() and 255)}
+                        saveDirectory=File(filesDir,"libretro/saves/${spec.stateNamespace}/$cartridge").apply{mkdirs()}
+                        val folder=File(cacheDir,"pocket-ngp-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create staging folder")}
+                        stagedDirectory=folder
+                        File(folder,"game.$extension")
+                    }else File.createTempFile("pocket-${spec.id}-", ".$extension", cacheDir)
                     stagedRom=temp;temp.writeBytes(rom)
                 }
                 ""
@@ -716,6 +724,7 @@ class CoreDiagnosticActivity:Activity(){
             var deadline=System.nanoTime()
             var pending=ShortArray(0);var pendingOffset=0;var primed=0
             var audioPlaying=false
+            var lastAspectCheck=0L;var shownAspect=0f
             var lastSave=System.nanoTime()
             val meter=PerformanceMeter(fps)
             meter.reset(lastSave,frames,presentedCount())
@@ -836,6 +845,12 @@ class CoreDiagnosticActivity:Activity(){
                     if(!audioPlaying&&primed>=minOf(rate/25,t.bufferSizeInFrames/2)&&primed>0){t.play();audioPlaying=true}
                 }
                 val now=System.nanoTime()
+                // WonderSwan games can turn the picture while running.
+                if(spec==CoreSpec.BEETLE_WSWAN&&now-lastAspectCheck>=250_000_000L){
+                    lastAspectCheck=now
+                    val turned=PocketEngine.nativeAspect()
+                    if(turned!=shownAspect){shownAspect=turned;runOnUiThread{if(!isDestroyed)video.setCoreAspect(turned)}}
+                }
                 if(now-lastSave>=10_000_000_000L){
                     try{save?.flush()}catch(e:Exception){TesterDiagnostics.recorder.event(DiagnosticEvent.BATTERY_SAVE_FAILED);Log.e("PocketLibretro","Save failed",e)}
                     lastSave=now
