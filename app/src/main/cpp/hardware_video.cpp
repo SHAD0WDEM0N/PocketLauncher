@@ -18,7 +18,7 @@ bool HardwareVideo::attach(ANativeWindow* value) {
     if(!value||window||owner) return false;
     window=value;
     ANativeWindow_acquire(window);
-    error.clear();renderer.clear();count=0;scaleMode=1;linear=true;
+    error.clear();renderer.clear();count=0;scaleMode=1;linear=true;displayAspect=0.0f;
     return true;
 }
 uintptr_t HardwareVideo::framebuffer(){return owner?owner->fbo:0;}
@@ -113,11 +113,12 @@ bool HardwareVideo::present(unsigned w,unsigned h) {
     for(int i=0;i<16&&glGetError()!=GL_NO_ERROR;++i){}
     glDisable(GL_SCISSOR_TEST);glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
-    const double sx=static_cast<double>(sw)/w,sy=static_cast<double>(sh)/h;
+    const double shownWidth=displayAspect>0.0f?h*static_cast<double>(displayAspect):static_cast<double>(w);
+    const double sx=sw/shownWidth,sy=static_cast<double>(sh)/h;
     double scale=std::min(sx,sy);
     if(scaleMode==2)scale=std::max(sx,sy);
     if(scaleMode==3&&scale>=1)scale=std::floor(scale);
-    const int dw=scaleMode==0?sw:std::max(1,static_cast<int>(std::lround(w*scale)));
+    const int dw=scaleMode==0?sw:std::max(1,static_cast<int>(std::lround(shownWidth*scale)));
     const int dh=scaleMode==0?sh:std::max(1,static_cast<int>(std::lround(h*scale)));
     const int x=(sw-dw)/2,y=(sh-dh)/2;
     glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);

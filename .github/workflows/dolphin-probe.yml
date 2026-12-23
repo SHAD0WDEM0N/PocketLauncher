@@ -1,4 +1,4 @@
-name: PocketLauncher GameCube source probe
+name: PocketLauncher GameCube checks
 on:
   push:
     branches: ['research/phase-3.0-gamecube']
@@ -8,7 +8,36 @@ concurrency:
   group: pocketlauncher-dolphin-probe
   cancel-in-progress: true
 jobs:
-  probe:
+  app-check:
+    # Compiles the app and native host and runs unit tests. Builds no APK and uses no signing key.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install SDK and native toolchain
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Fetch pinned mGBA headers
+        run: bash scripts/build_mgba_android.sh
+      - run: python3 -m unittest discover -s tests/security
+      - run: bash scripts/test_native_resume.sh
+      - name: Compile and unit test (no APK)
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew externalNativeBuildDebug testDebugUnitTest --no-daemon 2>&1 | tee gradle.log || {
+            grep -E '^e: |error:|FAILED|Test.* FAILED' gradle.log | head -20 | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
+  core-build:
+    # Runs the same script the signed build uses; keeps no binary.
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -19,13 +48,9 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973"
           sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build
-      - name: Build the GameCube core and collect evidence
-        run: bash scripts/probe_dolphin_android.sh
-      - name: Upload reports only (no APK or core binary)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PocketLauncher-GameCube-Probe-REPORT
-          path: build/dolphin-probe-report/
-          if-no-files-found: warn
-          retention-days: 14
+      - name: Build the GameCube core, support files and source archive
+        run: |
+          bash scripts/build_dolphin_android.sh
+          echo "::notice title=Outputs::$(cd app/src/main && du -b jniLibs/arm64-v8a/libdolphin_libretro.so assets/dolphin-sys.zip assets/licenses/dolphin-* "$GITHUB_WORKSPACE"/build/core-sources/dolphin-* | awk '{n=split($2,p,"/"); printf "%s=%s ", p[n], $1}')"
+          unzip -l app/src/main/assets/dolphin-sys.zip | grep -c . > /dev/null
+          unzip -l app/src/main/assets/dolphin-sys.zip codehandler.bin

@@ -43,6 +43,8 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
                 "NES","SNES","MD","PSP"->(0..11).toSet()
                 "SMS","GG"->setOf(0,2,3,4,5,6,7,8)
                 "DC","N64"->(0..13).toSet()
+                // GameCube has no left shoulder or Select; L2/R2 are its analogue triggers.
+                "GC"->setOf(0,1,3,4,5,6,7,8,9,11,12,13)
                 else->(0..15).toSet()
             }
             return physicalOrder.filter{it in ids}
@@ -54,6 +56,7 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
                 // Flycast maps RetroPad B/Y to DC A/X and RetroPad A/X to DC B/Y.
                 "DC"->when(id){0->"A";1->"X";8->"B";9->"Y";12->"L trigger";13->"R trigger";10->"C (extra)";11->"Z (extra)";2->"D (extra)";14,15->names[id]+" (unused)";else->names[id]}
                 "N64"->when(id){0->"A";1->"B";8->"C-Down";9->"C-Up";10->"C-Left";11->"C-Right";12->"Z";13->"R";2->"L";else->names[id]}
+                "GC"->when(id){11->"Z";12->"L trigger";13->"R trigger";else->names[id]}
                 "PS1","PSP"->when(id){0->"Cross";1->"Square";8->"Circle";9->"Triangle";else->names[id]}
                 "SMS","GG"->when(id){0->"Button 1";8->"Button 2";2->"Reset";else->names[id]}
                 "NES"->when(id){9->"Turbo A";1->"Turbo B";else->names[id]}
@@ -67,6 +70,8 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
         })
         fun default(system:String)=if(system=="N64")
             SystemButtonMapping(listOf(1,8,10,3,4,5,6,7,0,9,2,13,12,11,-1,-1))
+            else if(system=="GC")
+            SystemButtonMapping(listOf(0,1,-1,3,4,5,6,7,8,9,-1,11,12,13,-1,-1))
             else fromPreset(defaultPreset(system))
         fun decode(value:String?):SystemButtonMapping?{
             val parts=value?.split(',')?:return null
@@ -76,7 +81,7 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
             return SystemButtonMapping(ids)
         }
         fun load(system:String,stored:String?,legacyPreset:Int?)=
-            decode(stored)?:if(system=="N64")default(system) else fromPreset(legacyPreset?.takeIf{it in 0..3}?:defaultPreset(system))
+            decode(stored)?:if(system=="N64"||system=="GC")default(system) else fromPreset(legacyPreset?.takeIf{it in 0..3}?:defaultPreset(system))
         fun triggerMask(left:Int,right:Int)=
             (if(left>=16384)1 shl 12 else 0) or (if(right>=16384)1 shl 13 else 0)
     }

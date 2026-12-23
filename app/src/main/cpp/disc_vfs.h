@@ -103,6 +103,18 @@ inline bool isDir(retro_vfs_dir_handle* d){
     return (statFile((d->path+"/"+d->entry->d_name).c_str(),nullptr)&RETRO_VFS_STAT_IS_DIRECTORY)!=0;
 }
 inline int closeDir(retro_vfs_dir_handle* d){if(!d)return -1;int r=::closedir(d->dir);delete d;return r;}
+// VFS version 4 adds a 64-bit stat after closedir. The pinned header predates it.
+inline int stat64File(const char* p,int64_t* bytes){
+    if(!p)return 0;
+    struct stat st{};
+    auto i=files.find(p);
+    if((i!=files.end()?fstat(i->second,&st): ::stat(p,&st))!=0)return 0;
+    if(bytes)*bytes=static_cast<int64_t>(st.st_size);
+    return RETRO_VFS_STAT_IS_VALID | (S_ISDIR(st.st_mode)?RETRO_VFS_STAT_IS_DIRECTORY:0) |
+        (S_ISCHR(st.st_mode)?RETRO_VFS_STAT_IS_CHARACTER_SPECIAL:0);
+}
 inline retro_vfs_interface iface={getPath,openFile,closeFile,size,tell,seek,readFile,writeFile,flush,removeFile,renameFile,
     truncateFile,statFile,mkdirFile,openDir,readDir,dirName,isDir,closeDir};
+struct InterfaceV4 { retro_vfs_interface base; int (*stat_64)(const char*,int64_t*); };
+inline InterfaceV4 ifaceV4={iface,stat64File};
 }

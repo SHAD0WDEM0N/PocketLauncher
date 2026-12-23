@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83,0xFF665C96)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -87,7 +87,7 @@ class RomLibrary(private val context:Context) {
                     if(name.isBlank()||name.contains('/')||name.contains('\\'))continue
                     val path=if(parent.isEmpty())name else "$parent/$name"
                     if(mime==Docs.Document.MIME_TYPE_DIR)pending.add(child to path)
-                    else if(DiscLayout.extension(name) in RomIdentity.extensions+DiscLayout.extensions+PspImage.extensions+DreamcastFormats.extensions+N64Cartridge.extensions)
+                    else if(DiscLayout.extension(name) in RomIdentity.extensions+DiscLayout.extensions+PspImage.extensions+DreamcastFormats.extensions+N64Cartridge.extensions+GameCubeImage.extensions)
                         results.add(Candidate(Docs.buildDocumentUriUsingTree(root,child),name,path,if(it.isNull(3))-1 else it.getLong(3)))
                 }
             }
@@ -148,6 +148,7 @@ class RomLibrary(private val context:Context) {
         "PSP"->"Sony - PlayStation Portable"
         "DC"->"Sega - Dreamcast"
         "N64"->"Nintendo - Nintendo 64"
+        "GC"->"Nintendo - GameCube"
         else->"Nintendo - "+emptySystems.first{it.shortName==system}.name
     }
     private suspend fun dat(system:String,category:String,allowNetwork:Boolean=true):List<DatRecord>{
@@ -297,7 +298,7 @@ class RomLibrary(private val context:Context) {
         return game.copy(artPath=file.absolutePath)
     }
     suspend fun twilightArtwork(system:String,game:SampleGame,client:TwilightClient,report:(String)->Unit):SampleGame{
-        if(system=="PSP"||system=="DC"||system=="N64"){report("$system: Libretro artwork");return libretroArtwork(system,game,false,report)}
+        if(system=="PSP"||system=="DC"||system=="N64"||system=="GC"){report("$system: Libretro artwork");return libretroArtwork(system,game,false,report)}
         if(game.hasCoverArt&&File(game.artPath).isFile)return game
         val file=File(artwork,game.sha1+"_twilight.png")
         if(file.isFile){report("Twilight cached");return game.copy(artPath=file.absolutePath)}
@@ -378,6 +379,23 @@ class RomLibrary(private val context:Context) {
                     continue
                 }
                 if(forced=="N64"){skipped++;continue}
+                // Checked before PSP and PS1: all three can use .iso, and only the header tells them apart.
+                if(extension in GameCubeImage.extensions&&(forced==null||forced=="GC")){
+                    val inspected=try{GameCubeStorage.inspect(context,candidate.uri,extension)}catch(_:IOException){null}
+                    if(inspected!=null){
+                        if(!seen.add(inspected.hash)){duplicates++;continue}
+                        val disc=inspected.disc
+                        val name=RomIdentity.displayName(candidate.name)
+                        val fresh=SampleGame(ScraperMatching.clean(candidate.name).ifBlank{disc.title.ifBlank{name}},
+                            if(disc.discNumber>1)"GameCube disc ${disc.discNumber}" else "GameCube disc",colors[12],
+                            candidate.uri.toString(),candidate.name,inspected.hash,"",headerTitle=disc.title,region=disc.region,discId=disc.gameId)
+                        val old=previous["GC" to inspected.hash]
+                        grouped.getValue("GC").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,headerTitle=fresh.headerTitle,
+                            title=if(old.matched||old.tgdbId>0)old.title else fresh.title,region=fresh.region.ifBlank{old.region},discId=fresh.discId)?:fresh)
+                        continue
+                    }
+                }
+                if(forced=="GC"){skipped++;continue}
                 if(DreamcastFormats.isEntry(forced,candidate.path)){
                     try{
                         val source=DiscSource(candidate.path,candidate.uri.toString(),candidate.size)
@@ -529,7 +547,7 @@ class RomLibrary(private val context:Context) {
                 done++
                 onProgress("Downloading artwork",done,pending,g.title)
                 val updated=try{
-                    if(system.shortName=="PSP"||system.shortName=="DC"||system.shortName=="N64")libretroArtwork(system.shortName,g,false,{})
+                    if(system.shortName=="PSP"||system.shortName=="DC"||system.shortName=="N64"||system.shortName=="GC")libretroArtwork(system.shortName,g,false,{})
                     else cover(system.shortName,g,minOf(6000L,remaining).toInt()).takeIf{it.isNotBlank()}?.let{g.copy(artPath=it)}?:g
                 }catch(e:IOException){g}
                 if(updated!=g){

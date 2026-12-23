@@ -10,7 +10,8 @@ enum class CoreSpec(val id:String,val stateNamespace:String,val fileBacked:Boole
     PCSX("pcsx","pcsx-e18c574",true),
     PPSSPP("ppsspp","ppsspp-e49c0bd",true),
     FLYCAST("flycast","flycast-ec8e714-dc1",true),
-    MUPEN64("mupen64","mupen64-8623e49-gles3",false);
+    MUPEN64("mupen64","mupen64-8623e49-gles3",false),
+    DOLPHIN("dolphin","dolphin-e322f66-gc",true);
 }
 
 object CoreRegistry {
@@ -24,6 +25,7 @@ object CoreRegistry {
         "PSP"->CoreSpec.PPSSPP
         "DC"->CoreSpec.FLYCAST
         "N64"->CoreSpec.MUPEN64
+        "GC"->CoreSpec.DOLPHIN
         else->null
     }
     /** Canonical file suffixes keep the full-path core in the correct console mode. */
@@ -40,6 +42,6 @@ object CoreRegistry {
         CoreSpec.BSNES,CoreSpec.BLASTEM,CoreSpec.GEARSYSTEM,CoreSpec.MUPEN64->spec.stateNamespace
         else->null
     }
-    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1","PSP","DC","N64")
-    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear","PlayStation","PlayStation Portable","Dreamcast","Nintendo 64")
+    val systems=listOf("GB","GBC","GBA","NES","SNES","MD","SMS","GG","PS1","PSP","DC","N64","GC")
+    val names=listOf("Game Boy","Game Boy Color","Game Boy Advance","NES","Super Nintendo","Mega Drive","Master System","Game Gear","PlayStation","PlayStation Portable","Dreamcast","Nintendo 64","GameCube")
 }

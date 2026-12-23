@@ -59,4 +59,11 @@ class SystemButtonMappingTest {
         assertArrayEquals(intArrayOf(0,7000),SystemButtonMapping.fromPreset(3).assign(12,0).triggerValues(21000,7000,0))
         assertEquals(1 shl 12,SystemButtonMapping.triggerMask(21000,1000))
     }
+    @Test fun gameCubeDefaultsToRightShoulderZAndAnalogueTriggers(){
+        val map=SystemButtonMapping.load("GC",null,null)
+        assertEquals("Z",SystemButtonMapping.targetLabel("GC",map.target(11)))
+        assertEquals("L trigger",SystemButtonMapping.targetLabel("GC",map.target(12)))
+        assertEquals("R trigger",SystemButtonMapping.targetLabel("GC",map.target(13)))
+        assertEquals(map.encode(),SystemButtonMapping.load("GC",map.encode(),null).encode())
+    }
 }

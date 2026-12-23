@@ -15,6 +15,8 @@ public:
     bool start(const retro_game_geometry& geometry);
     bool present(unsigned width, unsigned height);
     void options(int scale, bool smooth){scaleMode=scale;linear=smooth;}
+    // Display aspect for cores with non-square pixels; 0 keeps square pixels.
+    void aspect(float value){displayAspect=value>0.1f&&value<10.0f?value:0.0f;}
     void fast(bool enabled){if(running)eglSwapInterval(display,enabled?0:1);}
     void endCore();
     void close();
@@ -37,6 +39,7 @@ private:
     retro_hw_render_callback callback{};
     bool negotiated=false,running=false;
     int scaleMode=1;bool linear=true;
+    float displayAspect=0.0f;
     std::string error,renderer;
     static HardwareVideo* owner;
 };

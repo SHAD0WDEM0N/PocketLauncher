@@ -113,5 +113,17 @@
       "status": "candidate",
       "review": "Maintainer m4xw stated GPL 2+ on 2026-12-22. GLideN64 grant still unconfirmed: owner testing only, do not distribute."
     }
+    ,{
+      "id": "dolphin",
+      "repo": "libretro/dolphin",
+      "revision": "e322f66d9cca0396cdfa540878f6bac3beb0d1c5",
+      "license": "GPL-2.0-or-later (selected files; bundled components vary)",
+      "notice": "dolphin-COPYING.txt",
+      "systems": [
+        "GC"
+      ],
+      "status": "candidate",
+      "review": "GameCube only; Wii AES keys are removed at build time. Bundled Externals not audited file by file."
+    }
   ]
 }

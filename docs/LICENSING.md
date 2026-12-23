@@ -17,6 +17,10 @@ A text search of the pinned core sources found that the earlier non-commercial c
 - Flycast: compiles GPLv3 xBRZ; review the remaining bundled dependencies.
 - Confirm that complete corresponding source, including patches, stays available for every distributed APK. CI artifacts expire after 30 days.
 
+## GameCube (Dolphin), added in v0.31.0
+
+Pinned [libretro/dolphin](https://github.com/libretro/dolphin/tree/e322f66d9cca0396cdfa540878f6bac3beb0d1c5), GPL-2.0-or-later with bundled components under their own terms. Only GameCube is offered. `scripts/patch_dolphin_gamecube.py` zeroes the Wii common keys and SD key before compiling, and the build fails if they appear in the library. No GameCube BIOS or game is bundled. The source archive is made from the patched tree. Bundled third-party code has not been audited file by file.
+
 ## Previously signed v0.25.0 emulator components (historical)
 
 | Component | Licence material / restrictions | Exact pinned source |

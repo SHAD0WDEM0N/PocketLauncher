@@ -150,8 +150,8 @@ class CoreDiagnosticActivity:Activity(){
         refreshOverlay()
     }
     private val platform by lazy{DisplayProfile.system(intent.getStringExtra("system"))}
-    private val hardwarePlatform get()=platform=="PSP"||platform=="DC"||platform=="N64"
-    private fun hardwareRenderer()=when(platform){"DC"->DiagnosticRenderer.DREAMCAST_GLES;"N64"->DiagnosticRenderer.N64_GLES;else->DiagnosticRenderer.PSP_GLES}
+    private val hardwarePlatform get()=platform=="PSP"||platform=="DC"||platform=="N64"||platform=="GC"
+    private fun hardwareRenderer()=when(platform){"DC"->DiagnosticRenderer.DREAMCAST_GLES;"N64"->DiagnosticRenderer.N64_GLES;"GC"->DiagnosticRenderer.GAMECUBE_GLES;else->DiagnosticRenderer.PSP_GLES}
     private val prefs by lazy{getSharedPreferences(DisplayProfile.preferenceName(platform),MODE_PRIVATE)}
     private val controllerMapping by lazy{AtomicReference(SystemButtonMapping.load(platform,
         prefs.getString("controller_map_v1",null),prefs.getInt("controller_preset",-1).takeIf{it in 0..3}))}
@@ -211,7 +211,7 @@ class CoreDiagnosticActivity:Activity(){
             setTextColor(Color.WHITE);textSize=16f;gravity=Gravity.CENTER
             setPadding(dp(16),dp(10),dp(16),dp(10))
             setBackgroundColor(0xDD111114.toInt())
-            text=when(platform){"PSP"->"Preparing PSP image…\nB Cancel";"DC"->"Preparing Dreamcast disc…\nB Cancel";"N64"->"Preparing Nintendo 64 cartridge…\nB Cancel";else->"Preparing PlayStation disc…\nB Cancel"}
+            text=when(platform){"PSP"->"Preparing PSP image…\nB Cancel";"DC"->"Preparing Dreamcast disc…\nB Cancel";"N64"->"Preparing Nintendo 64 cartridge…\nB Cancel";"GC"->"Preparing GameCube disc…\nB Cancel";else->"Preparing PlayStation disc…\nB Cancel"}
             visibility=if(platform=="PS1"||hardwarePlatform)View.VISIBLE else View.GONE
         }
         val layout=FrameLayout(this).apply{
@@ -299,6 +299,7 @@ class CoreDiagnosticActivity:Activity(){
     }
     private fun go(target:String){page=target;selected=0;rebuildMenu()}
     private fun enqueue(action:String,index:Int=slot){
+        if(platform=="GC"){Toast.makeText(this,"GameCube uses in-game memory card saves",Toast.LENGTH_SHORT).show();return}
         if(stateBusy||stateStore==null){if(isMenuOpen())menuNote.text="Game not ready" else Toast.makeText(this,"Game not ready",Toast.LENGTH_SHORT).show();return}
         if(command.compareAndSet(null,action to index)){stateBusy=true;if(isMenuOpen())menuNote.text="Working…"}
     }
@@ -320,6 +321,14 @@ class CoreDiagnosticActivity:Activity(){
                 if(platform=="PSP")add(("Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
                 })
+                if(platform=="GC"){
+                    add(("Internal resolution: "+prefs.getInt("gc_resolution",1).coerceIn(1,2)+"× (next launch)") to {
+                        prefs.edit().putInt("gc_resolution",prefs.getInt("gc_resolution",1).coerceIn(1,2)%2+1).apply();rebuildMenu()
+                    })
+                    add(("Fast memory: "+(if(prefs.getBoolean("gc_fast_memory",true))"On" else "Off")+" (next launch)") to {
+                        prefs.edit().putBoolean("gc_fast_memory",!prefs.getBoolean("gc_fast_memory",true)).apply();rebuildMenu()
+                    })
+                }
                 if(platform=="N64")add(("Internal resolution: "+prefs.getInt("n64_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("n64_resolution",prefs.getInt("n64_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
                 })
@@ -357,8 +366,11 @@ class CoreDiagnosticActivity:Activity(){
                 "Back" to {go("display")})
             "controls"->buildList {
                 add("Remap controls" to {go("remap")})
-                if(platform!="N64")add("Button presets" to {go("presets")})
+                if(platform!="N64"&&platform!="GC")add("Button presets" to {go("presets")})
                 add("Reset controls" to {go("reset_controls")})
+                if(platform=="GC")add(("D-pad moves: "+if(prefs.getBoolean("gc_dpad_stick",true))"Control Stick" else "D-pad") to {
+                    prefs.edit().putBoolean("gc_dpad_stick",!prefs.getBoolean("gc_dpad_stick",true)).apply();rebuildMenu()
+                })
                 if(platform=="PS1")add(("Controller: "+if(psxDualshock.get())"DualShock" else "Digital pad") to {
                     enqueue("controller",if(psxDualshock.get())0 else 1)
                 })
@@ -412,7 +424,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Back" to {go("main")})
             else->buildList {
                 add("Resume game" to {closeMenu()})
-                add("Save states" to {go("states")})
+                if(platform!="GC")add("Save states" to {go("states")})
                 if(platform=="PS1"&&discInfo[0]>1)add("Disc switch • ${discInfo[1]+1}/${discInfo[0]}" to {go("discs")})
                 add("Display & graphics" to {go("display")})
                 add("Audio" to {go("audio")})
@@ -499,14 +511,15 @@ class CoreDiagnosticActivity:Activity(){
             val psp=spec==CoreSpec.PPSSPP
             val dc=spec==CoreSpec.FLYCAST
             val n64=spec==CoreSpec.MUPEN64
-            val hw=psp||dc||n64
+            val gc=spec==CoreSpec.DOLPHIN
+            val hw=psp||dc||n64||gc
             if(dc)DreamcastBios.requireInstalled(this)
             fun presentedCount()=if(hw)PocketEngine.nativeHardwareFrames() else video.framesPresented()
-            val rom=if(psx||psp||dc)ByteArray(0) else loadRom(uri)
+            val rom=if(psx||psp||dc||gc)ByteArray(0) else loadRom(uri)
             if(n64&&!com.example.pocketlauncher.library.N64Cartridge.normalizeInPlace(rom))throw IOException("Invalid Nintendo 64 cartridge")
             if(stopped.get())return
-            val directory=if(dc)DreamcastBios.system(this) else if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else if(n64)File(filesDir,"libretro/n64/system").apply{mkdirs()} else File(filesDir,"libretro/system").apply{mkdirs()}
-            val saveDirectory=if(dc)DreamcastBios.saves(this) else if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
+            val directory=if(gc)GameCubeAssets.system(this){stopped.get()} else if(dc)DreamcastBios.system(this) else if(psp)PspAssets.system(this){stopped.get()} else if(psx)PsxBios.directory(this) else if(n64)File(filesDir,"libretro/n64/system").apply{mkdirs()} else File(filesDir,"libretro/system").apply{mkdirs()}
+            val saveDirectory=if(gc)GameCubeAssets.saves(this) else if(dc)DreamcastBios.saves(this) else if(psp)PspAssets.saves(this) else if(psx)File(filesDir,"libretro/psx/cards").apply{mkdirs()} else CoreRegistry.batteryNamespace(spec)?.let{File(filesDir,"libretro/core-data/$it").apply{mkdirs()}} ?: directory
             if(PocketEngine.getStatus()!="READY")throw IOException("Native host unavailable")
             val discHash=if(psx||dc){
                 val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
@@ -557,6 +570,27 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 runOnUiThread{if(!isDestroyed)loadingView.text="Starting PPSSPP…\nB Cancel"}
                 hash
+            }else if(gc){
+                val hash=intent.getStringExtra("gameSha").orEmpty().lowercase(Locale.ROOT)
+                if(!hash.matches(Regex("[0-9a-f]{40}")))throw IOException("GameCube disc not indexed; rescan the library")
+                val extension=intent.getStringExtra("fileName").orEmpty().substringAfterLast('.').lowercase(Locale.ROOT)
+                cacheDir.listFiles()?.filter{it.isDirectory&&it.name.startsWith("pocket-gc-")}?.forEach{it.deleteRecursively()}
+                val temp=File(cacheDir,"pocket-gc-"+java.util.UUID.randomUUID()).apply{if(!mkdir())throw IOException("Cannot create GameCube staging folder")}
+                stagedDirectory=temp
+                val info=com.example.pocketlauncher.library.GameCubeStorage.inspect(this,uri,extension)
+                if(info==null||!info.hash.equals(hash,true))throw IOException("GameCube disc changed; rescan library")
+                val direct=DirectDiscSession().also{directSession=it}
+                val alias=File(temp,"game.$extension")
+                if(!intent.getBooleanExtra("forceDiscCopy",false)&&direct.add(this,uri,alias)){
+                    stagedRom=alias;Log.i("PocketLibretro","GameCube direct seekable storage: no ROM copy")
+                }else{
+                    direct.close();directSession=null
+                    stagedRom=com.example.pocketlauncher.library.GameCubeStorage.stage(this,uri,extension,hash,temp,{stopped.get()}){message->
+                        runOnUiThread{if(!isDestroyed)loadingView.text="Compatibility copy\n"+message+"\nB Cancel"}
+                    }
+                }
+                runOnUiThread{if(!isDestroyed)loadingView.text="Starting GameCube…\nThe first start can take a while\nB Cancel"}
+                hash
             }else if(n64){
                 val hash=java.security.MessageDigest.getInstance("SHA-1").digest(rom).joinToString(""){"%02x".format(Locale.ROOT,it.toInt() and 255)}
                 if(!hash.equals(intent.getStringExtra("gameSha").orEmpty(),true))throw IOException("Nintendo 64 cartridge changed; rescan the library")
@@ -582,7 +616,9 @@ class CoreDiagnosticActivity:Activity(){
                 while(pspSurface.get()==null&&!stopped.get()&&System.nanoTime()<until)LockSupport.parkNanos(20_000_000)
                 if(stopped.get())return
                 val surface=pspSurface.get()?.takeIf{it.isValid}?:throw IOException("GPU surface unavailable")
-                val result=if(dc)PocketEngine.nativeOpenFlycast(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)
+                val result=if(gc)PocketEngine.nativeOpenGameCube(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,
+                        prefs.getInt("gc_resolution",1),prefs.getBoolean("gc_fast_memory",true))
+                    else if(dc)PocketEngine.nativeOpenFlycast(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)
                     else if(n64)PocketEngine.nativeOpenN64(directory.absolutePath,rom,saveDirectory.absolutePath,surface,prefs.getInt("n64_resolution",1),
                         (if(prefs.getBoolean("n64_accurate_blending",false))1 else 0) or (if(prefs.getBoolean("n64_native_2d",false))2 else 0)
                             or (if(prefs.getBoolean("n64_smooth_joins",false))4 else 0) or (if(prefs.getBoolean("n64_sync_color",false))8 else 0))
@@ -599,7 +635,7 @@ class CoreDiagnosticActivity:Activity(){
             TesterDiagnostics.recorder.opened(storageMode,pspResolution)
             if(hw){
                 // The existing native API reports the attached hardware context, also for PSP.
-                TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),when{dc->"Dreamcast native OpenGL ES";n64->"Nintendo 64 native OpenGL ES";else->"PSP native OpenGL ES"})
+                TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),when{gc->"GameCube native OpenGL ES";dc->"Dreamcast native OpenGL ES";n64->"Nintendo 64 native OpenGL ES";else->"PSP native OpenGL ES"})
                 PocketEngine.nativeHardwareOptions(video.scaleMode,video.smooth)
             }
             if(psx){
@@ -612,7 +648,7 @@ class CoreDiagnosticActivity:Activity(){
             if(!hw||n64){
                 save=(if(psx||n64)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
             }
-            stateStore=if(psx||hw)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
+            stateStore=if(gc)null else if(psx||hw)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
             // Resume is explicit. Never silently start a fresh game if the requested state is invalid.
             val resumeSlot=intent.getIntExtra("resumeSlot",0)
             if(resumeSlot!=0){
@@ -738,8 +774,15 @@ class CoreDiagnosticActivity:Activity(){
                     pspLastScale=video.scaleMode;pspLastSmooth=video.smooth
                     PocketEngine.nativeHardwareOptions(pspLastScale,pspLastSmooth)
                 }
-                if(dc){val t=mapping.triggerValues(physicalTriggers[0],physicalTriggers[1],suppressed);PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
-                val frame=PocketEngine.nativeStep(mask,axes[0],axes[1],axes[2],axes[3])
+                if(dc||gc){val t=mapping.triggerValues(physicalTriggers[0],physicalTriggers[1],suppressed);PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
+                // Handhelds without sticks: the D-pad can drive the GameCube Control Stick.
+                var buttons=mask;var leftX=axes[0];var leftY=axes[1]
+                if(gc&&prefs.getBoolean("gc_dpad_stick",true)&&leftX==0&&leftY==0&&buttons and 0xF0!=0){
+                    leftX=if(buttons and 0x40!=0)-32767 else if(buttons and 0x80!=0)32767 else 0
+                    leftY=if(buttons and 0x10!=0)-32767 else if(buttons and 0x20!=0)32767 else 0
+                    buttons=buttons and 0xF0.inv()
+                }
+                val frame=PocketEngine.nativeStep(buttons,leftX,leftY,axes[2],axes[3])
                 if(frame==null){
                     if(hw&&!stopped.get())throw IOException(PocketEngine.nativeHardwareFailure())
                     break
@@ -815,7 +858,7 @@ class CoreDiagnosticActivity:Activity(){
             // Save only after real gameplay and a graceful stop. Never replace a good
             // resume file on cancellation, a rejected resume, or a runtime failure.
             if(frames>0&&gracefulStop&&failure==null&&
-                platform!="DC"&& // Dreamcast automatic resume awaits manual state testing.
+                platform!="DC"&&platform!="GC"&& // GameCube states are not offered yet. Dreamcast automatic resume awaits manual state testing.
                 // Hardware cores serialize through their GPU context, so only save on a confirmed exit.
                 ((platform!="PSP"&&platform!="N64")||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&
                     (platform!="PSP"||PocketEngine.nativePspStateReady())))){

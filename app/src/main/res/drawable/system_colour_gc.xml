@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original artwork: a plain cube with a small disc. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#8E7CC3" android:pathData="M32,8 L56,20 L32,32 L8,20 Z"/>
+    <path android:fillColor="#5B4A91" android:pathData="M8,20 L32,32 L32,58 L8,46 Z"/>
+    <path android:fillColor="#6F5CAA" android:pathData="M56,20 L32,32 L32,58 L56,46 Z"/>
+    <path android:fillColor="#D9D4EC" android:pathData="M32,13 C39,13 45,16 45,20 C45,24 39,27 32,27 C25,27 19,24 19,20 C19,16 25,13 32,13 Z"/>
+    <path android:fillColor="#5B4A91" android:pathData="M32,18 C34,18 36,19 36,20 C36,21 34,22 32,22 C30,22 28,21 28,20 C28,19 30,18 32,18 Z"/>
+</vector>

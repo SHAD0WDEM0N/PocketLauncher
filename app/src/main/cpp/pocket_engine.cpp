@@ -27,8 +27,12 @@ bool ready=false, initialized=false, loaded=false;
 std::atomic<bool> stopRequested{false};
 void* handle=nullptr;
 std::string directory, saveDirectory, error, coreName, contentPath;
-bool isPsx=false, isMgba=false, isPsp=false, isFlycast=false, isN64=false;
-int16_t flycastTriggers[2]={0,0};
+bool isPsx=false, isMgba=false, isPsp=false, isFlycast=false, isN64=false, isGc=false;
+int gcResolution=1;
+bool gcFastmem=true;
+// Dolphin delivers audio from its emulation thread, not only from retro_run.
+std::mutex audioMutex;
+int16_t analogTriggers[2]={0,0}; // Dreamcast and GameCube
 int pspResolution=1, n64Resolution=1;
 // Owner-selectable N64 graphics switches; 0 keeps the core defaults.
 constexpr int N64_ACCURATE_BLENDING=1, N64_NATIVE_2D=2, N64_SMOOTH_JOINS=4, N64_SYNC_COLOR=8;
@@ -76,6 +80,11 @@ bool environment(unsigned cmd,void* data){
     }
 #endif
 #endif
+    if(cmd==RETRO_ENVIRONMENT_GET_VFS_INTERFACE&&data&&isGc&&!DiscVfs::files.empty()){
+        auto* info=static_cast<retro_vfs_interface_info*>(data);
+        if(info->required_interface_version>4)return false;
+        info->required_interface_version=4;info->iface=&DiscVfs::ifaceV4.base;DiscVfs::requested=true;return true;
+    }
     if(cmd==RETRO_ENVIRONMENT_GET_VFS_INTERFACE&&data&&(isFlycast||(!DiscVfs::files.empty()&&(isPsp||isPsx)))){
         auto* info=static_cast<retro_vfs_interface_info*>(data);
         if(info->required_interface_version>3)return false;
@@ -144,6 +153,15 @@ bool environment(unsigned cmd,void* data){
             if(!strcmp(v->key,"mupen64plus-pak1")){v->value="memory";return true;}
             if(!strcmp(v->key,"mupen64plus-pak2")||!strcmp(v->key,"mupen64plus-pak3")||!strcmp(v->key,"mupen64plus-pak4")){v->value="none";return true;}
         }
+        if(isGc&&v->key){
+            if(!strcmp(v->key,"dolphin_renderer")){v->value="Hardware";return true;}
+            // "0" pushes samples; no frontend audio callback is offered.
+            if(!strcmp(v->key,"dolphin_call_back_audio_method")){v->value="0";return true;}
+            if(!strcmp(v->key,"dolphin_efb_scale")){v->value=gcResolution==2?"2":"1";return true;}
+            if(!strcmp(v->key,"dolphin_fastmem")||!strcmp(v->key,"dolphin_fastmem_arena")){v->value=gcFastmem?"enabled":"disabled";return true;}
+            if(!strcmp(v->key,"dolphin_skip_gc_bios")){v->value="enabled";return true;}
+            if(!strcmp(v->key,"dolphin_cheats_enabled")){v->value="disabled";return true;}
+        }
         if(isPsp&&v->key){
             if(!strcmp(v->key,"ppsspp_backend")){v->value="opengl";return true;}
             if(!strcmp(v->key,"ppsspp_internal_resolution")){static const char* values[]={"480x272","960x544","1440x816","1920x1088"};v->value=values[pspResolution-1];return true;}
@@ -173,6 +191,8 @@ void video(const void* data,unsigned w,unsigned h,size_t pitch){
     // The hardware marker is not a CPU address. Never dereference it.
     if(data==RETRO_HW_FRAME_BUFFER_VALID){
 #ifdef __ANDROID__
+        // Dolphin's framebuffer pixels are not square; present at the aspect it reports.
+        if(isGc)hardware.aspect(av.geometry.aspect_ratio);
         if(!hardware.active()||!hardware.present(w,h))stopRequested=true;
 #else
         stopRequested=true;
@@ -181,7 +201,7 @@ void video(const void* data,unsigned w,unsigned h,size_t pitch){
     }
     if(!data)return;
     // A PPSSPP session must not silently substitute CPU frames for negotiated GPU output.
-    if(isPsp||isFlycast||isN64){stopRequested=true;return;}
+    if(isPsp||isFlycast||isN64||isGc){stopRequested=true;return;}
     if(w==0||h==0||w>1024||h>1024)return;
     const size_t bpp=format==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
     if(pitch<w*bpp||pitch>65536)return;
@@ -203,6 +223,7 @@ void video(const void* data,unsigned w,unsigned h,size_t pitch){
 }
 size_t batch(const int16_t* samples,size_t frames){
     if(!samples||frames>65536)return 0;
+    std::lock_guard<std::mutex> a(audioMutex);
     audioFrames+=frames;
     const size_t maxSamples=32768;
     const size_t count=std::min(frames*2,maxSamples-audio.size());
@@ -214,10 +235,10 @@ void poll(){++inputPolls;}
 int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
     ++inputReads;
     if(port)return 0;
-    if(device==RETRO_DEVICE_ANALOG&&(isPsx||isPsp||isFlycast||isN64)&&index<=1&&id<=1)return analogAxes[index*2+id];
-    if(isFlycast&&device==RETRO_DEVICE_ANALOG&&index==RETRO_DEVICE_INDEX_ANALOG_BUTTON&&
+    if(device==RETRO_DEVICE_ANALOG&&(isPsx||isPsp||isFlycast||isN64||isGc)&&index<=1&&id<=1)return analogAxes[index*2+id];
+    if((isFlycast||isGc)&&device==RETRO_DEVICE_ANALOG&&index==RETRO_DEVICE_INDEX_ANALOG_BUTTON&&
        (id==RETRO_DEVICE_ID_JOYPAD_L2||id==RETRO_DEVICE_ID_JOYPAD_R2))
-        return flycastTriggers[id==RETRO_DEVICE_ID_JOYPAD_L2?0:1]>0?flycastTriggers[id==RETRO_DEVICE_ID_JOYPAD_L2?0:1]:(pad&(1u<<id))?32767:0;
+        return analogTriggers[id==RETRO_DEVICE_ID_JOYPAD_L2?0:1]>0?analogTriggers[id==RETRO_DEVICE_ID_JOYPAD_L2?0:1]:(pad&(1u<<id))?32767:0;
     if(index||device!=RETRO_DEVICE_JOYPAD)return 0;
     int16_t value=id==RETRO_DEVICE_ID_JOYPAD_MASK?static_cast<int16_t>(pad):(id<16?((pad>>id)&1):0);
     if(value)++activeReads;
@@ -225,11 +246,11 @@ int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
 }
 void closeCore(){
 #ifdef __ANDROID__
-    if(!isFlycast&&!isN64)hardware.endCore();
+    if(!isFlycast&&!isN64&&!isGc)hardware.endCore();
 #endif
     if(loaded&&fn_retro_unload_game)fn_retro_unload_game();
 #ifdef __ANDROID__
-    if(isFlycast)hardware.endCore();
+    if(isFlycast||isGc)hardware.endCore();
 #endif
     loaded=false;
     if(initialized&&fn_retro_deinit)fn_retro_deinit();
@@ -243,12 +264,12 @@ void closeCore(){
 #define CLEAR(name) fn_##name=nullptr;
     API_LIST(CLEAR)
 #undef CLEAR
-    rom.clear();pixels.clear();audio.clear();variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;n64StateResult=nullptr;flycastTriggers[0]=flycastTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
+    rom.clear();pixels.clear();{std::lock_guard<std::mutex> a(audioMutex);audio.clear();}variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
+    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;isGc=false;n64StateResult=nullptr;analogTriggers[0]=analogTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
     DiscVfs::requested=false;
-    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");isN64=(id=="mupen64");error.clear();stopRequested=false;
+    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");isN64=(id=="mupen64");isGc=(id=="dolphin");error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -263,6 +284,7 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     else if(id=="ppsspp"&&hardware.available())library="libppsspp_libretro.so";
     else if(id=="flycast"&&hardware.available())library="libflycast_libretro.so";
     else if(id=="mupen64"&&hardware.available())library="libmupen64_libretro.so";
+    else if(id=="dolphin"&&hardware.available())library="libdolphin_libretro.so";
 #endif
     else{error="Unsupported core";return false;}
     handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
@@ -453,9 +475,41 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenN64)(JNIEnv* env,jobject,jstring 
     }
     return env->NewStringUTF("");
 }
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenGameCube)(JNIEnv* env,jobject,jstring dir,jstring path,jstring saves,jobject surface,jint resolution,jboolean fastmem){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!ready||loaded||handle)return env->NewStringUTF("Engine busy or unavailable");
+    const std::string file=str(env,path);
+    if(file.empty())return env->NewStringUTF("GameCube image missing");
+    ANativeWindow* window=surface?ANativeWindow_fromSurface(env,surface):nullptr;
+    if(!window)return env->NewStringUTF("No GPU surface");
+    const bool attached=hardware.attach(window);ANativeWindow_release(window);
+    if(!attached)return env->NewStringUTF("Unable to attach GameCube surface");
+    gcResolution=std::clamp(static_cast<int>(resolution),1,2);gcFastmem=fastmem==JNI_TRUE;
+    if(!openCore(str(env,dir),str(env,saves),"dolphin")){
+        const std::string why=error;closeCore();return env->NewStringUTF(why.c_str());
+    }
+    contentPath=file;
+    retro_game_info info{};info.path=contentPath.c_str();
+    if(!fn_retro_load_game(&info)){
+        const std::string why=hardware.failure().empty()?"Dolphin rejected the image":hardware.failure();
+        closeCore();return env->NewStringUTF(why.c_str());
+    }
+    loaded=true;
+    fn_retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    for(unsigned port=1;port<4;++port)fn_retro_set_controller_port_device(port,RETRO_DEVICE_NONE);
+    fn_retro_get_system_av_info(&av);
+    if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
+       !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
+        closeCore();return env->NewStringUTF("Invalid Dolphin timing");
+    }
+    if(!hardware.start(av.geometry)){
+        const std::string why=hardware.failure();closeCore();return env->NewStringUTF(why.c_str());
+    }
+    return env->NewStringUTF("");
+}
 JNIEXPORT void JNICALL JNI_METHOD(nativeSetFlycastTriggers)(JNIEnv*,jobject,jint left,jint right){
     std::lock_guard<std::mutex> l(mutex);
-    if(isFlycast){flycastTriggers[0]=static_cast<int16_t>(std::clamp(left,0,32767));flycastTriggers[1]=static_cast<int16_t>(std::clamp(right,0,32767));}
+    if(isFlycast||isGc){analogTriggers[0]=static_cast<int16_t>(std::clamp(left,0,32767));analogTriggers[1]=static_cast<int16_t>(std::clamp(right,0,32767));}
 }
 JNIEXPORT jlong JNICALL JNI_METHOD(nativeHardwareFrames)(JNIEnv*,jobject){
     std::lock_guard<std::mutex> l(mutex);return static_cast<jlong>(hardware.frames());
@@ -515,15 +569,15 @@ JNIEXPORT jintArray JNICALL JNI_METHOD(nativeStep)(JNIEnv* env,jobject,jint mask
     std::lock_guard<std::mutex> l(mutex);if(!loaded||stopRequested)return nullptr;
     pad=static_cast<uint16_t>(mask);
     const jint axes[]={lx,ly,rx,ry};for(int i=0;i<4;i++)analogAxes[i]=static_cast<int16_t>(std::clamp(axes[i],-32767,32767));
-    audio.clear();fn_retro_run();++runs;
-    if(stopRequested){audio.clear();return nullptr;}
+    {std::lock_guard<std::mutex> a(audioMutex);audio.clear();}fn_retro_run();++runs;
+    if(stopRequested){std::lock_guard<std::mutex> a(audioMutex);audio.clear();return nullptr;}
     if(pixels.empty())return env->NewIntArray(0);
     auto arr=env->NewIntArray(static_cast<jsize>(pixels.size()+2));if(!arr)return nullptr;
     jint dims[]={static_cast<jint>(width),static_cast<jint>(height)};
     env->SetIntArrayRegion(arr,0,2,dims);env->SetIntArrayRegion(arr,2,static_cast<jsize>(pixels.size()),pixels.data());return arr;
 }
 JNIEXPORT jshortArray JNICALL JNI_METHOD(nativeAudio)(JNIEnv* env,jobject){
-    std::lock_guard<std::mutex> l(mutex);auto result=env->NewShortArray(static_cast<jsize>(audio.size()));
+    std::lock_guard<std::mutex> l(mutex);std::lock_guard<std::mutex> a(audioMutex);auto result=env->NewShortArray(static_cast<jsize>(audio.size()));
     if(result&&!audio.empty())env->SetShortArrayRegion(result,0,static_cast<jsize>(audio.size()),audio.data());audio.clear();return result;
 }
 JNIEXPORT jlongArray JNICALL JNI_METHOD(nativeStats)(JNIEnv* env,jobject){

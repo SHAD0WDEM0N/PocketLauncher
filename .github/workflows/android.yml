@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    timeout-minutes: 75
+    timeout-minutes: 120
     steps:
       # Only master and the explicit owner core-trial branch use the permanent signer.
       # Pull requests and all other development branches remain untrusted/unsigned.
@@ -50,6 +50,10 @@ jobs:
         run: bash scripts/build_flycast_android.sh
       - name: Build pinned Nintendo 64 core (owner testing only)
         run: bash scripts/probe_n64_android.sh --owner-draft-build
+      - name: Build pinned Dolphin GameCube core (Wii keys removed)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y ninja-build
+          bash scripts/build_dolphin_android.sh
       - name: Verify pinned core inventory and source archives
         run: python3 scripts/check_core_inventory.py
       - name: Native host resume and border regression
@@ -80,6 +84,8 @@ jobs:
               assert "lib/arm64-v8a/libppsspp_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libflycast_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libmupen64_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libdolphin_libretro.so" in libs, libs
+              assert "assets/dolphin-sys.zip" in apk.namelist()
               assert "assets/ppsspp-system.zip" in apk.namelist()
               assert "assets/licenses/ppsspp-LICENSE.txt" in apk.namelist()
               assert "assets/licenses/mgba-MPL-2.0.txt" in apk.namelist()
@@ -89,7 +95,7 @@ jobs:
               assert "assets/licenses/gearsystem-GPL-3.0.txt" in apk.namelist()
               assert "assets/licenses/pcsx-GPL-2.0.txt" in apk.namelist()
               assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
-              print("ARM64 host and all nine cores verification PASS")
+              print("ARM64 host and all ten cores verification PASS")
           PY
       - name: Assemble signed upgrade candidate
         if: (github.ref == 'refs/heads/master' || (github.ref == 'refs/heads/dev/phase-2.16-core-trial' || github.ref == 'refs/heads/dev/phase-2.17-dreamcast')) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -143,6 +149,8 @@ jobs:
             scripts/patch_bsnes_hle.py
             scripts/probe_n64_android.sh
             scripts/patch_n64_gpl_conflicts.py
+            scripts/build_dolphin_android.sh
+            scripts/patch_dolphin_gamecube.py
             docs/core-inventory.json
           if-no-files-found: error
           retention-days: 30
