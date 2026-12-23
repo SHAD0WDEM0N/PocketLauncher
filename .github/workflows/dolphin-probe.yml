@@ -55,6 +55,24 @@ jobs:
             tail -5 cores.log | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
+  saturn-core:
+    # Builds the Saturn core with the signed build's own script; keeps no binary.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Android NDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.0.12077973"'
+      - name: Build Saturn core
+        run: |
+          set -o pipefail
+          bash scripts/build_saturn_android.sh > saturn.log 2>&1 || {
+            grep -E 'error:|Error [0-9]|No rule' saturn.log | head -10 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -5 saturn.log | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
   core-build:
     # Runs the same script the signed build uses; keeps no binary.
     runs-on: ubuntu-latest
