@@ -101,23 +101,19 @@ class CoreRegistryTest {
         assertEquals("ngp",CoreRegistry.stagedExtension("NGPC","Test.NGP"))
     }
 
-    @Test fun ndsScreenSwitchIsRemappableAndCyclesEveryLayout(){
-        val mapping=com.example.pocketlauncher.engine.SystemButtonMapping.default("NDS")
-        assertEquals(1 shl 13,mapping.apply(1 shl 13))
-        assertEquals("Switch screens",com.example.pocketlauncher.engine.SystemButtonMapping.targetLabel("NDS",13))
-        var layout=com.example.pocketlauncher.engine.NdsScreens.DEFAULT
-        val seen=mutableSetOf<Int>()
-        repeat(6){seen.add(layout);layout=com.example.pocketlauncher.engine.NdsScreens.next(layout)}
-        assertEquals((0..5).toSet(),seen)
-        assertEquals(com.example.pocketlauncher.engine.NdsScreens.DEFAULT,layout)
-    }
-
-    @Test fun ndsSwitchButtonCanFlipJustTheTwoFullScreens(){
+    @Test fun ndsHasSeparateLayoutAndSwapButtons(){
         val screens=com.example.pocketlauncher.engine.NdsScreens
-        val mask=(1 shl 3) or (1 shl 4)
-        assertEquals(4,screens.next(3,mask))
-        assertEquals(3,screens.next(4,mask))
-        assertEquals(3,screens.next(screens.DEFAULT,mask))
-        assertEquals(mask,screens.toggle(mask,3))
+        val buttons=com.example.pocketlauncher.engine.SystemButtonMapping
+        val mapping=buttons.default("NDS")
+        assertEquals((1 shl 12) or (1 shl 13),mapping.apply((1 shl 12) or (1 shl 13)))
+        assertEquals("Change layout",buttons.targetLabel("NDS",12))
+        assertEquals("Swap screens",buttons.targetLabel("NDS",13))
+        val full=com.example.pocketlauncher.engine.NdsView(screens.ONE_SCREEN,false)
+        assertEquals(full,screens.swap(screens.swap(full)))
+        assertEquals(screens.ONE_SCREEN,screens.swap(full).layout)
+        var view=full
+        repeat(4){view=screens.nextLayout(view)}
+        assertEquals(full,view)
+        assertEquals((0..7).toSet(),(0..3).flatMap{l->listOf(false,true).map{screens.nativeValue(com.example.pocketlauncher.engine.NdsView(l,it))}}.toSet())
     }
 }

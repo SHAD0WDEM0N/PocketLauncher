@@ -156,11 +156,14 @@ class CoreDiagnosticActivity:Activity(){
     private val controllerMapping by lazy{AtomicReference(SystemButtonMapping.load(platform,
         prefs.getString("controller_map_v1",null),prefs.getInt("controller_preset",-1).takeIf{it in 0..3}))}
     private var mappingSource=8
-    private fun ndsLayout()=NdsScreens.valid(prefs.getInt("nds_layout",NdsScreens.DEFAULT))
     private var layoutToast:Toast?=null
-    private fun ndsCycle()=NdsScreens.validCycle(prefs.getInt("nds_cycle",NdsScreens.ALL))
-    private fun setNdsLayout(layout:Int){
-        prefs.edit().putInt("nds_layout",layout).apply();PocketEngine.nativeSetNdsLayout(layout)
+    private fun ndsView():NdsView{
+        val old=NdsScreens.fromOld(prefs.getInt("nds_layout",1))
+        return NdsView(NdsScreens.valid(prefs.getInt("nds_view",old.layout)),prefs.getBoolean("nds_swapped",old.swapped))
+    }
+    private fun setNdsView(view:NdsView){
+        prefs.edit().putInt("nds_view",view.layout).putBoolean("nds_swapped",view.swapped).apply()
+        PocketEngine.nativeSetNdsLayout(NdsScreens.nativeValue(view))
     }
     private var mappingRow=0
     private fun saveMapping(mapping:SystemButtonMapping){
@@ -359,8 +362,8 @@ class CoreDiagnosticActivity:Activity(){
                 add("Back" to {go("main")})
             }
             else listOfNotNull(
-                if(platform=="NDS")("DS screens: "+NdsScreens.label(ndsLayout())) to {setNdsLayout(NdsScreens.next(ndsLayout()));rebuildMenu()} else null,
-                if(platform=="NDS")("Screen switch button uses: "+Integer.bitCount(ndsCycle())+" layouts") to {go("nds_cycle")} else null,
+                if(platform=="NDS")("DS layout: "+NdsScreens.layoutLabel(ndsView().layout)) to {setNdsView(NdsScreens.nextLayout(ndsView()));rebuildMenu()} else null,
+                if(platform=="NDS")("DS screens: "+NdsScreens.screenLabel(ndsView())) to {setNdsView(NdsScreens.swap(ndsView()));rebuildMenu()} else null,
                 "Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "") to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
                 "Shader: "+effects[video.effect] to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()},
                 "Shader intensity: "+video.intensity+"%" to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()},
@@ -370,19 +373,13 @@ class CoreDiagnosticActivity:Activity(){
                 "Reset "+platform+" display" to {
                     video.scaleMode=DisplayProfile.DEFAULT_SCALE;video.effect=0;video.smooth=false;video.intensity=100
                     prefs.edit().remove("scale").remove("effect").remove("smooth").remove("shader_intensity").remove("gpu_renderer")
-                        .remove("nds_layout").remove("nds_cycle").remove("overlay_fps").remove("overlay_speed").remove("overlay_presented").remove("overlay_diagnostics").apply()
+                        .remove("nds_layout").remove("nds_view").remove("nds_swapped").remove("overlay_fps").remove("overlay_speed").remove("overlay_presented").remove("overlay_diagnostics").apply()
                     overlayOptions=OverlayOptions();refreshOverlay()
                     video.selectGpu(true)
-                    if(platform=="NDS")setNdsLayout(NdsScreens.DEFAULT)
+                    if(platform=="NDS")setNdsView(NdsScreens.DEFAULT)
                     video.invalidate();rebuildMenu()
                 },
                 "Back" to {go("main")})
-            "nds_cycle"->buildList {
-                for(layout in NdsScreens.order)add(((if(NdsScreens.inCycle(ndsCycle(),layout))"☑ " else "☐ ")+NdsScreens.label(layout)) to {
-                    prefs.edit().putInt("nds_cycle",NdsScreens.toggle(ndsCycle(),layout)).apply();rebuildMenu()
-                })
-                add("Back" to {go("display")})
-            }
             "overlay"->listOf(
                 ("FPS counter: "+if(overlayOptions.fps)"On" else "Off") to {changeOverlay(overlayOptions.copy(fps=!overlayOptions.fps))},
                 ("Speed counter: "+if(overlayOptions.speed)"On" else "Off") to {changeOverlay(overlayOptions.copy(speed=!overlayOptions.speed))},
@@ -459,7 +456,7 @@ class CoreDiagnosticActivity:Activity(){
                 add("Exit to collection" to {go("exit")})
             }
         }
-        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"nds_cycle"->"SCREEN SWITCH";"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"remap"->"REMAP • "+platform;"remap_target"->"MAP "+SystemButtonMapping.physicalLabel(mappingSource);"presets"->"PRESETS • "+platform;"reset_controls"->"RESET • "+platform;"delete"->"DELETE STATE";"discs"->"DISC SWITCH";"exit"->"EXIT GAME";else->"QUICK MENU"}
+        menuTitle.text=when(page){"states"->"SAVE STATES";"display"->"DISPLAY & GRAPHICS • "+platform;"overlay"->"OVERLAY • "+platform;"audio"->"AUDIO";"controls"->"CONTROLS • "+platform;"remap"->"REMAP • "+platform;"remap_target"->"MAP "+SystemButtonMapping.physicalLabel(mappingSource);"presets"->"PRESETS • "+platform;"reset_controls"->"RESET • "+platform;"delete"->"DELETE STATE";"discs"->"DISC SWITCH";"exit"->"EXIT GAME";else->"QUICK MENU"}
         rows=entries;selected=selected.coerceIn(0,rows.lastIndex)
         menuList.removeAllViews()
         rows.forEachIndexed{i,item->
@@ -477,12 +474,11 @@ class CoreDiagnosticActivity:Activity(){
             "remap"->"Physical → game  •  Saved for $platform"
             "remap_target"->"A Assign  •  B Cancel  •  Swaps if in use"
             "presets"->"A Replace $platform map  •  B Back"
-            "nds_cycle"->"A Tick or untick (keep at least two)  •  B Back"
             else->"A Select  •  B Back"
         }
     }
     private fun menuMove(delta:Int){if(!stateBusy){selected=Math.floorMod(selected+delta,rows.size);rebuildMenu()}}
-    private fun menuBack(){if(stateBusy)return;when(page){"main"->closeMenu();"remap_target"->returnToRemap();else->go(when(page){"delete"->"states";"overlay","nds_cycle"->"display";"remap","presets","reset_controls"->"controls";else->"main"})}}
+    private fun menuBack(){if(stateBusy)return;when(page){"main"->closeMenu();"remap_target"->returnToRemap();else->go(when(page){"delete"->"states";"overlay"->"display";"remap","presets","reset_controls"->"controls";else->"main"})}}
     private fun menuSelect(){if(!stateBusy)rows.getOrNull(selected)?.second?.invoke()}
     private fun loadRom(uri:Uri):ByteArray{
         if(uri.scheme!="content")throw IOException("Expected a selected library content URI")
@@ -672,7 +668,7 @@ class CoreDiagnosticActivity:Activity(){
             }else{
                 nativeStarted=true
                 if(nds){
-                    PocketEngine.nativeSetNdsLayout(ndsLayout())
+                    PocketEngine.nativeSetNdsLayout(NdsScreens.nativeValue(ndsView()))
                     // The cartridge is mapped straight from storage; the descriptor only needs to outlive the open.
                     (contentResolver.openFileDescriptor(uri,"r")?:throw IOException("Cannot read the game file")).use{file->
                         PocketEngine.nativeSetRomDescriptor(file.fd)
@@ -772,7 +768,7 @@ class CoreDiagnosticActivity:Activity(){
             var deadline=System.nanoTime()
             var pending=ShortArray(0);var pendingOffset=0;var primed=0
             var audioPlaying=false
-            var lastAspectCheck=0L;var shownAspect=0f;var switchHeld=false
+            var lastAspectCheck=0L;var shownAspect=0f;var layoutHeld=false;var swapHeld=false
             var lastSave=System.nanoTime()
             val meter=PerformanceMeter(fps)
             meter.reset(lastSave,frames,presentedCount())
@@ -849,17 +845,23 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 if(dc||gc){val t=mapping.triggerValues(physicalTriggers[0],physicalTriggers[1],suppressed);PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
                 // Handhelds without sticks: the D-pad can drive the GameCube Control Stick.
-                // DS: the "Switch screens" button cycles layouts on each press.
+                // DS: one button changes the layout, another swaps the screens, once per press.
                 if(nds){
-                    val switching=mask and (1 shl NdsScreens.SWITCH_TARGET)!=0
-                    if(switching&&!switchHeld){
-                        val next=NdsScreens.next(ndsLayout(),ndsCycle());setNdsLayout(next);lastAspectCheck=0L
+                    val layoutNow=mask and (1 shl NdsScreens.LAYOUT_TARGET)!=0
+                    val swapNow=mask and (1 shl NdsScreens.SWAP_TARGET)!=0
+                    val changeLayout=layoutNow&&!layoutHeld;val swapScreens=swapNow&&!swapHeld
+                    if(changeLayout||swapScreens){
+                        var view=ndsView()
+                        if(changeLayout)view=NdsScreens.nextLayout(view)
+                        if(swapScreens)view=NdsScreens.swap(view)
+                        setNdsView(view);lastAspectCheck=0L
+                        val message=if(changeLayout)NdsScreens.layoutLabel(view.layout) else NdsScreens.screenLabel(view)
                         runOnUiThread{if(!isDestroyed){
                             layoutToast?.cancel()
-                            layoutToast=Toast.makeText(this,NdsScreens.label(next),Toast.LENGTH_SHORT).also{it.show()}
+                            layoutToast=Toast.makeText(this,message,Toast.LENGTH_SHORT).also{it.show()}
                         }}
                     }
-                    switchHeld=switching
+                    layoutHeld=layoutNow;swapHeld=swapNow
                 }
                 var buttons=if(nds)mask and NdsScreens.CORE_BUTTONS else mask;var leftX=axes[0];var leftY=axes[1]
                 if(gc&&prefs.getBoolean("gc_dpad_stick",true)&&leftX==0&&leftY==0&&buttons and 0xF0!=0){
