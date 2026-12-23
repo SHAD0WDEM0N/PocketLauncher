@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <dlfcn.h>
+#include "hardware_shader.h"
 
 HardwareVideo* HardwareVideo::owner=nullptr;
 
@@ -18,7 +19,7 @@ bool HardwareVideo::attach(ANativeWindow* value) {
     if(!value||window||owner) return false;
     window=value;
     ANativeWindow_acquire(window);
-    error.clear();renderer.clear();count=0;scaleMode=1;linear=true;displayAspect=0.0f;
+    error.clear();renderer.clear();count=0;scaleMode=1;linear=true;displayAspect=0.0f;effect=0;intensity=100;programFailed=false;
     return true;
 }
 uintptr_t HardwareVideo::framebuffer(){return owner?owner->fbo:0;}
@@ -98,6 +99,84 @@ bool HardwareVideo::start(const retro_game_geometry& geometry) {
     __android_log_print(ANDROID_LOG_INFO,"PocketGPU","%s; %ux%u FBO",renderer.c_str(),targetWidth,targetHeight);
     return true;
 }
+bool HardwareVideo::buildProgram(){
+    if(program)return true;
+    if(programFailed)return false;
+    auto compile=[](GLenum type,const char* source)->GLuint{
+        const GLuint id=glCreateShader(type);
+        glShaderSource(id,1,&source,nullptr);glCompileShader(id);
+        GLint ok=0;glGetShaderiv(id,GL_COMPILE_STATUS,&ok);
+        if(!ok){glDeleteShader(id);return 0;}
+        return id;
+    };
+    const GLuint v=compile(GL_VERTEX_SHADER,HardwareShader::VERTEX),f=compile(GL_FRAGMENT_SHADER,HardwareShader::FRAGMENT);
+    GLint linked=0;
+    if(v&&f){
+        program=glCreateProgram();
+        glAttachShader(program,v);glAttachShader(program,f);glBindAttribLocation(program,0,"aPosition");glLinkProgram(program);
+        glGetProgramiv(program,GL_LINK_STATUS,&linked);
+    }
+    if(v)glDeleteShader(v);
+    if(f)glDeleteShader(f);
+    if(!linked){
+        if(program)glDeleteProgram(program);
+        program=0;programFailed=true;
+        __android_log_print(ANDROID_LOG_WARN,"PocketGPU","Display shader unavailable; showing the plain picture");
+        return false;
+    }
+    uTexture=glGetUniformLocation(program,"uTexture");uSource=glGetUniformLocation(program,"uSource");
+    uTarget=glGetUniformLocation(program,"uTarget");uEffect=glGetUniformLocation(program,"uEffect");
+    uIntensity=glGetUniformLocation(program,"uIntensity");uRegion=glGetUniformLocation(program,"uRegion");
+    uFlip=glGetUniformLocation(program,"uFlip");
+    // One oversized triangle covers the whole viewport.
+    const GLfloat triangle[]={-1,-1, 3,-1, -1,3};
+    glGenVertexArrays(1,&vertexArray);glBindVertexArray(vertexArray);
+    glGenBuffers(1,&vertices);glBindBuffer(GL_ARRAY_BUFFER,vertices);
+    glBufferData(GL_ARRAY_BUFFER,sizeof(triangle),triangle,GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,nullptr);
+    glGenSamplers(1,&sampler);
+    glSamplerParameteri(sampler,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(sampler,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    return true;
+}
+// Draws the core's frame through the selected effect and puts every touched GL state back.
+bool HardwareVideo::drawEffect(unsigned w,unsigned h,int x,int y,int dw,int dh){
+    GLint oldProgram=0,oldArray=0,oldBuffer=0,oldUnit=0,oldTexture=0,oldSampler=0,viewport[4];
+    glGetIntegerv(GL_CURRENT_PROGRAM,&oldProgram);glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&oldArray);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&oldBuffer);glGetIntegerv(GL_ACTIVE_TEXTURE,&oldUnit);
+    glActiveTexture(GL_TEXTURE0);
+    glGetIntegerv(GL_TEXTURE_BINDING_2D,&oldTexture);glGetIntegerv(GL_SAMPLER_BINDING,&oldSampler);
+    glGetIntegerv(GL_VIEWPORT,viewport);
+    const GLenum caps[]={GL_BLEND,GL_DEPTH_TEST,GL_STENCIL_TEST,GL_CULL_FACE,GL_RASTERIZER_DISCARD,
+        GL_SAMPLE_COVERAGE,GL_SAMPLE_ALPHA_TO_COVERAGE};
+    GLboolean enabled[7];
+    for(int i=0;i<7;++i){enabled[i]=glIsEnabled(caps[i]);glDisable(caps[i]);}
+    const bool ready=buildProgram();
+    if(ready){
+        glUseProgram(program);glBindVertexArray(vertexArray);
+        glBindTexture(GL_TEXTURE_2D,color);glBindSampler(0,sampler);
+        const GLint filter=linear?GL_LINEAR:GL_NEAREST;
+        glSamplerParameteri(sampler,GL_TEXTURE_MIN_FILTER,filter);glSamplerParameteri(sampler,GL_TEXTURE_MAG_FILTER,filter);
+        glViewport(x,y,dw,dh);
+        glUniform1i(uTexture,0);
+        // 3D frames are dense, so the line and cell patterns use a console-like grid.
+        glUniform2f(uSource,std::max(1.0f,std::min(static_cast<float>(w),dw/3.0f)),
+            std::max(1.0f,std::min({static_cast<float>(h),240.0f,dh/2.5f})));
+        glUniform2f(uTarget,static_cast<float>(dw),static_cast<float>(dh));
+        glUniform1i(uEffect,effect);glUniform1f(uIntensity,intensity/100.0f);
+        glUniform4f(uRegion,static_cast<float>(w)/targetWidth,static_cast<float>(h)/targetHeight,
+            0.5f/targetWidth,0.5f/targetHeight);
+        glUniform1f(uFlip,callback.bottom_left_origin?1.0f:0.0f);
+        glDrawArrays(GL_TRIANGLES,0,3);
+    }
+    for(int i=0;i<7;++i)if(enabled[i])glEnable(caps[i]);
+    glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
+    glBindTexture(GL_TEXTURE_2D,static_cast<GLuint>(oldTexture));glBindSampler(0,static_cast<GLuint>(oldSampler));
+    glActiveTexture(static_cast<GLenum>(oldUnit));
+    glBindVertexArray(static_cast<GLuint>(oldArray));glBindBuffer(GL_ARRAY_BUFFER,static_cast<GLuint>(oldBuffer));
+    glUseProgram(static_cast<GLuint>(oldProgram));
+    return ready;
+}
 bool HardwareVideo::present(unsigned w,unsigned h) {
     if(!running||!w||!h||w>targetWidth||h>targetHeight)return fail("invalid hardware frame");
     EGLint sw=0,sh=0;
@@ -122,8 +201,9 @@ bool HardwareVideo::present(unsigned w,unsigned h) {
     const int dh=scaleMode==0?sh:std::max(1,static_cast<int>(std::lround(h*scale)));
     const int x=(sw-dw)/2,y=(sh-dh)/2;
     glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
-    glBlitFramebuffer(0,callback.bottom_left_origin?0:h,w,callback.bottom_left_origin?h:0,
-        x,y,x+dw,y+dh,GL_COLOR_BUFFER_BIT,linear?GL_LINEAR:GL_NEAREST);
+    if(effect==0||intensity==0||!drawEffect(w,h,x,y,dw,dh))
+        glBlitFramebuffer(0,callback.bottom_left_origin?0:h,w,callback.bottom_left_origin?h:0,
+            x,y,x+dw,y+dh,GL_COLOR_BUFFER_BIT,linear?GL_LINEAR:GL_NEAREST);
     GLenum status=glGetError();
     glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(read));glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(draw));
     glColorMask(mask[0],mask[1],mask[2],mask[3]);glClearColor(clear[0],clear[1],clear[2],clear[3]);
@@ -142,6 +222,10 @@ void HardwareVideo::endCore() {
 void HardwareVideo::close() {
     endCore();
     if(context!=EGL_NO_CONTEXT&&eglGetCurrentContext()==context){
+        if(program)glDeleteProgram(program);
+        if(vertexArray)glDeleteVertexArrays(1,&vertexArray);
+        if(vertices)glDeleteBuffers(1,&vertices);
+        if(sampler)glDeleteSamplers(1,&sampler);
         if(depthStencil)glDeleteRenderbuffers(1,&depthStencil);
         if(fbo)glDeleteFramebuffers(1,&fbo);
         if(color)glDeleteTextures(1,&color);
@@ -155,6 +239,6 @@ void HardwareVideo::close() {
     if(window)ANativeWindow_release(window);
     if(owner==this)owner=nullptr;
     window=nullptr;display=EGL_NO_DISPLAY;context=EGL_NO_CONTEXT;surface=EGL_NO_SURFACE;
-    fbo=color=depthStencil=0;targetWidth=targetHeight=count=0;callback={};negotiated=false;
+    fbo=color=depthStencil=0;program=vertices=vertexArray=sampler=0;targetWidth=targetHeight=count=0;callback={};negotiated=false;
 }
 #endif

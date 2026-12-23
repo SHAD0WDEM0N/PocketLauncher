@@ -24,7 +24,7 @@ for core in fceumm bsnesmercury blastem pcsx; do
 done
 # Also exercise the optimized host configuration used by permanently signed builds.
 g++ -std=c++17 -O2 -DNDEBUG -shared -fPIC -I"$HEADER" -I"$TMP/include" -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
-    app/src/main/cpp/pocket_engine.cpp -ldl -pthread -o "$TMP/libpocket-engine.so"
+    app/src/main/cpp/pocket_engine.cpp -ldl -pthread -lz -o "$TMP/libpocket-engine.so"
 "$JAVA_HOME/bin/javac" -d "$TMP/classes" tests/native/PocketEngine.java
 LD_LIBRARY_PATH="$TMP${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$JAVA_HOME/bin/java" -cp "$TMP/classes" \
     com.example.pocketlauncher.engine.PocketEngine "$TMP/libpocket-engine.so"
@@ -32,3 +32,7 @@ LD_LIBRARY_PATH="$TMP${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$JAVA_HOME/bin/java
 # Ensure the same production VFS opens read-only disc descriptors and preserves independent offsets.
 g++ -std=c++17 -I"$HEADER" -I"$ROOT/app/src/main/cpp" "$ROOT/tests/native/disc_vfs_test.cpp" -o "$TMP/disc-vfs-test"
 (cd "$TMP" && ./disc-vfs-test)
+
+# Compressed GameCube state files.
+g++ -std=c++17 -I"$ROOT/app/src/main/cpp" "$ROOT/tests/native/state_file_test.cpp" -lz -o "$TMP/state-file-test"
+(cd "$TMP" && ./state-file-test)

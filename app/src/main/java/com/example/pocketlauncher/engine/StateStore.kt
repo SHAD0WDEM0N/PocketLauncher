@@ -25,7 +25,9 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
         if(psp&&!PspStateEnvelope.validHeader(f,hash))return "Invalid state"
         return DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(f.lastModified()))
     }
+    private val dolphin get()=core==CoreSpec.DOLPHIN
     fun save(slot:Int){
+        if(dolphin){saveDolphin(slot);return}
         val bytes=try{PocketEngine.nativeSaveState()}catch(_:OutOfMemoryError){throw IOException("Not enough memory for state")}
             ?:throw IOException("Core could not serialize this game")
         val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES.toLong() else ResumeIndex.maxFileBytes(core)
@@ -36,12 +38,29 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
             f.finishWrite(stream)
         }catch(e:Exception){f.failWrite(stream);throw e}catch(e:OutOfMemoryError){f.failWrite(stream);throw IOException("Not enough memory for state",e)}
     }
+    /** Written natively beside the slot, then renamed so a failed save keeps the old one. */
+    private fun saveDolphin(slot:Int){
+        val target=File(dir,ResumeIndex.fileName(slot));val temp=File(target.path+".tmp")
+        temp.delete()
+        try{
+            if(!PocketEngine.nativeSaveStateFile(temp.absolutePath))throw IOException("Could not save state; check free storage")
+            if(temp.length() !in 1..ResumeIndex.maxFileBytes(core))throw IOException("State is empty or too large")
+            if(!temp.renameTo(target))throw IOException("Could not keep the saved state")
+        }finally{temp.delete()}
+    }
     fun load(slot:Int){
         val f=file(slot)
         val effective=effective(f)
         if(!effective.isFile)throw IOException("Slot is empty")
         val length=effective.length()
         if(length !in 1..ResumeIndex.maxFileBytes(core))throw IOException("State is empty or too large")
+        if(dolphin){
+            when(PocketEngine.nativeLoadStateFile(effective.absolutePath)){
+                0->return
+                1->throw IOException("State file is damaged or unreadable")
+                else->throw IOException("Core rejected state")
+            }
+        }
         try{
             val bytes=if(psp)f.openRead().use{PspStateEnvelope.read(it,hash,length)} else f.readFully()
             val limit=if(psp)PspStateEnvelope.MAX_PAYLOAD_BYTES else ResumeIndex.maxFileBytes(core).toInt()

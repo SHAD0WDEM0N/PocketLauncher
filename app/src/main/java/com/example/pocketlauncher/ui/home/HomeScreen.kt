@@ -231,7 +231,12 @@ fun CollectionScreen(state: PocketUiState,
                             val selected = state.settingsIndex == i
                             val requester=remember{BringIntoViewRequester()}
                             LaunchedEffect(selected){if(selected)requester.bringIntoView()}
-                            Text(if(label=="Appearance")"$label  •  "+state.appearance.label else label, modifier = Modifier.bringIntoViewRequester(requester).fillMaxWidth(.65f).padding(vertical = 2.dp)
+                            Text(when(label){
+                                "Appearance"->"$label  •  "+state.appearance.label
+                                "Menu sounds"->"$label  •  "+if(state.menuSounds)"On" else "Off"
+                                "Background music"->"$label  •  "+if(state.backgroundMusic)"On" else "Off"
+                                else->label
+                            }, modifier = Modifier.bringIntoViewRequester(requester).fillMaxWidth(.65f).padding(vertical = 2.dp)
                                 .pixelPanel(palette,selected).padding(horizontal=(10*unit).dp,vertical=(5*unit).dp),
                                 color = if (selected) palette.accent else palette.text, fontSize = (14 * unit).sp)
                         }

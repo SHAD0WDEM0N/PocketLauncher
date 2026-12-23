@@ -36,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import androidx.activity.ComponentActivity
@@ -63,6 +64,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
     private val library by lazy { RomLibrary(applicationContext) }
+    private val launcherAudio by lazy{com.example.pocketlauncher.audio.LauncherAudio(applicationContext)}
     private val historyStore by lazy{com.example.pocketlauncher.library.GameHistoryStore(applicationContext)}
     private val appCatalog by lazy{AndroidAppCatalog(applicationContext)}
     private val nativeUsageStore by lazy{NativeUsageStore(applicationContext)}
@@ -124,6 +126,7 @@ class MainActivity : ComponentActivity() {
     private fun launchNativeApp(app:AndroidApp){
         // Never record a rejected or blocked launch.
         if(launchNative(appCatalog.launchIntent(app))){
+            launcherAudio.launch()
             try{
                 val record=nativeUsageStore.record(app.id)
                 viewModel.refreshNativeUsage(viewModel.uiState.value.nativeUsage+(app.id to record))
@@ -533,6 +536,7 @@ class MainActivity : ComponentActivity() {
                 .putExtra("title",game.title).putExtra("system",system).apply{
                     resume?.let{putExtra("resumeSlot",it.slot)}
                 })
+            launcherAudio.launch()
         }catch(e:RuntimeException){
             gameRunning=false
             Toast.makeText(this,"Unable to open game: "+(e.message?:"Launch failed"),Toast.LENGTH_SHORT).show()
@@ -672,6 +676,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        launcherAudio.pause()
         clearDirection()
         viewModel.clearHeld()
         if(!gameRunning&&!pickingFolder&&!homeRolePending&&!keepPlaceOnResume)resetOnResume=true
@@ -699,6 +704,7 @@ class MainActivity : ComponentActivity() {
         if(resetOnResume&&!gameRunning&&!pickingFolder){viewModel.goHome();resetOnResume=false}
         refreshAndroidApps()
         refreshQuickStates()
+        launcherAudio.resume()
     }
 
     override fun onSaveInstanceState(outState:Bundle){
@@ -710,6 +716,7 @@ class MainActivity : ComponentActivity() {
         stickHandler.removeCallbacksAndMessages(null)
         appsJob?.cancel()
         resumeIndexJob?.cancel()
+        launcherAudio.release()
         if(appsReceiverRegistered){unregisterReceiver(appChanges);appsReceiverRegistered=false}
         super.onDestroy()
     }
@@ -737,6 +744,19 @@ class MainActivity : ComponentActivity() {
         }
         ContextCompat.registerReceiver(this,appChanges,filter,ContextCompat.RECEIVER_EXPORTED)
         appsReceiverRegistered=true
+        viewModel.audioSettings(launcherAudio.sounds,launcherAudio.music)
+        lifecycleScope.launch{
+            repeatOnLifecycle(Lifecycle.State.RESUMED){
+                // Screens settle for a moment after returning; that is not the user moving.
+                val settled=android.os.SystemClock.uptimeMillis()+700
+                var previous:PocketUiState?=null
+                viewModel.uiState.collect{state->
+                    val old=previous;previous=state
+                    if(old!=null&&android.os.SystemClock.uptimeMillis()>settled)
+                        com.example.pocketlauncher.audio.MenuCue.between(old,state)?.let(launcherAudio::cue)
+                }
+            }
+        }
         // Run native actions independently of any ROM scan, metadata load or scraper.
         lifecycleScope.launch {
             viewModel.androidActions.collect { action ->
@@ -792,7 +812,7 @@ class MainActivity : ComponentActivity() {
             }catch(e:CancellationException){throw e}catch(e:Exception){viewModel.libraryProgress("Saved library unreadable; choose ROM folder again",false)}
             launch {
                 viewModel.actions.collect { action ->
-                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT,LibraryAction.PERSONALISATION,LibraryAction.GPU_DIAGNOSTIC,LibraryAction.TESTER_DIAGNOSTICS,LibraryAction.LICENCES))) {
+                    if(!pickingFolder && (!viewModel.uiState.value.scanning || action in listOf(LibraryAction.CORE_DIAGNOSTIC,LibraryAction.HOTKEYS,LibraryAction.UPDATE,LibraryAction.BIOS,LibraryAction.STOP_ENRICHMENT,LibraryAction.PERSONALISATION,LibraryAction.GPU_DIAGNOSTIC,LibraryAction.TESTER_DIAGNOSTICS,LibraryAction.LICENCES,LibraryAction.MENU_SOUNDS,LibraryAction.BACKGROUND_MUSIC))) {
                         if(action==LibraryAction.STOP_ENRICHMENT){
                             if(viewModel.uiState.value.onlineEnrichment){
                                 viewModel.scrapeProgress("Stopping online matching",0,1,"Keeping imported games…",online=true)
@@ -813,6 +833,11 @@ class MainActivity : ComponentActivity() {
                         else if(action==LibraryAction.TESTER_DIAGNOSTICS){com.example.pocketlauncher.engine.TesterReportDialog.show(this@MainActivity)}
                         else if(action==LibraryAction.LICENCES){com.example.pocketlauncher.ui.LicencesDialog.show(this@MainActivity)}
                         else if(action==LibraryAction.UPDATE){updater.show()}
+                        else if(action==LibraryAction.MENU_SOUNDS||action==LibraryAction.BACKGROUND_MUSIC){
+                            if(action==LibraryAction.MENU_SOUNDS)launcherAudio.sounds=!launcherAudio.sounds
+                            else launcherAudio.music=!launcherAudio.music
+                            viewModel.audioSettings(launcherAudio.sounds,launcherAudio.music)
+                        }
                         else if(action==LibraryAction.BIOS){biosMenu()}
                         else if(action==LibraryAction.PERSONALISATION){personalisationMenu()}
                         else if(action==LibraryAction.MANAGE_SYSTEMS){manageSystems()}

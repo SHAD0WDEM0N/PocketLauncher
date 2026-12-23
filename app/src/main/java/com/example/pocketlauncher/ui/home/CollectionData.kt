@@ -29,4 +29,4 @@ val emptySystems = listOf(
     SampleSystem("Nintendo 64", "N64", emptyList()),
     SampleSystem("GameCube", "GC", emptyList())
 )
-val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "BIOS", "Manage systems", "Appearance", "Default home app", "Personalisation", "GPU diagnostics", "Tester diagnostics", "Licences", "Return")
+val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "BIOS", "Manage systems", "Appearance", "Default home app", "Personalisation", "GPU diagnostics", "Tester diagnostics", "Licences", "Menu sounds", "Background music", "Return")

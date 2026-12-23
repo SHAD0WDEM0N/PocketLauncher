@@ -1,6 +1,7 @@
 #include "pocket_engine.h"
 #include "libretro.h"
 #include "disc_vfs.h"
+#include "state_file.h"
 #ifdef __ANDROID__
 #include "hardware_video.h"
 #include <android/native_window_jni.h>
@@ -514,8 +515,9 @@ JNIEXPORT void JNICALL JNI_METHOD(nativeSetFlycastTriggers)(JNIEnv*,jobject,jint
 JNIEXPORT jlong JNICALL JNI_METHOD(nativeHardwareFrames)(JNIEnv*,jobject){
     std::lock_guard<std::mutex> l(mutex);return static_cast<jlong>(hardware.frames());
 }
-JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareOptions)(JNIEnv*,jobject,jint scale,jboolean smooth){
-    std::lock_guard<std::mutex> l(mutex);if(hardware.active())hardware.options(std::clamp(scale,0,3),smooth==JNI_TRUE);
+JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareOptions)(JNIEnv*,jobject,jint scale,jboolean smooth,jint effect,jint intensity){
+    std::lock_guard<std::mutex> l(mutex);
+    if(hardware.active()){hardware.options(std::clamp(scale,0,3),smooth==JNI_TRUE);hardware.shader(std::clamp(effect,0,6),std::clamp(intensity,0,100));}
 }
 JNIEXPORT void JNICALL JNI_METHOD(nativeHardwareFast)(JNIEnv*,jobject,jboolean fast){
     std::lock_guard<std::mutex> l(mutex);hardware.fast(fast==JNI_TRUE);
@@ -628,6 +630,31 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
     auto arr=env->NewByteArray(static_cast<jsize>(size));
     if(arr)env->SetByteArrayRegion(arr,0,static_cast<jsize>(size),reinterpret_cast<const jbyte*>(bytes.data()));
     return arr;
+}
+JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSaveStateFile)(JNIEnv* env,jobject,jstring path){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!isGc||!loaded||stopRequested||runs==0||!path)return JNI_FALSE;
+    const std::string file=str(env,path);
+    const size_t size=fn_retro_serialize_size();
+    if(file.empty()||!size||size>StateFile::MAX_RAW_BYTES)return JNI_FALSE;
+    std::vector<uint8_t> bytes;
+    try{bytes.resize(size);}catch(const std::bad_alloc&){return JNI_FALSE;}
+    if(!fn_retro_serialize(bytes.data(),size)||stopRequested)return JNI_FALSE;
+    const bool written=StateFile::write(file,bytes);
+    __android_log_print(written?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"PocketLibretro","GameCube state %s (%zu bytes)",written?"saved":"not written",size);
+    return written?JNI_TRUE:JNI_FALSE;
+}
+// 0 loaded, 1 unreadable file (game untouched), 2 rejected by the core (restart needed).
+JNIEXPORT jint JNICALL JNI_METHOD(nativeLoadStateFile)(JNIEnv* env,jobject,jstring path){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!isGc||!loaded||stopRequested||runs==0||!path)return 1;
+    std::vector<uint8_t> bytes;
+    if(!StateFile::read(str(env,path),bytes))return 1;
+    const bool restored=fn_retro_unserialize(bytes.data(),bytes.size())&&!stopRequested;
+    {std::lock_guard<std::mutex> a(audioMutex);audio.clear();}
+    __android_log_print(restored?ANDROID_LOG_INFO:ANDROID_LOG_ERROR,"PocketLibretro","GameCube state %s (%zu bytes)",restored?"loaded":"rejected",bytes.size());
+    if(!restored){error="Dolphin rejected the state. Restart the game from Retro.";stopRequested=true;return 2;}
+    return 0;
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeLoadState)(JNIEnv* env,jobject,jbyteArray state){
     std::lock_guard<std::mutex> l(mutex);

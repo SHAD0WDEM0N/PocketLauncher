@@ -15,6 +15,7 @@ public:
     bool start(const retro_game_geometry& geometry);
     bool present(unsigned width, unsigned height);
     void options(int scale, bool smooth){scaleMode=scale;linear=smooth;}
+    void shader(int id,int strength){effect=id;intensity=strength;}
     // Display aspect for cores with non-square pixels; 0 keeps square pixels.
     void aspect(float value){displayAspect=value>0.1f&&value<10.0f?value:0.0f;}
     void fast(bool enabled){if(running)eglSwapInterval(display,enabled?0:1);}
@@ -30,6 +31,12 @@ private:
     static uintptr_t framebuffer();
     static retro_proc_address_t proc(const char* name);
     bool fail(const char* stage);
+    bool buildProgram();
+    bool drawEffect(unsigned width,unsigned height,int x,int y,int dw,int dh);
+    GLuint program=0,vertices=0,vertexArray=0,sampler=0;
+    GLint uSource=-1,uTarget=-1,uEffect=-1,uIntensity=-1,uRegion=-1,uFlip=-1,uTexture=-1;
+    int effect=0,intensity=100;
+    bool programFailed=false;
     ANativeWindow* window=nullptr;
     EGLDisplay display=EGL_NO_DISPLAY;
     EGLContext context=EGL_NO_CONTEXT;

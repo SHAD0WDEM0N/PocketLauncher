@@ -89,7 +89,9 @@ object PocketEngine {
     external fun nativeOpenGameCube(directory:String,path:String,saveDirectory:String,surface:android.view.Surface,resolution:Int,fastMemory:Boolean):String
     external fun nativeSetFlycastTriggers(left:Int,right:Int)
     external fun nativeHardwareFrames():Long
-    external fun nativeHardwareOptions(scale:Int,smooth:Boolean)
+    external fun nativeHardwareOptions(scale:Int,smooth:Boolean,effect:Int,intensity:Int)
+    external fun nativeSaveStateFile(path:String):Boolean
+    external fun nativeLoadStateFile(path:String):Int
     external fun nativeHardwareFast(fast:Boolean)
     external fun nativeHardwareFailure():String
     external fun nativeGpuTestOpen(surface:android.view.Surface):String

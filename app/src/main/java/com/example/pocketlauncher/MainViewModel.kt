@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT, PERSONALISATION, GPU_DIAGNOSTIC, TESTER_DIAGNOSTICS, LICENCES }
+enum class LibraryAction { PICK, RESCAN, SCRAPER, MANUAL, CORE_DIAGNOSTIC, HOTKEYS, UPDATE, BIOS, MANAGE_SYSTEMS, STOP_ENRICHMENT, PERSONALISATION, GPU_DIAGNOSTIC, TESTER_DIAGNOSTICS, LICENCES, MENU_SOUNDS, BACKGROUND_MUSIC }
 enum class Screen { DASHBOARD, ANDROID_APPS, HOME, SYSTEMS, SETTINGS, INPUT_TEST, DETAILS, APPEARANCE, QUICK_LIST }
 data class PocketUiState(
     val screen: Screen = Screen.DASHBOARD,
@@ -69,6 +69,8 @@ data class PocketUiState(
     val quickSort:QuickSort=QuickSort.DEFAULT,
     val quickQuery:String="",
     val quickSelectedId:String?=null,
+    val menuSounds:Boolean=true,
+    val backgroundMusic:Boolean=true,
 ) {
     val quickAllEntries:List<QuickEntry> get()=QuickLibrary.collect(systems,gameHistory,androidApps,appPreferences,nativeUsage,resumeStates)
     val quickEntries:List<QuickEntry> get()=QuickLibrary.filter(quickAllEntries,quickCategory,quickQuery,quickSort)
@@ -367,6 +369,12 @@ class MainViewModel : ViewModel() {
         if(current.screen==Screen.SETTINGS&&button==PocketButton.A&&settingsItems.getOrNull(current.settingsIndex)=="Licences"){
             actionsChannel.trySend(LibraryAction.LICENCES);return true
         }
+        if(current.screen==Screen.SETTINGS&&button==PocketButton.A&&settingsItems.getOrNull(current.settingsIndex)=="Menu sounds"){
+            actionsChannel.trySend(LibraryAction.MENU_SOUNDS);return true
+        }
+        if(current.screen==Screen.SETTINGS&&button==PocketButton.A&&settingsItems.getOrNull(current.settingsIndex)=="Background music"){
+            actionsChannel.trySend(LibraryAction.BACKGROUND_MUSIC);return true
+        }
         if(current.screen==Screen.APPEARANCE&&button==PocketButton.A){applyAppearance();return true}
         if(current.screen==Screen.DETAILS && button==PocketButton.SELECT){toggleFavourite(current.currentGameHistoryKey);return true}
         if(current.screen==Screen.HOME && button==PocketButton.X){toggleFavourite(current.currentGameHistoryKey);return true}
@@ -507,6 +515,7 @@ class MainViewModel : ViewModel() {
         _uiState.update{it.copy(libraryStatus=provider+" • "+index+"/"+total,scanning=true,onlineEnrichment=online,scanDone=index,scanTotal=total,scanTitle=title)}
     }
     fun goHome(){_uiState.update{it.copy(screen=Screen.DASHBOARD,dashboardItem=DashboardItem.RETRO,dashboardPinnedId=null,settingsReturn=Screen.DASHBOARD,detailsReturn=Screen.HOME,currentlyHeld=emptySet())}}
+    fun audioSettings(sounds:Boolean,music:Boolean){_uiState.update{it.copy(menuSounds=sounds,backgroundMusic=music)}}
     fun rawInput(value:String){if(_uiState.value.screen==Screen.INPUT_TEST)_uiState.update{it.copy(rawInput=value)}}
     fun updateScrapedSystems(systems:List<SampleSystem>,status:String){replaceLibrary(systems,status,preserveSelection=true)}
     fun onEngineReady() { _uiState.update { it.copy(engineReady = true) } }

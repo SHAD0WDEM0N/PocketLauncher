@@ -299,7 +299,6 @@ class CoreDiagnosticActivity:Activity(){
     }
     private fun go(target:String){page=target;selected=0;rebuildMenu()}
     private fun enqueue(action:String,index:Int=slot){
-        if(platform=="GC"){Toast.makeText(this,"GameCube uses in-game memory card saves",Toast.LENGTH_SHORT).show();return}
         if(stateBusy||stateStore==null){if(isMenuOpen())menuNote.text="Game not ready" else Toast.makeText(this,"Game not ready",Toast.LENGTH_SHORT).show();return}
         if(command.compareAndSet(null,action to index)){stateBusy=true;if(isMenuOpen())menuNote.text="Working…"}
     }
@@ -313,11 +312,13 @@ class CoreDiagnosticActivity:Activity(){
                 "Load from slot" to {enqueue("load")},
                 "Delete slot" to {go("delete")},
                 "Back" to {go("main")})
-            "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {explicitExit.set(true);if(platform=="PSP"||platform=="N64"){stateBusy=true;menuNote.text="Saving automatic resume…"};stopped.set(true);if(!running)finish()})
+            "exit"->listOf("Cancel" to {go("main")},"Confirm exit" to {explicitExit.set(true);if(platform=="PSP"||platform=="N64"||platform=="GC"){stateBusy=true;menuNote.text="Saving automatic resume…"};stopped.set(true);if(!running)finish()})
             "delete"->listOf("Cancel" to {go("states")},"Confirm delete slot "+slot to {enqueue("delete")})
             "display"->if(hardwarePlatform)buildList<Pair<String,()->Unit>>{
                 add(("Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "")) to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()})
                 add(("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()})
+                add(("Shader: "+effects[video.effect]) to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()})
+                add(("Shader intensity: "+video.intensity+"%") to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()})
                 if(platform=="PSP")add(("Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
                 })
@@ -424,7 +425,7 @@ class CoreDiagnosticActivity:Activity(){
                 "Back" to {go("main")})
             else->buildList {
                 add("Resume game" to {closeMenu()})
-                if(platform!="GC")add("Save states" to {go("states")})
+                add("Save states" to {go("states")})
                 if(platform=="PS1"&&discInfo[0]>1)add("Disc switch • ${discInfo[1]+1}/${discInfo[0]}" to {go("discs")})
                 add("Display & graphics" to {go("display")})
                 add("Audio" to {go("audio")})
@@ -636,7 +637,7 @@ class CoreDiagnosticActivity:Activity(){
             if(hw){
                 // The existing native API reports the attached hardware context, also for PSP.
                 TesterDiagnostics.recorder.gpu(PocketEngine.nativeGpuTestDevice(),when{gc->"GameCube native OpenGL ES";dc->"Dreamcast native OpenGL ES";n64->"Nintendo 64 native OpenGL ES";else->"PSP native OpenGL ES"})
-                PocketEngine.nativeHardwareOptions(video.scaleMode,video.smooth)
+                PocketEngine.nativeHardwareOptions(video.scaleMode,video.smooth,video.effect,video.intensity)
             }
             if(psx){
                 PocketEngine.nativeSetPsxController(psxDualshock.get())
@@ -648,7 +649,7 @@ class CoreDiagnosticActivity:Activity(){
             if(!hw||n64){
                 save=(if(psx||n64)BatteryStore(batteryRoot,discHash) else BatteryStore(batteryRoot,rom)).also{it.restore()}
             }
-            stateStore=if(gc)null else if(psx||hw)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
+            stateStore=if(psx||hw)StateStore(stateRoot,discHash,spec) else StateStore(stateRoot,rom,spec)
             // Resume is explicit. Never silently start a fresh game if the requested state is invalid.
             val resumeSlot=intent.getIntExtra("resumeSlot",0)
             if(resumeSlot!=0){
@@ -665,6 +666,18 @@ class CoreDiagnosticActivity:Activity(){
                         while(!PocketEngine.nativePspStateReady()){
                             if(stopped.get())return
                             if(System.nanoTime()>=until)throw IOException("PPSSPP boot timed out")
+                            if(PocketEngine.nativeStep(0,0,0,0,0)==null)throw IOException(PocketEngine.nativeHardwareFailure())
+                            PocketEngine.nativeAudio()
+                        }
+                        if(stopped.get())return
+                    }
+                    if(gc){
+                        // Dolphin boots on its own thread; states only apply once the game is drawing.
+                        runOnUiThread{if(!isDestroyed)loadingView.text="Restoring GameCube saved game…\nB Cancel"}
+                        val until=System.nanoTime()+90_000_000_000L
+                        while(PocketEngine.nativeHardwareFrames()<30){
+                            if(stopped.get())return
+                            if(System.nanoTime()>=until)throw IOException("Dolphin boot timed out")
                             if(PocketEngine.nativeStep(0,0,0,0,0)==null)throw IOException(PocketEngine.nativeHardwareFailure())
                             PocketEngine.nativeAudio()
                         }
@@ -712,6 +725,8 @@ class CoreDiagnosticActivity:Activity(){
             var pspFirstFrame=false
             var pspLastScale=video.scaleMode
             var pspLastSmooth=video.smooth
+            var lastEffect=video.effect
+            var lastIntensity=video.intensity
             val pspBootDeadline=System.nanoTime()+60_000_000_000L
             while(!stopped.get()){
                 command.getAndSet(null)?.let{(action,index)->
@@ -770,9 +785,10 @@ class CoreDiagnosticActivity:Activity(){
                 val physicalMask=(input.mask() or SystemButtonMapping.triggerMask(physicalTriggers[0],physicalTriggers[1])) and suppressed.inv()
                 val mask=mapping.apply(physicalMask)
                 val axes=analog.get()
-                if(hw&&(pspLastScale!=video.scaleMode||pspLastSmooth!=video.smooth)){
+                if(hw&&(pspLastScale!=video.scaleMode||pspLastSmooth!=video.smooth||lastEffect!=video.effect||lastIntensity!=video.intensity)){
                     pspLastScale=video.scaleMode;pspLastSmooth=video.smooth
-                    PocketEngine.nativeHardwareOptions(pspLastScale,pspLastSmooth)
+                    lastEffect=video.effect;lastIntensity=video.intensity
+                    PocketEngine.nativeHardwareOptions(pspLastScale,pspLastSmooth,lastEffect,lastIntensity)
                 }
                 if(dc||gc){val t=mapping.triggerValues(physicalTriggers[0],physicalTriggers[1],suppressed);PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
                 // Handhelds without sticks: the D-pad can drive the GameCube Control Stick.
@@ -858,9 +874,9 @@ class CoreDiagnosticActivity:Activity(){
             // Save only after real gameplay and a graceful stop. Never replace a good
             // resume file on cancellation, a rejected resume, or a runtime failure.
             if(frames>0&&gracefulStop&&failure==null&&
-                platform!="DC"&&platform!="GC"&& // GameCube states are not offered yet. Dreamcast automatic resume awaits manual state testing.
+                platform!="DC"&& // Dreamcast automatic resume awaits manual state testing.
                 // Hardware cores serialize through their GPU context, so only save on a confirmed exit.
-                ((platform!="PSP"&&platform!="N64")||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&
+                ((platform!="PSP"&&platform!="N64"&&platform!="GC")||(explicitExit.get()&&playStarted>0L&&pspSurface.get()?.isValid==true&&
                     (platform!="PSP"||PocketEngine.nativePspStateReady())))){
                 // Keep the cartridge save safe before asking the N64 core to serialize.
                 if(platform=="N64")try{save?.flush()}catch(e:Exception){Log.e("PocketLibretro","Save before resume state failed",e)}
@@ -868,7 +884,7 @@ class CoreDiagnosticActivity:Activity(){
                 catch(e:Exception){
                     TesterDiagnostics.recorder.event(DiagnosticEvent.AUTO_STATE_FAILED)
                     Log.w("PocketLibretro","Automatic resume save failed",e)
-                    if(platform=="PSP"||platform=="N64")runOnUiThread{if(!isDestroyed)Toast.makeText(this,"Automatic resume not saved: "+(e.message?:"State unavailable"),Toast.LENGTH_LONG).show()}
+                    if(platform=="PSP"||platform=="N64"||platform=="GC")runOnUiThread{if(!isDestroyed)Toast.makeText(this,"Automatic resume not saved: "+(e.message?:"State unavailable"),Toast.LENGTH_LONG).show()}
                 }
             }
             if(frames>0)try{save?.flush()}catch(e:Exception){TesterDiagnostics.recorder.event(DiagnosticEvent.BATTERY_SAVE_FAILED);Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
