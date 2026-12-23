@@ -40,7 +40,8 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
             val ids=when(system){
                 "GB","GBC"->setOf(0,2,3,4,5,6,7,8)
                 "GBA"->setOf(0,2,3,4,5,6,7,8,10,11)
-                "NES","SNES","MD","PSP","PCE","NDS"->(0..11).toSet()
+                "NES","SNES","MD","PSP","PCE"->(0..11).toSet()
+                "NDS"->(0..11).toSet()+NdsScreens.SWITCH_TARGET
                 "NGPC"->setOf(0,3,4,5,6,7,8)
                 // Select turns the screen; the shoulders and triggers are the second set of directions.
                 "WS"->setOf(0,2,3,4,5,6,7,8,10,11,12,13)
@@ -62,6 +63,7 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
                 "GC"->when(id){11->"Z";12->"L trigger";13->"R trigger";else->names[id]}
                 "PS1","PSP"->when(id){0->"Cross";1->"Square";8->"Circle";9->"Triangle";else->names[id]}
                 "SMS","GG"->when(id){0->"Button 1";8->"Button 2";2->"Reset";else->names[id]}
+                "NDS"->if(id==NdsScreens.SWITCH_TARGET)"Switch screens" else names[id]
                 "NES"->when(id){9->"Turbo A";1->"Turbo B";else->names[id]}
                 "PCE"->when(id){8->"I";0->"II";1->"III";9->"IV";10->"V";11->"VI";3->"Run";else->names[id]}
                 "NGPC"->when(id){0->"A";8->"B";3->"Option";else->names[id]}

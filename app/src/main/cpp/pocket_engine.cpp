@@ -150,8 +150,9 @@ bool environment(unsigned cmd,void* data){
             }
         }
         if(isNds&&v->key){
-            static const char* layouts[]={"top-bottom","left-right","hybrid-top","top","bottom"};
+            static const char* layouts[]={"top-bottom","left-right","hybrid-top","top","bottom","hybrid-bottom"};
             if(!strcmp(v->key,"melonds_screen_layout1")){v->value=layouts[ndsLayout];return true;}
+            if(!strcmp(v->key,"melonds_hybrid_small_screen")){v->value="one";return true;}
             if(!strcmp(v->key,"melonds_number_of_screen_layouts")){v->value="1";return true;}
             if(!strcmp(v->key,"melonds_console_mode")){v->value="ds";return true;}
             if(!strcmp(v->key,"melonds_sysfile_mode")){v->value="builtin";return true;}
@@ -386,7 +387,7 @@ JNIEXPORT void JNICALL JNI_METHOD(nativePointer)(JNIEnv*,jobject,jint x,jint y,j
 }
 JNIEXPORT void JNICALL JNI_METHOD(nativeSetNdsLayout)(JNIEnv*,jobject,jint layout){
     std::lock_guard<std::mutex> l(mutex);
-    ndsLayout=std::clamp(static_cast<int>(layout),0,4);variablesChanged=true;
+    ndsLayout=std::clamp(static_cast<int>(layout),0,5);variablesChanged=true;
 }
 JNIEXPORT jstring JNICALL JNI_METHOD(nativeInit)(JNIEnv* env,jobject){std::lock_guard<std::mutex> l(mutex);ready=true;return env->NewStringUTF("0.16.0-libretro");}
 JNIEXPORT void JNICALL JNI_METHOD(nativeShutdown)(JNIEnv*,jobject){std::lock_guard<std::mutex> l(mutex);closeCore();ready=false;}

@@ -100,4 +100,15 @@ class CoreRegistryTest {
         assertEquals(CoreSpec.BEETLE_NGP,CoreRegistry.forSystem("NGPC"))
         assertEquals("ngp",CoreRegistry.stagedExtension("NGPC","Test.NGP"))
     }
+
+    @Test fun ndsScreenSwitchIsRemappableAndCyclesEveryLayout(){
+        val mapping=com.example.pocketlauncher.engine.SystemButtonMapping.default("NDS")
+        assertEquals(1 shl 13,mapping.apply(1 shl 13))
+        assertEquals("Switch screens",com.example.pocketlauncher.engine.SystemButtonMapping.targetLabel("NDS",13))
+        var layout=com.example.pocketlauncher.engine.NdsScreens.DEFAULT
+        val seen=mutableSetOf<Int>()
+        repeat(6){seen.add(layout);layout=com.example.pocketlauncher.engine.NdsScreens.next(layout)}
+        assertEquals((0..5).toSet(),seen)
+        assertEquals(com.example.pocketlauncher.engine.NdsScreens.DEFAULT,layout)
+    }
 }

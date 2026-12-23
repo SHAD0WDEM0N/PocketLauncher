@@ -156,6 +156,11 @@ class CoreDiagnosticActivity:Activity(){
     private val controllerMapping by lazy{AtomicReference(SystemButtonMapping.load(platform,
         prefs.getString("controller_map_v1",null),prefs.getInt("controller_preset",-1).takeIf{it in 0..3}))}
     private var mappingSource=8
+    private fun ndsLayout()=NdsScreens.valid(prefs.getInt("nds_layout",NdsScreens.DEFAULT))
+    private var layoutToast:Toast?=null
+    private fun setNdsLayout(layout:Int){
+        prefs.edit().putInt("nds_layout",layout).apply();PocketEngine.nativeSetNdsLayout(layout)
+    }
     private var mappingRow=0
     private fun saveMapping(mapping:SystemButtonMapping){
         controllerMapping.set(mapping)
@@ -328,14 +333,6 @@ class CoreDiagnosticActivity:Activity(){
                 add(("Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "")) to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();rebuildMenu()})
                 add(("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()})
                 add(("Shader: "+effects[video.effect]) to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()})
-                if(platform=="NDS"){
-                    val layouts=listOf("Stacked","Side by side","One large, two small","Top screen only","Touch screen only")
-                    val current=prefs.getInt("nds_layout",1).coerceIn(0,4)
-                    add(("DS screens: "+layouts[current]) to {
-                        val next=(current+1)%layouts.size
-                        prefs.edit().putInt("nds_layout",next).apply();PocketEngine.nativeSetNdsLayout(next);rebuildMenu()
-                    })
-                }
                 add(("Shader intensity: "+video.intensity+"%") to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()})
                 if(platform=="PSP")add(("Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
@@ -360,7 +357,8 @@ class CoreDiagnosticActivity:Activity(){
                 add(("Overlay • "+if(overlayOptions.enabled)"${overlayOptions.count} enabled" else "Off") to {go("overlay")})
                 add("Back" to {go("main")})
             }
-            else listOf(
+            else listOfNotNull(
+                if(platform=="NDS")("DS screens: "+NdsScreens.label(ndsLayout())) to {setNdsLayout(NdsScreens.next(ndsLayout()));rebuildMenu()} else null,
                 "Aspect: "+displayNames[video.scaleMode]+(if(video.scaleMode==0)" (${video.viewportLabel()})" else "") to {video.scaleMode=(video.scaleMode+1)%4;prefs.edit().putInt("scale",video.scaleMode).apply();video.invalidate();rebuildMenu()},
                 "Shader: "+effects[video.effect] to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()},
                 "Shader intensity: "+video.intensity+"%" to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()},
@@ -370,9 +368,10 @@ class CoreDiagnosticActivity:Activity(){
                 "Reset "+platform+" display" to {
                     video.scaleMode=DisplayProfile.DEFAULT_SCALE;video.effect=0;video.smooth=false;video.intensity=100
                     prefs.edit().remove("scale").remove("effect").remove("smooth").remove("shader_intensity").remove("gpu_renderer")
-                        .remove("overlay_fps").remove("overlay_speed").remove("overlay_presented").remove("overlay_diagnostics").apply()
+                        .remove("nds_layout").remove("overlay_fps").remove("overlay_speed").remove("overlay_presented").remove("overlay_diagnostics").apply()
                     overlayOptions=OverlayOptions();refreshOverlay()
                     video.selectGpu(true)
+                    if(platform=="NDS")setNdsLayout(NdsScreens.DEFAULT)
                     video.invalidate();rebuildMenu()
                 },
                 "Back" to {go("main")})
@@ -664,7 +663,7 @@ class CoreDiagnosticActivity:Activity(){
             }else{
                 nativeStarted=true
                 if(nds){
-                    PocketEngine.nativeSetNdsLayout(prefs.getInt("nds_layout",1).coerceIn(0,4))
+                    PocketEngine.nativeSetNdsLayout(ndsLayout())
                     // The cartridge is mapped straight from storage; the descriptor only needs to outlive the open.
                     (contentResolver.openFileDescriptor(uri,"r")?:throw IOException("Cannot read the game file")).use{file->
                         PocketEngine.nativeSetRomDescriptor(file.fd)
@@ -764,7 +763,7 @@ class CoreDiagnosticActivity:Activity(){
             var deadline=System.nanoTime()
             var pending=ShortArray(0);var pendingOffset=0;var primed=0
             var audioPlaying=false
-            var lastAspectCheck=0L;var shownAspect=0f
+            var lastAspectCheck=0L;var shownAspect=0f;var switchHeld=false
             var lastSave=System.nanoTime()
             val meter=PerformanceMeter(fps)
             meter.reset(lastSave,frames,presentedCount())
@@ -841,7 +840,19 @@ class CoreDiagnosticActivity:Activity(){
                 }
                 if(dc||gc){val t=mapping.triggerValues(physicalTriggers[0],physicalTriggers[1],suppressed);PocketEngine.nativeSetFlycastTriggers(t[0],t[1])}
                 // Handhelds without sticks: the D-pad can drive the GameCube Control Stick.
-                var buttons=mask;var leftX=axes[0];var leftY=axes[1]
+                // DS: the "Switch screens" button cycles layouts on each press.
+                if(nds){
+                    val switching=mask and (1 shl NdsScreens.SWITCH_TARGET)!=0
+                    if(switching&&!switchHeld){
+                        val next=NdsScreens.next(ndsLayout());setNdsLayout(next);lastAspectCheck=0L
+                        runOnUiThread{if(!isDestroyed){
+                            layoutToast?.cancel()
+                            layoutToast=Toast.makeText(this,NdsScreens.label(next),Toast.LENGTH_SHORT).also{it.show()}
+                        }}
+                    }
+                    switchHeld=switching
+                }
+                var buttons=if(nds)mask and NdsScreens.CORE_BUTTONS else mask;var leftX=axes[0];var leftY=axes[1]
                 if(gc&&prefs.getBoolean("gc_dpad_stick",true)&&leftX==0&&leftY==0&&buttons and 0xF0!=0){
                     leftX=if(buttons and 0x40!=0)-32767 else if(buttons and 0x80!=0)32767 else 0
                     leftY=if(buttons and 0x10!=0)-32767 else if(buttons and 0x20!=0)32767 else 0
