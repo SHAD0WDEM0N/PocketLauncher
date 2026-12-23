@@ -47,6 +47,8 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
                 "WS"->setOf(0,2,3,4,5,6,7,8,10,11,12,13)
                 "SMS","GG"->setOf(0,2,3,4,5,6,7,8)
                 "DC","N64"->(0..13).toSet()
+                // Six face buttons (A B C, X Y Z) and two shoulders; there is no Select.
+                "SAT"->setOf(0,1,3,4,5,6,7,8,9,10,11,12,13)
                 // GameCube has no left shoulder or Select; L2/R2 are its analogue triggers.
                 "GC"->setOf(0,1,3,4,5,6,7,8,9,11,12,13)
                 else->(0..15).toSet()
@@ -63,6 +65,7 @@ class SystemButtonMapping private constructor(private val targets:List<Int>){
                 "GC"->when(id){11->"Z";12->"L trigger";13->"R trigger";else->names[id]}
                 "PS1","PSP"->when(id){0->"Cross";1->"Square";8->"Circle";9->"Triangle";else->names[id]}
                 "SMS","GG"->when(id){0->"Button 1";8->"Button 2";2->"Reset";else->names[id]}
+                "SAT"->when(id){0->"A";8->"B";10->"C";1->"X";9->"Y";11->"Z";12->"L";13->"R";else->names[id]}
                 "NDS"->when(id){NdsScreens.LAYOUT_TARGET->"Change layout";NdsScreens.SWAP_TARGET->"Swap screens";else->names[id]}
                 "NES"->when(id){9->"Turbo A";1->"Turbo B";else->names[id]}
                 "PCE"->when(id){8->"I";0->"II";1->"III";9->"IV";10->"V";11->"VI";3->"Run";else->names[id]}

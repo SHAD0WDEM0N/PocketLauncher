@@ -29,7 +29,7 @@ bool ready=false, initialized=false, loaded=false;
 std::atomic<bool> stopRequested{false};
 void* handle=nullptr;
 std::string directory, saveDirectory, error, coreName, contentPath;
-bool isPsx=false, isMgba=false, isPsp=false, isFlycast=false, isN64=false, isGc=false;
+bool isPsx=false, isMgba=false, isPsp=false, isFlycast=false, isN64=false, isGc=false, isSaturn=false;
 int gcResolution=1;
 bool gcFastmem=true;
 // Dolphin delivers audio from its emulation thread, not only from retro_run.
@@ -149,6 +149,13 @@ bool environment(unsigned cmd,void* data){
                 v->value="disabled";return true;
             }
         }
+        if(isSaturn&&v->key){
+            if(!strcmp(v->key,"yabasanshiro_force_hle_bios")){v->value="disabled";return true;}
+            if(!strcmp(v->key,"yabasanshiro_resolution_mode")){v->value="original";return true;}
+            if(!strcmp(v->key,"yabasanshiro_frameskip")){v->value="enabled";return true;}
+            if(!strcmp(v->key,"yabasanshiro_sh2coretype")){v->value="dynarec";return true;}
+            if(!strcmp(v->key,"yabasanshiro_addon_cart")){v->value="4M_extended_ram";return true;}
+        }
         if(isNds&&v->key){
             static const char* layouts[]={"top-bottom","bottom-top","left-right","right-left","hybrid-top","hybrid-bottom","top","bottom"};
             if(!strcmp(v->key,"melonds_screen_layout1")){v->value=layouts[ndsLayout];return true;}
@@ -224,7 +231,7 @@ void video(const void* data,unsigned w,unsigned h,size_t pitch){
     }
     if(!data)return;
     // A PPSSPP session must not silently substitute CPU frames for negotiated GPU output.
-    if(isPsp||isFlycast||isN64||isGc){stopRequested=true;return;}
+    if(isPsp||isFlycast||isN64||isGc||isSaturn){stopRequested=true;return;}
     if(w==0||h==0||w>1024||h>1024)return;
     const size_t bpp=format==RETRO_PIXEL_FORMAT_XRGB8888?4:2;
     if(pitch<w*bpp||pitch>65536)return;
@@ -276,11 +283,11 @@ int16_t input(unsigned port,unsigned device,unsigned index,unsigned id){
 }
 void closeCore(){
 #ifdef __ANDROID__
-    if(!isFlycast&&!isN64&&!isGc)hardware.endCore();
+    if(!isFlycast&&!isN64&&!isGc&&!isSaturn)hardware.endCore();
 #endif
     if(loaded&&fn_retro_unload_game)fn_retro_unload_game();
 #ifdef __ANDROID__
-    if(isFlycast||isGc)hardware.endCore();
+    if(isFlycast||isGc||isSaturn)hardware.endCore();
 #endif
     loaded=false;
     if(initialized&&fn_retro_deinit)fn_retro_deinit();
@@ -295,13 +302,13 @@ void closeCore(){
     API_LIST(CLEAR)
 #undef CLEAR
     rom.clear();pixels.clear();{std::lock_guard<std::mutex> a(audioMutex);audio.clear();}variables.clear();contentPath.clear();coreName.clear();needFullpath=false;pad=0;width=height=0;
-    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;isGc=false;n64StateResult=nullptr;flushSave=nullptr;isNds=false;pointerDown=false;
+    disk={};isPsx=false;isMgba=false;isPsp=false;isFlycast=false;isN64=false;isGc=false;isSaturn=false;n64StateResult=nullptr;flushSave=nullptr;isNds=false;pointerDown=false;
     if(mappedRom){munmap(mappedRom,mappedRomBytes);mappedRom=nullptr;mappedRomBytes=0;}
     analogTriggers[0]=analogTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
     DiscVfs::requested=false;
-    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");isN64=(id=="mupen64");isGc=(id=="dolphin");isNds=(id=="melondsds");pointerDown=false;variablesChanged=false;error.clear();stopRequested=false;
+    directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");isN64=(id=="mupen64");isGc=(id=="dolphin");isNds=(id=="melondsds");isSaturn=(id=="yabasanshiro");pointerDown=false;variablesChanged=false;error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
     format=RETRO_PIXEL_FORMAT_0RGB1555;av={};
     const char* library=nullptr;
@@ -321,6 +328,7 @@ bool openCore(const std::string& dir,const std::string& saves,const std::string&
     else if(id=="flycast"&&hardware.available())library="libflycast_libretro.so";
     else if(id=="mupen64"&&hardware.available())library="libmupen64_libretro.so";
     else if(id=="dolphin"&&hardware.available())library="libdolphin_libretro.so";
+    else if(id=="yabasanshiro"&&hardware.available())library="libyabasanshiro_libretro.so";
 #endif
     else{error="Unsupported core";return false;}
     handle=dlopen(library,RTLD_NOW|RTLD_LOCAL);
@@ -490,6 +498,36 @@ JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenFlycast)(JNIEnv* env,jobject,jstr
     if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
        !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
         closeCore();return env->NewStringUTF("Invalid Flycast timing");
+    }
+    if(!hardware.start(av.geometry)){
+        const std::string why=hardware.failure();closeCore();return env->NewStringUTF(why.c_str());
+    }
+    return env->NewStringUTF("");
+}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeOpenSaturn)(JNIEnv* env,jobject,jstring dir,jstring path,jstring saves,jobject surface){
+    std::lock_guard<std::mutex> l(mutex);
+    if(!ready||loaded||handle)return env->NewStringUTF("Engine busy or unavailable");
+    const std::string file=str(env,path);
+    if(file.empty())return env->NewStringUTF("Saturn disc missing");
+    ANativeWindow* window=surface?ANativeWindow_fromSurface(env,surface):nullptr;
+    if(!window)return env->NewStringUTF("No GPU surface");
+    const bool attached=hardware.attach(window);ANativeWindow_release(window);
+    if(!attached)return env->NewStringUTF("Unable to attach Saturn surface");
+    if(!openCore(str(env,dir),str(env,saves),"yabasanshiro")){
+        const std::string why=error;closeCore();return env->NewStringUTF(why.c_str());
+    }
+    contentPath=file;
+    retro_game_info info{};info.path=contentPath.c_str();
+    if(!fn_retro_load_game(&info)){
+        const std::string why=hardware.failure().empty()?"Saturn game could not start. Check the BIOS and the disc files":hardware.failure();
+        closeCore();return env->NewStringUTF(why.c_str());
+    }
+    loaded=true;
+    fn_retro_set_controller_port_device(0,RETRO_DEVICE_JOYPAD);
+    fn_retro_get_system_av_info(&av);
+    if(!std::isfinite(av.timing.fps)||av.timing.fps<10||av.timing.fps>240||
+       !std::isfinite(av.timing.sample_rate)||av.timing.sample_rate<8000||av.timing.sample_rate>192000){
+        closeCore();return env->NewStringUTF("Invalid Saturn timing");
     }
     if(!hardware.start(av.geometry)){
         const std::string why=hardware.failure();closeCore();return env->NewStringUTF(why.c_str());
@@ -694,7 +732,7 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSaveStateFile)(JNIEnv* env,jobject,jstring path){
     std::lock_guard<std::mutex> l(mutex);
-    if(!(isGc||isNds)||!loaded||stopRequested||runs==0||!path)return JNI_FALSE;
+    if(!(isGc||isNds||isSaturn)||!loaded||stopRequested||runs==0||!path)return JNI_FALSE;
     const std::string file=str(env,path);
     const size_t size=fn_retro_serialize_size();
     if(file.empty()||!size||size>StateFile::MAX_RAW_BYTES)return JNI_FALSE;
@@ -708,7 +746,7 @@ JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSaveStateFile)(JNIEnv* env,jobject,j
 // 0 loaded, 1 unreadable file (game untouched), 2 rejected by the core (restart needed).
 JNIEXPORT jint JNICALL JNI_METHOD(nativeLoadStateFile)(JNIEnv* env,jobject,jstring path){
     std::lock_guard<std::mutex> l(mutex);
-    if(!(isGc||isNds)||!loaded||stopRequested||runs==0||!path)return 1;
+    if(!(isGc||isNds||isSaturn)||!loaded||stopRequested||runs==0||!path)return 1;
     std::vector<uint8_t> bytes;
     if(!StateFile::read(str(env,path),bytes))return 1;
     const bool restored=fn_retro_unserialize(bytes.data(),bytes.size())&&!stopRequested;

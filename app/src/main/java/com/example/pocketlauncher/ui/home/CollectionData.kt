@@ -31,6 +31,7 @@ val emptySystems = listOf(
     SampleSystem("PC Engine", "PCE", emptyList()),
     SampleSystem("Neo Geo Pocket", "NGPC", emptyList()),
     SampleSystem("WonderSwan", "WS", emptyList()),
-    SampleSystem("Nintendo DS", "NDS", emptyList())
+    SampleSystem("Nintendo DS", "NDS", emptyList()),
+    SampleSystem("Sega Saturn", "SAT", emptyList())
 )
 val settingsItems = listOf("Choose ROM folder", "Rescan / refresh artwork", "Controller diagnostics", "Scraper settings", "Quick menu shortcut", "PocketLauncher update", "BIOS", "Manage systems", "Appearance", "Default home app", "Personalisation", "GPU diagnostics", "Tester diagnostics", "Licences", "Menu sounds", "Background music", "Return")

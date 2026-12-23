@@ -87,6 +87,7 @@ object PocketEngine {
     external fun nativeOpenFlycast(directory:String,path:String,saveDirectory:String,surface:android.view.Surface):String
     external fun nativeOpenN64(directory:String,rom:ByteArray,saveDirectory:String,surface:android.view.Surface,resolution:Int,graphics:Int):String
     external fun nativeOpenGameCube(directory:String,path:String,saveDirectory:String,surface:android.view.Surface,resolution:Int,fastMemory:Boolean):String
+    external fun nativeOpenSaturn(directory:String,path:String,saveDirectory:String,surface:android.view.Surface):String
     external fun nativeSetFlycastTriggers(left:Int,right:Int)
     external fun nativeHardwareFrames():Long
     external fun nativeHardwareOptions(scale:Int,smooth:Boolean,effect:Int,intensity:Int)

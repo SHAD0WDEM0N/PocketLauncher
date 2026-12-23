@@ -118,3 +118,7 @@ No BIOS or game is bundled. All three are marked `candidate` in `core-inventory.
 [JesseTG/melonds-ds](https://github.com/JesseTG/melonds-ds/tree/f394adbacb5722ee97c1b37c8064da9a25818310) is GPL-3.0 and is built with melonDS pinned to commit `16f127dbb587a73371827ce79689c5d237c4b59b`. It uses melonDS's replacement BIOS and firmware, so no Nintendo files are bundled or needed. The sources of its compiled-in dependencies are archived with each signed build.
 
 This is a first-pass check of the licence file, not a full review. The dependencies (melonDS, libslirp, fmt, zlib, glm, libretro-common and others) still need checking one by one before a public release.
+
+## Sega Saturn (YabaSanshiro)
+
+The [`yabasanshiro` branch of libretro/yabause](https://github.com/libretro/yabause/tree/848ad362e946dee15ff6f9fa66a61366913eda8e) is GPL-2.0-or-later going by the source headers sampled. No Saturn BIOS is bundled; users import their own. This is a first-pass check, not a full review of its bundled parts.

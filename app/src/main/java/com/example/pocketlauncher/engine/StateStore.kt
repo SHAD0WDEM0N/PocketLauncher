@@ -26,7 +26,7 @@ class StateStore(root:File,private val hash:String,private val core:CoreSpec=Cor
         return DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(Date(f.lastModified()))
     }
     /** States too large to pass through Java are compressed and written by the native host. */
-    private val nativeFile get()=core==CoreSpec.DOLPHIN||core==CoreSpec.MELONDS
+    private val nativeFile get()=core==CoreSpec.DOLPHIN||core==CoreSpec.MELONDS||core==CoreSpec.YABASANSHIRO
     fun save(slot:Int){
         if(nativeFile){saveNativeFile(slot);return}
         val bytes=try{PocketEngine.nativeSaveState()}catch(_:OutOfMemoryError){throw IOException("Not enough memory for state")}

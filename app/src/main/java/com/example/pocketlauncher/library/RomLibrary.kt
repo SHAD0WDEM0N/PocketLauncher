@@ -27,7 +27,7 @@ class RomLibrary(private val context:Context) {
     private val database=AtomicFile(File(base,"library.json"))
     private val catalogs=File(base,"catalogs").apply{mkdirs()}
     private val artwork=File(base,"artwork").apply{mkdirs()}
-    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83,0xFF665C96,0xFFB5653F,0xFF536C9E,0xFF6E7C86,0xFF8A93A6)
+    private val colors=listOf(0xFF687C51,0xFF518D81,0xFF467E9D,0xFFAD5147,0xFF8D78B9,0xFF476B85,0xFFAC6251,0xFF566F93,0xFF929AA3,0xFF687B95,0xFFB87950,0xFF686E83,0xFF665C96,0xFFB5653F,0xFF536C9E,0xFF6E7C86,0xFF8A93A6,0xFF4F5D7A)
     private fun atomicWrite(file:AtomicFile,bytes:ByteArray) {
         val stream=file.startWrite()
         try {stream.write(bytes);file.finishWrite(stream)}catch(e:Exception){file.failWrite(stream);throw e}
@@ -151,6 +151,7 @@ class RomLibrary(private val context:Context) {
         "GC"->"Nintendo - GameCube"
         "PCE"->"NEC - PC Engine - TurboGrafx 16"
         "NDS"->"Nintendo - Nintendo DS"
+        "SAT"->"Sega - Saturn"
         "NGPC"->"SNK - Neo Geo Pocket Color"
         "NGP"->"SNK - Neo Geo Pocket"
         "WS"->"Bandai - WonderSwan"
@@ -310,7 +311,7 @@ class RomLibrary(private val context:Context) {
         return game.copy(artPath=file.absolutePath)
     }
     suspend fun twilightArtwork(system:String,game:SampleGame,client:TwilightClient,report:(String)->Unit):SampleGame{
-        if(system=="PSP"||system=="DC"||system=="N64"||system=="GC"){report("$system: Libretro artwork");return libretroArtwork(system,game,false,report)}
+        if(system=="PSP"||system=="DC"||system=="SAT"||system=="N64"||system=="GC"){report("$system: Libretro artwork");return libretroArtwork(system,game,false,report)}
         if(game.hasCoverArt&&File(game.artPath).isFile)return game
         val file=File(artwork,game.sha1+"_twilight.png")
         if(file.isFile){report("Twilight cached");return game.copy(artPath=file.absolutePath)}
@@ -450,6 +451,34 @@ class RomLibrary(private val context:Context) {
                     continue
                 }
                 if(forced=="PSP"){skipped++;continue}
+                if(extension=="cue"||extension=="chd"){
+                    val inFolder=forced=="SAT"||(forced==null&&SaturnFormats.inSaturnFolder(candidate.path))
+                    if(inFolder||(extension=="cue"&&(forced==null))){
+                        val source=DiscSource(candidate.path,candidate.uri.toString(),candidate.size)
+                        val plan=try{DiscLayout.plan(source,sources){DiscStorage.descriptor(context,it)}}catch(_:IOException){null}
+                        // A .chd is compressed, so only its folder can say it is a Saturn disc.
+                        val saturn=plan!=null&&(inFolder||plan.members.firstOrNull{it.text==null}?.let{track->
+                            try{resolver.openInputStream(android.net.Uri.parse(track.source.uri))?.use{input->
+                                val head=ByteArray(32);var n=0
+                                while(n<head.size){val read=input.read(head,n,head.size-n);if(read<0)break;n+=read}
+                                SaturnFormats.isHeader(head)
+                            }}catch(_:IOException){false}
+                        }==true)
+                        if(saturn&&plan!=null){
+                            val identity=try{DiscStorage.identity(context,plan){contextJob.ensureActive()}}catch(_:IOException){null}
+                            if(identity==null){skipped++;continue}
+                            usedDiscFiles.addAll(plan.members.map{it.source.path})
+                            if(!seen.add(identity)){duplicates++;continue}
+                            val fresh=SampleGame(RomIdentity.displayName(candidate.name),"Saturn disc",colors[17],
+                                candidate.uri.toString(),candidate.name,identity,"",discPlan=plan)
+                            val old=previous["SAT" to identity]
+                            grouped.getValue("SAT").add(old?.copy(uri=fresh.uri,fileName=fresh.fileName,discPlan=plan,title=if(old.matched||old.tgdbId>0)old.title else fresh.title)?:fresh)
+                            continue
+                        }
+                        if(inFolder){skipped++;continue}
+                    }
+                }
+                if(forced=="SAT"){skipped++;continue}
                 if(extension in DiscLayout.entryExtensions){
                     if(forced!=null&&forced!="PS1"){skipped++;continue}
                     try{
@@ -511,7 +540,7 @@ class RomLibrary(private val context:Context) {
                 checkpoint()
                 continue
             }
-            if(system.shortName=="DC"||system.games.all{it.matched||it.tgdbId>0})continue
+            if(system.shortName=="DC"||system.shortName=="SAT"||system.games.all{it.matched||it.tgdbId>0})continue
             onProgress("Matching metadata",platformDone,nonEmpty,system.name)
             coroutineContext.ensureActive()
             // Only the essential No-Intro catalog is fetched automatically.
@@ -561,7 +590,7 @@ class RomLibrary(private val context:Context) {
                 done++
                 onProgress("Downloading artwork",done,pending,g.title)
                 val updated=try{
-                    if(system.shortName=="PSP"||system.shortName=="DC"||system.shortName=="N64"||system.shortName=="GC")libretroArtwork(system.shortName,g,false,{})
+                    if(system.shortName=="PSP"||system.shortName=="DC"||system.shortName=="SAT"||system.shortName=="N64"||system.shortName=="GC")libretroArtwork(system.shortName,g,false,{})
                     else cover(system.shortName,g,minOf(6000L,remaining).toInt()).takeIf{it.isNotBlank()}?.let{g.copy(artPath=it)}?:g
                 }catch(e:IOException){g}
                 if(updated!=g){

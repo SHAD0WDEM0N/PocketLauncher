@@ -15,10 +15,10 @@ class CoreRegistryTest {
         assertNull(CoreRegistry.forSystem("../../unsafe"))
         assertTrue(CoreSpec.FCEUMM.fileBacked)
         assertFalse(CoreSpec.BSNES.fileBacked)
-        assertEquals(17,emptySystems.size)
+        assertEquals(18,emptySystems.size)
         assertEquals(CoreRegistry.systems,emptySystems.map{it.shortName})
-        assertEquals(17,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
-        assertEquals(14,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
+        assertEquals(18,CoreRegistry.systems.map{DisplayProfile.preferenceName(it)}.toSet().size)
+        assertEquals(15,CoreSpec.entries.map{it.stateNamespace}.toSet().size)
         assertEquals(CoreSpec.BLASTEM,CoreRegistry.forSystem("MD"))
         for(system in listOf("SMS","GG"))assertEquals(CoreSpec.GEARSYSTEM,CoreRegistry.forSystem(system))
         assertTrue(CoreSpec.BLASTEM.fileBacked)
@@ -115,5 +115,17 @@ class CoreRegistryTest {
         repeat(4){view=screens.nextLayout(view)}
         assertEquals(full,view)
         assertEquals((0..7).toSet(),(0..3).flatMap{l->listOf(false,true).map{screens.nativeValue(com.example.pocketlauncher.engine.NdsView(l,it))}}.toSet())
+    }
+
+    @Test fun saturnDiscsAreToldApartByHeaderOrFolder(){
+        val formats=com.example.pocketlauncher.library.SaturnFormats
+        val id="SEGA SEGASATURN ".toByteArray()
+        assertEquals(true,formats.isHeader(id))
+        assertEquals(true,formats.isHeader(ByteArray(16)+id))
+        assertEquals(false,formats.isHeader(ByteArray(32)))
+        assertEquals(true,formats.inSaturnFolder("Roms/Saturn/game.chd"))
+        assertEquals(false,formats.inSaturnFolder("Roms/PSX/game.chd"))
+        val mapping=com.example.pocketlauncher.engine.SystemButtonMapping
+        assertEquals("C",mapping.targetLabel("SAT",10))
     }
 }

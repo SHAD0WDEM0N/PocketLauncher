@@ -58,7 +58,8 @@ Sixteen systems are built in. "Working" means the owner has run games on real ha
 | PC Engine / TurboGrafx-16 | Beetle PCE Fast | ✅ Working. Cartridge (`.pce`) games only; no CD games |
 | Neo Geo Pocket / Color | Beetle NeoPop | ✅ Working |
 | WonderSwan / Color | Beetle Cygne | ✅ Working. Select turns the screen for vertical games |
-| Nintendo DS | melonDS DS | 🧪 Ready to test. Touch screen works as the stylus; LT changes the screen layout and RT swaps the screens (both remappable) |
+| Nintendo DS | melonDS DS | ✅ Working. Touch screen works as the stylus; LT changes the screen layout and RT swaps the screens (both remappable) |
+| Sega Saturn | YabaSanshiro | 🧪 Ready to test. Needs your own BIOS; .cue or .chd discs |
 
 **GameCube notes**
 
@@ -66,7 +67,6 @@ Sixteen systems are built in. "Working" means the owner has run games on real ha
 - Disc formats: `.iso`, `.gcm`, `.rvz`, `.wia` and `.ciso`.
 - On handhelds without analogue sticks, the D-pad can act as the Control Stick. There is no substitute for the C-stick.
 
-**Not yet supported:** Sega Saturn is being considered for the future.
 
 ## Features
 
@@ -195,8 +195,8 @@ PocketLauncher does not include game ROMs, disc images or proprietary BIOS files
 
 ### Later
 
-- [ ] Nintendo DS: built in, waiting for testing on real hardware.
-- [ ] Explore Sega Saturn.
+- [x] Nintendo DS working on real hardware.
+- [ ] Sega Saturn: built in, waiting for testing on real hardware.
 - [ ] Keep refining the collection interface, accessibility and save management.
 
 This is a direction, not a fixed schedule. Stability for existing users comes before adding systems.

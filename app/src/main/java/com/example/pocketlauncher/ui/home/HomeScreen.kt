@@ -376,6 +376,7 @@ private fun systemTrim(system:String)=Color(when(system){
     "NGPC"->0xFF6F8FD0
     "WS"->0xFF93A7B3
     "NDS"->0xFFB9C3D6
+    "SAT"->0xFF8FA0C8
     else->0xFF8E9CB6
 })
 
@@ -569,7 +570,7 @@ private fun ShelfCarousel(system: SampleSystem, selected: Long, unit: Float,hist
 @Composable
 internal fun ConsoleArt(system:String,modifier:Modifier){
     val style=LocalPocketPersonalisation.current.systemArt
-    if(style==SystemArtStyle.COLOUR||((system=="PSP"||system=="DC"||system=="N64"||system=="GC"||system=="PCE"||system=="NGPC"||system=="WS"||system=="NDS")&&style!=SystemArtStyle.OUTLINE)){
+    if(style==SystemArtStyle.COLOUR||((system=="PSP"||system=="DC"||system=="N64"||system=="GC"||system=="PCE"||system=="NGPC"||system=="WS"||system=="NDS"||system=="SAT")&&style!=SystemArtStyle.OUTLINE)){
         val icon=when(system){
             "GB"->R.drawable.system_colour_gb
             "GBC"->R.drawable.system_colour_gbc
@@ -587,6 +588,7 @@ internal fun ConsoleArt(system:String,modifier:Modifier){
             "NGPC"->R.drawable.system_colour_ngpc
             "WS"->R.drawable.system_colour_ws
             "NDS"->R.drawable.system_colour_nds
+            "SAT"->R.drawable.system_colour_sat
             else->R.drawable.system_colour_ps1
         }
         Image(painterResource(icon),contentDescription=null,modifier=modifier)
@@ -610,6 +612,7 @@ internal fun ConsoleArt(system:String,modifier:Modifier){
             "NGPC"->R.drawable.system_outline_ngpc
             "WS"->R.drawable.system_outline_ws
             "NDS"->R.drawable.system_outline_nds
+            "SAT"->R.drawable.system_outline_sat
             else->R.drawable.system_outline_ps1
         }
         val palette=LocalPocketPalette.current

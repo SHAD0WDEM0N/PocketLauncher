@@ -45,6 +45,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -qq -y ninja-build
           bash scripts/build_mgba_android.sh
           bash scripts/build_console_cores_android.sh
+          bash scripts/build_saturn_android.sh
       - name: Build pinned PPSSPP Android core and assets
         run: bash scripts/build_ppsspp_android.sh
       - name: Build pinned Flycast Dreamcast core (retail BIOS required)
@@ -86,6 +87,7 @@ jobs:
               assert "lib/arm64-v8a/libbeetlengp_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libbeetlewswan_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libmelondsds_libretro.so" in libs, libs
+              assert "lib/arm64-v8a/libyabasanshiro_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libppsspp_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libflycast_libretro.so" in libs, libs
               assert "lib/arm64-v8a/libmupen64_libretro.so" in libs, libs
@@ -100,7 +102,7 @@ jobs:
               assert "assets/licenses/gearsystem-GPL-3.0.txt" in apk.namelist()
               assert "assets/licenses/pcsx-GPL-2.0.txt" in apk.namelist()
               assert "assets/licenses/silkscreen-OFL.txt" in apk.namelist()
-              print("ARM64 host and all fourteen cores verification PASS")
+              print("ARM64 host and all fifteen cores verification PASS")
           PY
       - name: Assemble signed upgrade candidate
         if: (github.ref == 'refs/heads/master' || (github.ref == 'refs/heads/dev/phase-2.16-core-trial' || github.ref == 'refs/heads/dev/phase-2.17-dreamcast')) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -145,6 +147,7 @@ jobs:
             build/core-sources/*.patch
             scripts/build_mgba_android.sh
             scripts/build_console_cores_android.sh
+            scripts/build_saturn_android.sh
             scripts/build_ppsspp_android.sh
             scripts/build_flycast_android.sh
             scripts/patch_flycast_dreamcast.py

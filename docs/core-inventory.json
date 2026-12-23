@@ -172,6 +172,18 @@
       ],
       "status": "candidate",
       "review": "Uses the built-in replacement BIOS and firmware. Bundled dependencies (melonDS, libslirp, fmt, zlib, glm and others) still to be checked file by file."
+    },
+    {
+      "id": "yabasanshiro",
+      "repo": "libretro/yabause",
+      "revision": "848ad362e946dee15ff6f9fa66a61366913eda8e",
+      "license": "GPL-2.0-or-later",
+      "notice": "yabasanshiro-GPL-2.0.txt",
+      "systems": [
+        "SAT"
+      ],
+      "status": "candidate",
+      "review": "Licence header sampled only. Needs the user's own BIOS; none is bundled. Bundled libchdr, zlib, lzma, FLAC, Musashi and other parts still to be checked file by file."
     }
   ]
 }
