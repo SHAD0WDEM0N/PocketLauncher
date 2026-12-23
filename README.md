@@ -2,77 +2,67 @@
 
 **One install. One home screen. One unified console experience.**
 
-PocketLauncher is an all-in-one, controller-first Android home app with built-in retro emulators. It brings your native Android games, everyday Android apps and retro game collection together in one place, turning your handheld into a dedicated gaming console.
+PocketLauncher is a controller-first Android home app for gaming handhelds, with the emulators built in. It puts your retro collection, your Android games and your everyday apps in one place, so a handheld behaves like a dedicated console.
 
-Set PocketLauncher as your default Android Home app and make it the starting point for everything you do on your handheld. Launch your installed Android games and apps normally, or play supported retro ROMs directly inside PocketLauncher — **no separately installed emulator apps required for supported systems.**
+**Status: private testing · latest test build v0.32.0 · no public release yet**
 
-Unlike a conventional emulator frontend that simply hands a ROM to another app, PocketLauncher includes its own integrated emulation experience, complete with local save states, in-game saves, graphics settings, shaders, controller shortcuts and a quick menu.
+[What it is](#what-it-is) · [Purpose](#why-we-are-making-it) · [End goal](#the-end-goal) · [Current state of emulation](#current-state-of-emulation) · [Features](#features) · [Devices](#device-compatibility) · [Roadmap](#roadmap) · [Report an issue](https://github.com/SHAD0WDEM0N/PocketLauncher/issues)
 
-**Current development test candidate: v0.26.1 · Phase 2.16 · Replacement-core validation (not a public release)**
+## What it is
 
-[What it can do](#features) · [Supported systems](#supported-systems) · [Tested devices](#device-compatibility) · [Roadmap](#roadmap) · [Report an issue](https://github.com/SHAD0WDEM0N/PocketLauncher/issues)
+PocketLauncher is three things in one app:
 
-## Why we're making PocketLauncher
+1. **A home screen.** Set it as your default Home app, or open it like any other app.
+2. **A games library.** It scans your game folders, shows each game as a virtual case with cover art, and tracks favourites and recently played.
+3. **An emulator.** Games on supported systems run inside PocketLauncher, using [Libretro](https://www.libretro.com/) cores. **No separate emulator apps are needed for those systems.**
 
-We want Android handhelds to feel like dedicated consoles from the moment you press Home. Today, setting one up for gaming can involve a home launcher, several separate emulators, different menus and controller settings, multiple save locations and a lot of configuration. PocketLauncher aims to combine those pieces into a single, consistent experience.
-
-| From your PocketLauncher home | What you can do |
+| From the home screen | What you can do |
 | --- | --- |
-| **Retro** | Browse your ROM collection and play supported consoles with emulators built into PocketLauncher. |
-| **Games & Apps** | Launch installed Android games and everyday apps, including launchable apps that aren't games, with their original icons. |
-| **Recently played** | Return to the retro games you've been playing and resume a compatible saved state. |
-| **Settings** | Access Android device settings and configure PocketLauncher's own appearance, controls and emulation preferences. |
+| **Retro** | Browse your collection and play it with the built-in emulators. |
+| **Games & Apps** | Launch, organise, favourite or hide your installed Android games and apps. |
+| **Recently played** | Jump back into a game, resuming from a saved state where available. |
+| **Settings** | Open Android settings, or change PocketLauncher's appearance, controls, sound and emulation options. |
 
-You can browse and organise installed launchable apps, favourite them, hide them from the catalogue without uninstalling them, and switch between games and other apps without rebuilding your home screen. Native Android apps still run as normal Android applications; retro games on the supported systems run inside PocketLauncher itself.
+PocketLauncher is an independent project by Upkite Studios. It is not an operating system or custom firmware, and Android apps still run as normal Android apps.
 
-Our end goal is a polished **one-and-done home app for Android handheld gaming**: install PocketLauncher, choose your game folders, optionally make it your default Home app, and enjoy both your Android and retro libraries from one controller-friendly interface. Spend more time playing and less time setting up.
+## Why we are making it
 
-PocketLauncher is an independent unified console frontend and Android home replacement app by Upkite Studios, not a replacement Android operating system or custom firmware.
+Setting up an Android handheld for retro gaming usually means a home launcher or frontend, several emulator apps, different menus and controller settings in each, saves scattered across folders and a lot of configuration. We want to replace all of that with one consistent experience, so you spend your time playing instead of setting up.
 
-## Current project status
+## The end goal
 
-The project is in active development, approaching its first public beta. The current internal release candidate, **v0.25.0**, includes ten integrated retro systems, a unified game library and Android app launcher, and permanently signed APKs.
+PocketLauncher is intended as a successor to the RetroArch plus Daijishō style of setup: **a single app that is both the frontend and the emulators.**
 
-Latest development milestones:
+- Install one APK, choose your game folders and play.
+- Every supported system built in, with no third-party emulator apps.
+- One quick menu, one set of controls and one place for saves across all systems.
+- A home screen that looks and feels like a console, on any suitable Android handheld.
+- Open source, free to follow, and safe for testers to install.
 
-- Native PSP gameplay, artwork matching, save states and resume support.
-- Direct access to compatible SD-card game images, with a compatibility fallback where necessary.
-- Rendering improvements for software-rendered and hardware-rendered games.
-- Global quick-menu shortcuts with optional per-system overrides.
-- Successful in-place signed APK updates, retaining game libraries, artwork, settings and saves on the Konkr Pocket Advance.
-- Automated APK signing, integrity and security checks.
+## Current state of emulation
 
-**Known issue:** Google Play Protect has displayed an installation warning on the Konkr Pocket Advance. The exact v0.25.0 APK returned no malicious detections on VirusTotal, and an appeal has been submitted to Google. This does not establish Play Protect clearance. Public beta distribution remains on hold while the warning is investigated; testers should not be asked to disable their security protection.
+Thirteen systems are built in. "Working" means the owner has run games on real hardware. It does not mean every game works, and performance depends on the device.
 
-## Supported systems
+| System | Core | State |
+| --- | --- | --- |
+| Game Boy / Color / Advance | mGBA | ✅ Working |
+| NES | FCEUmm | ✅ Working |
+| SNES | bsnes-mercury | ✅ Working. Games with special chips need your own chip firmware, imported under BIOS |
+| Mega Drive / Genesis | BlastEm | ✅ Working |
+| Master System / Game Gear | Gearsystem | ✅ Working |
+| PlayStation | PCSX-ReARMed | ✅ Working, with memory cards and disc switching |
+| PSP | PPSSPP | ✅ Working, with save states and resume |
+| Dreamcast | Flycast | ✅ Working. Needs your own BIOS. No automatic resume yet |
+| Nintendo 64 | Mupen64Plus-Next | 🟡 Working, with save states and resume. Some games show graphical glitches |
+| GameCube | Dolphin | 🟡 New. Gameplay and memory card saves work in early testing. Save states, resume and shaders arrive in v0.32.0 and are still to be tested |
 
-These systems are currently integrated and have been working in development testing. Compatibility varies by game and device; this is not a guarantee that every title works.
+**GameCube notes**
 
-| System | Status |
-| --- | --- |
-| Nintendo Game Boy (GB) | ✅ Tested / working |
-| Nintendo Game Boy Color (GBC) | ✅ Tested / working |
-| Nintendo Game Boy Advance (GBA) | ✅ Tested / working |
-| Nintendo Entertainment System (NES) | ✅ Tested / working |
-| Super Nintendo Entertainment System (SNES) | ✅ Tested / working |
-| Sega Mega Drive / Genesis | ✅ Tested / working |
-| Sega Master System | ✅ Tested / working |
-| Sega Game Gear | ✅ Tested / working |
-| Sony PlayStation (PS1 / PSX) | ✅ Tested / working |
-| Sony PlayStation Portable (PSP) | ✅ Tested / working |
+- GameCube only. Wii is not supported, and the Wii console keys are removed from the core when it is built.
+- Disc formats: `.iso`, `.gcm`, `.rvz`, `.wia` and `.ciso`.
+- On handhelds without analogue sticks, the D-pad can act as the Control Stick. There is no substitute for the C-stick.
 
-### Upcoming systems
-
-We want to expand the built-in emulation library without compromising the stability or speed of the existing systems.
-
-| System | Planned status |
-| --- | --- |
-| Sega Dreamcast | Next integration target |
-| Nintendo 64 (N64) | Planned after Dreamcast |
-| Nintendo DS | Planned for future development |
-| Sega Saturn | Under consideration |
-
-Future systems are subject to performance, controller support and compatibility testing. No release dates or device-specific performance guarantees have been announced.
+**Not yet supported:** Nintendo DS and Sega Saturn are being considered for the future.
 
 ## Features
 
@@ -83,11 +73,12 @@ Future systems are subject to performance, controller support and compatibility 
 - **Organise your Android library:** filter between games, apps, favourites and hidden entries; manually correct categories; use native app icons and smoothly scroll through your collection.
 - **Controller-first interface:** navigate the dashboard, collections, app catalogue, quick menu and settings using the physical D-pad, analogue sticks and face buttons. Touch is supported where available.
 - **Customisable presentation:** Jet Black and Pearl White themes, accent colours, console artwork and configurable navigation animations.
+- **Sound:** menu sounds and quiet background music, each with its own on/off switch.
 - **Access device settings:** launch native Android Settings from the dashboard and open PocketLauncher's own settings separately.
 
 ### Built-in retro emulation
 
-- **Ten integrated systems:** play Game Boy, Game Boy Color, Game Boy Advance, NES, SNES, Mega Drive/Genesis, Master System, Game Gear, PlayStation and PSP within PocketLauncher itself.
+- **Thirteen integrated systems:** see [current state of emulation](#current-state-of-emulation).
 - **No third-party emulator apps to install:** select a supported ROM or game image and launch it directly in the unified gaming experience. Supply your own game files and compatible BIOS where required.
 - **Internal or SD-card storage:** scan chosen game folders and launch compatible seekable disc images directly from storage, with a compatibility-copy fallback when needed.
 - **Integrated gameplay controls:** use your handheld's physical controls for games and open a consistent in-game quick menu.
@@ -119,10 +110,10 @@ Fine-tune the way each supported console looks on your handheld, without opening
 | RGB Subpixels | Add a simulated subpixel structure. |
 | CRT Curvature | Simulate aspects of a curved CRT display. |
 | Shader intensity | Adjust compatible effects to suit your preference. |
-| PSP internal resolution | Select higher internal rendering resolutions where supported. |
+| Internal resolution | Render PSP, N64 and GameCube games at a higher resolution where the device can manage it. |
 | FPS and speed overlay | Monitor game performance and rendering. |
 
-Graphics profiles can be configured independently by system. PocketLauncher supports GPU-accelerated display of software-emulated games and hardware GPU rendering for compatible cores such as PSP, with fallback options where supported. Not every shader, rendering mode or setting applies to every system; availability and performance depend on the game and device.
+Graphics profiles can be configured independently by system. PocketLauncher supports GPU-accelerated display of software-emulated games and hardware GPU rendering for PSP, Dreamcast, N64 and GameCube. Not every shader, rendering mode or setting applies to every system; availability and performance depend on the game and device.
 
 ### Your game collection, all in one place
 
@@ -131,7 +122,7 @@ Graphics profiles can be configured independently by system. PocketLauncher supp
 - **Artwork scraping:** find and cache cover artwork using your selected artwork providers, with manual game matching and background scraping.
 - **Favourites, search and recently played:** find the games you want to play, track play history and quickly return to your favourites.
 - **System-specific preferences:** keep display, control, shader and other compatible settings separate for each platform.
-- **Signed APK updates:** update compatible newer builds in place, retaining your library, artwork, settings and saves. The in-app GitHub updater is being validated for our upcoming public release.
+- **Signed APK updates:** update compatible newer builds in place, retaining your library, artwork, settings and saves. The in-app GitHub updater will be validated with the first public release.
 
 ## Device compatibility
 
@@ -139,7 +130,7 @@ PocketLauncher is intended for Android gaming handhelds, especially those with b
 
 | Device | Status | Notes |
 | --- | --- | --- |
-| KONKR Pocket Advance | ✅ Tested — confirmed working | Primary test device; 3:2 display. v0.25.0 gameplay, shortcuts and in-place update confirmed; Play Protect warning under review. |
+| KONKR Pocket Advance | ✅ Tested — confirmed working | Primary test device; 3:2 display, no analogue sticks. In-place updates keep libraries, artwork and saves. |
 | AYANEO Pocket Micro | ✅ Tested — confirmed working | Earlier hands-on compatibility testing; latest release candidate still to be revalidated. |
 | AYANEO Pocket S 1K | 🟡 Pending testing | Planned 16:9 interface, scaling, performance and controller validation. |
 | Retroid Pocket G2 | 🟡 Pending testing | Planned compatibility, rendering and controller validation. |
@@ -150,19 +141,21 @@ Current APKs are ARM64 and require Android 8.0 or later. Meeting the minimum req
 
 ## Downloads and updates
 
-The first public test release is being prepared. When it is ready, download the official signed APK from the [GitHub Releases page](https://github.com/SHAD0WDEM0N/PocketLauncher/releases).
+There is **no public download yet**. Test builds are private drafts and should not be shared. When the first public test release is ready it will appear on the [GitHub Releases page](https://github.com/SHAD0WDEM0N/PocketLauncher/releases).
 
-- [Official releases](https://github.com/SHAD0WDEM0N/PocketLauncher/releases) — public downloads and release notes when available.
-- [GitHub Actions](https://github.com/SHAD0WDEM0N/PocketLauncher/actions) — internal development and verification builds; not recommended as the public distribution channel.
-- [Current test candidate notes](docs/PHASE-2.16-CORE-TRIAL.md) — v0.26.1 signed in-place replacement-core validation. The existing stable baseline is v0.25.0.
+What has to happen first:
 
-Once a compatible permanently signed version is installed, subsequent releases signed with the same certificate can normally be installed over it. Older development APKs signed with a different key may require a one-time migration. Back up your data before changing versions.
+- **N64 graphics licence:** confirmation is awaited for GLideN64, which the N64 core uses.
+- **Licence review:** bundled components are still being checked. See the [licensing inventory](docs/LICENSING.md).
+- **Play Protect:** Android may warn about, or fail to complete a scan of, the APK. This has not been cleared by Google.
+- **More devices:** testing beyond the primary handheld.
 
-The built-in updater is intended to check official GitHub releases and offer user-confirmed updates. End-to-end testing will take place when the first public release is available.
+Builds signed with the same certificate install over each other and keep your data. Back up your saves before changing versions.
 
 ## Getting started
 
 1. Install an official PocketLauncher APK when a public test release is available.
+   (Testers with a private build can start here.)
 2. Optional: open PocketLauncher Settings using START and select **Default home app** to make PocketLauncher your everyday Android Home.
 3. Open **Games & Apps** to launch your installed Android games and apps.
 4. Open **Retro**, select your game storage folders and scan your collection. Optionally enable your preferred artwork services.
@@ -173,27 +166,33 @@ PocketLauncher does not include game ROMs, disc images or proprietary BIOS files
 
 ## Roadmap
 
-### Before the first public beta
+### Done
 
-- [x] Integrated handheld and classic console systems, including PSP.
-- [x] Game library scanning, artwork, favourites and recent games.
-- [x] Integrated saves and quick-menu controls.
-- [x] Permanent APK signing and successful in-place update testing.
-- [x] Global and per-system quick-menu shortcuts.
+- [x] Thirteen built-in systems, including Dreamcast, N64 and GameCube.
+- [x] Library scanning, cover art, favourites and recently played.
+- [x] Saves, save states, resume and one quick menu.
+- [x] Permanent APK signing and in-place updates.
+- [x] Menu sounds and background music.
+
+### Next
+
+- [ ] Test GameCube save states, resume and shaders on real hardware.
+- [ ] Improve GameCube and N64 compatibility and performance.
+- [ ] Test Pocket Micro, Pocket S 1K and Retroid Pocket G2, and 16:9 layouts.
+
+### Before the first public release
+
+- [ ] Finish the licence review, including the GLideN64 confirmation.
 - [ ] Resolve the Play Protect warning.
-- [ ] Revalidate Pocket Micro and test Pocket S 1K and Retroid Pocket G2.
-- [ ] Validate 3:2, 16:9 and other display layouts.
-- [ ] Complete public installation guidance, privacy information, license notices and distribution review.
-- [ ] Publish the first signed public test release and validate the in-app updater.
+- [ ] Publish installation, privacy and licence information.
+- [ ] Publish the first signed test release and validate the in-app updater.
 
-### After the first public beta
+### Later
 
-- [ ] Improve compatibility, performance, controller handling and artwork matching based on tester feedback.
-- [ ] Integrate additional systems, starting with Dreamcast and then Nintendo 64.
-- [ ] Explore Nintendo DS and Sega Saturn support.
-- [ ] Continue refining the collection interface, accessibility, save management and the overall console experience.
+- [ ] Explore Nintendo DS and Sega Saturn.
+- [ ] Keep refining the collection interface, accessibility and save management.
 
-This roadmap is a direction of travel, not a fixed schedule. Stability and the experience of existing users take priority over adding systems quickly.
+This is a direction, not a fixed schedule. Stability for existing users comes before adding systems.
 
 ## Feedback and testing
 
@@ -214,13 +213,11 @@ Please do not share ROMs, BIOS files, private API keys, signing keys or personal
 
 PocketLauncher is a passion project directed and tested by its creator, with AI assistance used in its development — including code, troubleshooting, documentation and design exploration. Changes are reviewed and iteratively tested on physical handhelds. As an early-stage project, bugs and compatibility limitations are expected, and we welcome constructive feedback.
 
-## Open development, licensing and acknowledgements
+## Licensing and acknowledgements
 
-PocketLauncher is being developed publicly so the handheld gaming community can follow progress, report compatibility problems and contribute improvements. We intend to keep the launcher source open, while protecting the official project's identity and release signing key. See [Contributing and repository guide](docs/CONTRIBUTING.md) for participation and repository layout.
+PocketLauncher's own source is licensed under **GPL-3.0-or-later**; see [LICENSE](LICENSE). Bundled emulator cores and their components keep their own licences and credit, listed in [docs/LICENSING.md](docs/LICENSING.md) and inside the app under Settings → Licences. The licence review needed before public distribution is not finished.
 
-PocketLauncher respects the work of emulator developers and the wider retro gaming community. Integrated emulator components retain their respective upstream licenses and attribution requirements. Some components (including Snes9x and Genesis Plus GX) have non-commercial distribution restrictions and are source-available, rather than open source in the strict Open Source Definition sense. Full licence compatibility and redistribution documentation is being reviewed before public distribution; see the [component licensing inventory](docs/LICENSING.md).
-
-Earlier project documentation identifies GPL-3.0 as the intended licence for the launcher itself. The final licence text and compatibility with bundled dependencies remain part of the pre-release review. No blanket licence is granted for third-party components, artwork or branding.
+PocketLauncher exists because of the work of emulator developers and the wider retro gaming community. No licence is granted for third-party components, artwork or branding. See [Contributing and repository guide](docs/CONTRIBUTING.md) to take part.
 
 - [Security and distribution review](docs/SECURITY-REVIEW.md)
 - [Android Home integration notes](docs/PHASE-2.11.md)
@@ -234,7 +231,3 @@ PocketLauncher is an independent project and is not affiliated with the manufact
 **Made for handheld gaming enthusiasts, by a handheld gaming enthusiast.**
 
 Thank you for being part of the journey.
-
-## License
-
-PocketLauncher's own source is GPL-3.0-or-later; see [LICENSE](LICENSE). Bundled emulator cores keep their own licences; see [docs/LICENSING.md](docs/LICENSING.md).
