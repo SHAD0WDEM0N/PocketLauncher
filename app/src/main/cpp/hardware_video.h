@@ -13,6 +13,8 @@ public:
     bool attach(ANativeWindow* window);
     bool negotiate(retro_hw_render_callback& request);
     bool start(const retro_game_geometry& geometry);
+    /** Brightest colour and alpha found across a grid of points in the core's frame. */
+    std::string sample(unsigned w,unsigned h);
     bool present(unsigned width, unsigned height);
     void options(int scale, bool smooth){scaleMode=scale;linear=smooth;}
     void shader(int id,int strength){effect=id;intensity=strength;}

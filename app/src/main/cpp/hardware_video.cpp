@@ -177,6 +177,23 @@ bool HardwareVideo::drawEffect(unsigned w,unsigned h,int x,int y,int dw,int dh){
     glUseProgram(static_cast<GLuint>(oldProgram));
     return ready;
 }
+std::string HardwareVideo::sample(unsigned w,unsigned h){
+    if(!running||!w||!h||w>targetWidth||h>targetHeight)return "not sampled";
+    GLint read=0;glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&read);
+    for(int i=0;i<16&&glGetError()!=GL_NO_ERROR;++i){}
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,fbo);
+    int brightest=0,alpha=0;
+    for(unsigned gy=1;gy<8;++gy)for(unsigned gx=1;gx<8;++gx){
+        unsigned char p[4]={0,0,0,0};
+        glReadPixels(static_cast<GLint>(w*gx/8),static_cast<GLint>(h*gy/8),1,1,GL_RGBA,GL_UNSIGNED_BYTE,p);
+        brightest=std::max({brightest,static_cast<int>(p[0]),static_cast<int>(p[1]),static_cast<int>(p[2])});
+        alpha=std::max(alpha,static_cast<int>(p[3]));
+    }
+    const GLenum status=glGetError();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(read));
+    if(status!=GL_NO_ERROR)return "unreadable";
+    return "brightest "+std::to_string(brightest)+", alpha "+std::to_string(alpha);
+}
 bool HardwareVideo::present(unsigned w,unsigned h) {
     if(!running||!w||!h||w>targetWidth||h>targetHeight)return fail("invalid hardware frame");
     EGLint sw=0,sh=0;
@@ -204,6 +221,7 @@ bool HardwareVideo::present(unsigned w,unsigned h) {
     if(effect==0||intensity==0||!drawEffect(w,h,x,y,dw,dh))
         glBlitFramebuffer(0,callback.bottom_left_origin?0:h,w,callback.bottom_left_origin?h:0,
             x,y,x+dw,y+dh,GL_COLOR_BUFFER_BIT,linear?GL_LINEAR:GL_NEAREST);
+    glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_TRUE);glClear(GL_COLOR_BUFFER_BIT);
     GLenum status=glGetError();
     glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(read));glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(draw));
     glColorMask(mask[0],mask[1],mask[2],mask[3]);glClearColor(clear[0],clear[1],clear[2],clear[3]);

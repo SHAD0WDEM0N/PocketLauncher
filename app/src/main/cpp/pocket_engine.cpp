@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstdarg>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <cmath>
 #include <mutex>
@@ -75,10 +76,28 @@ retro_system_av_info av{};
 #define DECL(name) decltype(&name) fn_##name=nullptr;
 API_LIST(DECL)
 #undef DECL
+// The newest core messages, shown in the tester report so problems can be read without a computer.
+std::mutex logMutex;
+std::vector<std::string> coreLog;
+bool saturnInterpreter=false;
+unsigned saturnFrames=0;
+void remember(const char* text){
+    std::string line;
+    for(const char* c=text;*c;++c)if(*c>=32&&*c<127)line+=*c;
+    if(line.empty())return;
+    std::lock_guard<std::mutex> l(logMutex);
+    if(!coreLog.empty()&&coreLog.back()==line)return;
+    // Keep the start of a session, where loading errors appear, plus the latest lines.
+    if(coreLog.size()>=80)coreLog.erase(coreLog.begin()+30);
+    coreLog.push_back(line);
+}
 void logger(enum retro_log_level level,const char* fmt,...){
     va_list args;va_start(args,fmt);
-    __android_log_vprint(level>=RETRO_LOG_ERROR?ANDROID_LOG_ERROR:ANDROID_LOG_INFO,"PocketLibretro",fmt,args);
+    char line[240];
+    std::vsnprintf(line,sizeof(line),fmt,args);
     va_end(args);
+    __android_log_print(level>=RETRO_LOG_ERROR?ANDROID_LOG_ERROR:ANDROID_LOG_INFO,"PocketLibretro","%s",line);
+    remember(line);
 }
 bool environment(unsigned cmd,void* data){
 #ifdef __ANDROID__
@@ -153,7 +172,7 @@ bool environment(unsigned cmd,void* data){
             if(!strcmp(v->key,"yabasanshiro_force_hle_bios")){v->value="disabled";return true;}
             if(!strcmp(v->key,"yabasanshiro_resolution_mode")){v->value="original";return true;}
             if(!strcmp(v->key,"yabasanshiro_frameskip")){v->value="enabled";return true;}
-            if(!strcmp(v->key,"yabasanshiro_sh2coretype")){v->value="dynarec";return true;}
+            if(!strcmp(v->key,"yabasanshiro_sh2coretype")){v->value=saturnInterpreter?"interpreter":"dynarec";return true;}
             if(!strcmp(v->key,"yabasanshiro_addon_cart")){v->value="4M_extended_ram";return true;}
         }
         if(isNds&&v->key){
@@ -223,7 +242,15 @@ void video(const void* data,unsigned w,unsigned h,size_t pitch){
 #ifdef __ANDROID__
         // Dolphin's framebuffer pixels are not square; present at the aspect it reports.
         if(isGc)hardware.aspect(av.geometry.aspect_ratio);
-        if(!hardware.active()||!hardware.present(w,h))stopRequested=true;
+        if(!hardware.active()){stopRequested=true;return;}
+        if(isSaturn){
+            // Records whether the core itself is drawing black, or the picture is lost afterwards.
+            static const unsigned marks[]={1,60,300,900};
+            const unsigned frame=++saturnFrames;
+            for(unsigned mark:marks)if(frame==mark)
+                remember(("Frame "+std::to_string(frame)+": "+std::to_string(w)+"x"+std::to_string(h)+" "+hardware.sample(w,h)).c_str());
+        }
+        if(!hardware.present(w,h))stopRequested=true;
 #else
         stopRequested=true;
 #endif
@@ -307,6 +334,8 @@ void closeCore(){
     analogTriggers[0]=analogTriggers[1]=0;pspStateReady=nullptr;pspSaveState=nullptr;std::fill(analogAxes,analogAxes+4,0);
 }
 bool openCore(const std::string& dir,const std::string& saves,const std::string& id){
+    {std::lock_guard<std::mutex> a(logMutex);coreLog.clear();}
+    saturnFrames=0;
     DiscVfs::requested=false;
     directory=dir;saveDirectory=saves.empty()?dir:saves;isPsx=(id=="pcsx");isMgba=(id=="mgba");isPsp=(id=="ppsspp");isFlycast=(id=="flycast");isN64=(id=="mupen64");isGc=(id=="dolphin");isNds=(id=="melondsds");isSaturn=(id=="yabasanshiro");pointerDown=false;variablesChanged=false;error.clear();stopRequested=false;
     runs=videoCalls=audioFrames=inputPolls=inputReads=activeReads=0;
@@ -729,6 +758,15 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
     auto arr=env->NewByteArray(static_cast<jsize>(size));
     if(arr)env->SetByteArrayRegion(arr,0,static_cast<jsize>(size),reinterpret_cast<const jbyte*>(bytes.data()));
     return arr;
+}
+JNIEXPORT void JNICALL JNI_METHOD(nativeSetSaturnInterpreter)(JNIEnv*,jobject,jboolean value){
+    std::lock_guard<std::mutex> l(mutex);saturnInterpreter=value==JNI_TRUE;
+}
+JNIEXPORT jstring JNICALL JNI_METHOD(nativeCoreLog)(JNIEnv* env,jobject){
+    std::lock_guard<std::mutex> l(logMutex);
+    std::string all;
+    for(const auto& line:coreLog){all+=line;all+='\n';}
+    return env->NewStringUTF(all.c_str());
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSaveStateFile)(JNIEnv* env,jobject,jstring path){
     std::lock_guard<std::mutex> l(mutex);

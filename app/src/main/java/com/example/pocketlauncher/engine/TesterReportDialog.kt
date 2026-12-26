@@ -33,7 +33,9 @@ internal object TesterReportDialog {
     }
 
     fun show(activity: Activity, allowShare: Boolean = true) {
-        val report = DiagnosticReport.format(device(activity), TesterDiagnostics.recorder.snapshot())
+        val log = runCatching { PocketEngine.nativeCoreLog() }.getOrDefault("").trim()
+        val report = DiagnosticReport.format(device(activity), TesterDiagnostics.recorder.snapshot()) +
+            (if (log.isEmpty()) "" else "\nEmulator messages (latest game)\n$log\n")
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val preview = TextView(activity).apply {

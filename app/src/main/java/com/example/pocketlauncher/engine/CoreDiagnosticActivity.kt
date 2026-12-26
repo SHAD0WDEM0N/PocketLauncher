@@ -338,6 +338,9 @@ class CoreDiagnosticActivity:Activity(){
                 add(("Smoothing: "+if(video.smooth)"On" else "Off") to {video.smooth=!video.smooth;prefs.edit().putBoolean("smooth",video.smooth).apply();rebuildMenu()})
                 add(("Shader: "+effects[video.effect]) to {video.effect=(video.effect+1)%effects.size;prefs.edit().putInt("effect",video.effect).apply();rebuildMenu()})
                 add(("Shader intensity: "+video.intensity+"%") to {video.intensity=(video.intensity+25)%125;prefs.edit().putInt("shader_intensity",video.intensity).apply();rebuildMenu()})
+                if(platform=="SAT")add(("Saturn processor: "+(if(prefs.getBoolean("sat_interpreter",false))"Compatible (slower)" else "Fast")+" (next launch)") to {
+                    prefs.edit().putBoolean("sat_interpreter",!prefs.getBoolean("sat_interpreter",false)).apply();rebuildMenu()
+                })
                 if(platform=="PSP")add(("Internal resolution: "+prefs.getInt("psp_resolution",1).coerceIn(1,4)+"× (next launch)") to {
                     prefs.edit().putInt("psp_resolution",prefs.getInt("psp_resolution",1).coerceIn(1,4)%4+1).apply();rebuildMenu()
                 })
@@ -660,7 +663,7 @@ class CoreDiagnosticActivity:Activity(){
                 val surface=pspSurface.get()?.takeIf{it.isValid}?:throw IOException("GPU surface unavailable")
                 val result=if(gc)PocketEngine.nativeOpenGameCube(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface,
                         prefs.getInt("gc_resolution",1),prefs.getBoolean("gc_fast_memory",true))
-                    else if(sat)PocketEngine.nativeOpenSaturn(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)
+                    else if(sat)run{PocketEngine.nativeSetSaturnInterpreter(prefs.getBoolean("sat_interpreter",false));PocketEngine.nativeOpenSaturn(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)}
                     else if(dc)PocketEngine.nativeOpenFlycast(directory.absolutePath,stagedRom!!.absolutePath,saveDirectory.absolutePath,surface)
                     else if(n64)PocketEngine.nativeOpenN64(directory.absolutePath,rom,saveDirectory.absolutePath,surface,prefs.getInt("n64_resolution",1),
                         (if(prefs.getBoolean("n64_accurate_blending",false))1 else 0) or (if(prefs.getBoolean("n64_native_2d",false))2 else 0)
