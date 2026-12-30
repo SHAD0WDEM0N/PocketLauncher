@@ -283,6 +283,8 @@ class CoreDiagnosticActivity:Activity(){
         if(!session.compareAndSet(false,true)){error("Previous game still closing. Try again.");return}
         TesterDiagnostics.recorder.begin(platform,if(hardwarePlatform)hardwareRenderer() else DiagnosticRenderer.fromLabel(video.backendLabel))
         running=true
+        val trail=LaunchTrail.start(this,platform)
+        runCatching{PocketEngine.nativeSetTrail(trail)}
         gameWorker=Thread({runGame(Uri.parse(uri))},"PocketLibretro").also{it.start()}
     }
     private fun error(text:String){runOnUiThread{
@@ -656,6 +658,12 @@ class CoreDiagnosticActivity:Activity(){
             val storageMode=when{directSession!=null->DiagnosticStorage.DIRECT;stagedRom!=null->DiagnosticStorage.STAGED;else->DiagnosticStorage.MEMORY}
             val pspResolution=if(psp)prefs.getInt("psp_resolution",1) else null
             TesterDiagnostics.recorder.prepared(storageMode,pspResolution)
+            LaunchTrail.note(this,"Game files ready ("+storageMode.label+")")
+            stagedRom?.parentFile?.listFiles()?.sortedBy{it.name}?.forEach{file->
+                LaunchTrail.note(this,"  "+file.name+" "+file.length()+" bytes")
+                if(file.extension=="cue")runCatching{file.useLines{lines->lines.take(40).forEach{LaunchTrail.note(this,"    "+it.trim())}}}
+            }
+            LaunchTrail.note(this,"Opening the emulator")
             val err=if(hw){
                 val until=System.nanoTime()+5_000_000_000L
                 while(pspSurface.get()==null&&!stopped.get()&&System.nanoTime()<until)LockSupport.parkNanos(20_000_000)
@@ -686,6 +694,7 @@ class CoreDiagnosticActivity:Activity(){
             if(err.isNotBlank())throw IOException(if(spec==CoreSpec.BSNES&&err=="Core rejected ROM")
                 "SNES game could not load. If its cartridge has a special chip, import the firmware in Settings > BIOS > SNES" else err)
             coreOpened=true
+            LaunchTrail.note(this,"Emulator opened")
             TesterDiagnostics.recorder.opened(storageMode,pspResolution)
             if(hw){
                 // The existing native API reports the attached hardware context, also for PSP.
@@ -983,6 +992,7 @@ class CoreDiagnosticActivity:Activity(){
             }
             if(frames>0)try{save?.flush()}catch(e:Exception){TesterDiagnostics.recorder.event(DiagnosticEvent.BATTERY_SAVE_FAILED);Log.e("PocketLibretro","Final save failed",e);failure="Battery save failed: "+(e.message?:"storage error")}
             val unexpectedEnd=!gracefulStop&&!stopped.get()&&failure==null
+            LaunchTrail.note(this,"Game ended after "+frames+" frames"+(failure?.let{": "+it}?:""))
             if(unexpectedEnd)TesterDiagnostics.recorder.event(DiagnosticEvent.RUNTIME_FAILED)
             TesterDiagnostics.recorder.end(failure!=null||unexpectedEnd,frames>0)
             try{track?.stop()}catch(_:Exception){}

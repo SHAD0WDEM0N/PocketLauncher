@@ -79,6 +79,9 @@ API_LIST(DECL)
 // The newest core messages, shown in the tester report so problems can be read without a computer.
 std::mutex logMutex;
 std::vector<std::string> coreLog;
+// The same messages are also appended to a file, so they survive a crash.
+std::string trailPath;
+unsigned trailLines=0;
 bool saturnInterpreter=false;
 unsigned saturnFrames=0;
 void remember(const char* text){
@@ -90,6 +93,11 @@ void remember(const char* text){
     // Keep the start of a session, where loading errors appear, plus the latest lines.
     if(coreLog.size()>=80)coreLog.erase(coreLog.begin()+30);
     coreLog.push_back(line);
+    if(!trailPath.empty()&&trailLines<300){
+        if(FILE* trail=std::fopen(trailPath.c_str(),"a")){
+            ++trailLines;std::fputs(line.c_str(),trail);std::fputc('\n',trail);std::fclose(trail);
+        }
+    }
 }
 void logger(enum retro_log_level level,const char* fmt,...){
     va_list args;va_start(args,fmt);
@@ -762,11 +770,11 @@ JNIEXPORT jbyteArray JNICALL JNI_METHOD(nativeSaveState)(JNIEnv* env,jobject){
 JNIEXPORT void JNICALL JNI_METHOD(nativeSetSaturnInterpreter)(JNIEnv*,jobject,jboolean value){
     std::lock_guard<std::mutex> l(mutex);saturnInterpreter=value==JNI_TRUE;
 }
-JNIEXPORT jstring JNICALL JNI_METHOD(nativeCoreLog)(JNIEnv* env,jobject){
-    std::lock_guard<std::mutex> l(logMutex);
-    std::string all;
-    for(const auto& line:coreLog){all+=line;all+='\n';}
-    return env->NewStringUTF(all.c_str());
+JNIEXPORT void JNICALL JNI_METHOD(nativeSetTrail)(JNIEnv* env,jobject,jstring path){
+    const char* chars=env->GetStringUTFChars(path,nullptr);
+    if(!chars)return;
+    {std::lock_guard<std::mutex> l(logMutex);trailPath=chars;trailLines=0;}
+    env->ReleaseStringUTFChars(path,chars);
 }
 JNIEXPORT jboolean JNICALL JNI_METHOD(nativeSaveStateFile)(JNIEnv* env,jobject,jstring path){
     std::lock_guard<std::mutex> l(mutex);

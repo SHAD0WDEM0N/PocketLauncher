@@ -33,13 +33,15 @@ internal object TesterReportDialog {
     }
 
     fun show(activity: Activity, allowShare: Boolean = true) {
-        val log = runCatching { PocketEngine.nativeCoreLog() }.getOrDefault("").trim()
+        val log = LaunchTrail.read(activity)
+        val exits = LaunchTrail.exits(activity)
         val report = DiagnosticReport.format(device(activity), TesterDiagnostics.recorder.snapshot()) +
-            (if (log.isEmpty()) "" else "\nEmulator messages (latest game)\n$log\n")
+            (if (log.isEmpty()) "" else "\nLast game launch (saved on this device)\n$log\n") +
+            (if (exits.isEmpty()) "" else "\nRecent app exits\n$exits\n")
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         val preview = TextView(activity).apply {
-            text = "Review before sharing. No automatic upload. Recent session data is kept in memory only.\n" +
+            text = "Review before sharing. No automatic upload. The last game launch log is saved on this device.\n" +
                 (if (allowShare) "A Copy • X Share • B Close • D-pad Scroll" else "A Copy • B Close • D-pad Scroll") + "\n\n" + report
             textSize = 13f
             setPadding(dp(18), dp(8), dp(18), dp(12))
